@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Boke 个人知识库/博客系统 · 运行时架构",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "views": [
+      { "id": "primary-path", "label": "主请求路径", "focus": ["browser", "web", "api", "agent", "llm"], "note": "从浏览器到 AI Agent 再到外部 LLM 的主对话路径。" },
+      { "id": "knowledge-store", "label": "知识沉淀与检索", "focus": ["api", "kb", "sqlite", "filesystem"], "note": "个人知识与博客的落盘、索引、图谱与检索。" }
+    ]
+  },
+  "components": [
+    { "id": "browser", "type": "external", "label": "浏览器", "sublabel": "用户访问入口", "pos": [40, 300], "size": [120, 60] },
+    { "id": "web", "type": "frontend", "label": "Boke Web", "sublabel": "Vue3 · Vite · TS", "pos": [280, 300], "size": [150, 74], "tag": "Pinia + Router" },
+    { "id": "api", "type": "backend", "label": "FastAPI 服务", "sublabel": ":8765 · 12 路由", "pos": [540, 300], "size": [160, 74], "tag": "CORS/安全头" },
+    { "id": "agent", "type": "backend", "label": "AI Agent", "sublabel": "LangGraph · 工具调用", "pos": [820, 150], "size": [180, 78], "tag": "HITL 权限门" },
+    { "id": "llm", "type": "external", "label": "LLM API", "sublabel": "DeepSeek / 兼容", "pos": [1080, 150], "size": [160, 60], "tag": "可回退 demo" },
+    { "id": "kb", "type": "backend", "label": "知识库服务层", "sublabel": "chunk/embed/search/graph", "pos": [540, 580], "size": [180, 78], "tag": "RAG 检索" },
+    { "id": "sqlite", "type": "database", "label": "SQLite 索引", "sublabel": "documents · FTS5 · chunks", "pos": [820, 580], "size": [180, 78], "tag": "向量 + 图谱" },
+    { "id": "filesystem", "type": "database", "label": "Markdown 文件库", "sublabel": "kb/ collect/ llmwiki/", "pos": [1080, 580], "size": [180, 78], "tag": "单一事实来源" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "浏览器 / 前端", "wraps": ["web"] },
+    { "kind": "region", "label": "Boke 服务端 (local-first)", "wraps": ["api", "agent", "kb", "sqlite", "filesystem"] },
+    { "kind": "region", "label": "外部 LLM", "wraps": ["llm"] }
+  ],
+  "connections": [
+    { "id": "browser-web", "from": "browser", "to": "web", "label": "HTTP / 静态资源", "variant": "emphasis" },
+    { "id": "web-api", "from": "web", "to": "api", "label": "REST JSON", "variant": "emphasis" },
+    { "id": "api-agent", "from": "api", "to": "agent", "label": "对话路由", "fromSide": "right", "toSide": "left" },
+    { "id": "agent-llm", "from": "agent", "to": "llm", "label": "LLM 请求", "variant": "emphasis", "fromSide": "right", "toSide": "left" },
+    { "id": "api-kb", "from": "api", "to": "kb", "label": "业务 / 检索调用", "variant": "dashed", "fromSide": "bottom", "toSide": "top" },
+    { "id": "kb-sqlite", "from": "kb", "to": "sqlite", "label": "索引读写" },
+    { "id": "sqlite-fs", "from": "sqlite", "to": "filesystem", "label": "元数据 / 指纹", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "前端 (Vue3)", "items": ["Vite + TypeScript + Pinia + Router", "桌面单视图 + 博客/知识库双模式", "Vditor 编辑器 · markdown-it 渲染"] },
+    { "dot": "emerald", "title": "后端 (FastAPI)", "items": ["12 个 API 路由（blog/llmwiki/agent/graph…）", "AI Agent: LangGraph 工具编排 + HITL 权限门", "XSS 净化 · CORS · 安全响应头"] },
+    { "dot": "rose", "title": "本地数据", "items": ["SQLite: 文档索引 + FTS5 + chunk 向量 + 图谱", "Markdown 文件为单一事实来源", "未配 LLM Key 时 demo 回退离线可用"] }
+  ]
+}

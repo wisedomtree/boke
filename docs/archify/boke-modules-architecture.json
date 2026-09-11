@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Boke 项目 · 按文件夹的模块架构",
+    "subtitle": "左：server FastAPI 后端包 ｜ 右：web Vue3 前端模块 —— 每个节点对应一个代码目录",
+    "locale": "zh-CN",
+    "output": "boke-modules-architecture.html",
+    "quality_profile": "standard",
+    "visual_preset": "signal-flow",
+    "viewBox": [1800, 740]
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [40, 40],
+    "cols": 12,
+    "gapX": 18,
+    "gapY": 16,
+    "cellW": 118,
+    "cellH": 30
+  },
+  "components": [
+    { "id": "routers", "type": "backend", "label": "API 路由层", "sublabel": "routers/", "tag": "search·graph·agent·personal·llmwiki·blog·collect·upload…", "pos": [560, 80], "size": [240, 64] },
+    { "id": "ai", "type": "backend", "label": "智能体能力层", "sublabel": "ai/", "tag": "langgraph·tools·llm_adapter·wiki_ops·ledger·skills", "pos": [560, 230], "size": [240, 64] },
+    { "id": "knowledge", "type": "backend", "label": "知识库服务层", "sublabel": "knowledge/", "tag": "personal·collect·llmwiki·chunker·embedder·search·graph·vector", "pos": [70, 80], "size": [250, 64] },
+    { "id": "db", "type": "database", "label": "数据访问", "sublabel": "db/", "tag": "database.py", "pos": [120, 250], "size": [150, 56] },
+    { "id": "models", "type": "backend", "label": "数据模型", "sublabel": "models/", "tag": "schemas.py", "pos": [120, 340], "size": [150, 56] },
+    { "id": "cli", "type": "backend", "label": "命令行", "sublabel": "cli/", "tag": "main.py", "pos": [120, 430], "size": [150, 56] },
+    { "id": "core", "type": "backend", "label": "应用核心", "sublabel": "app/ 根", "tag": "main·config·security·logging_conf", "pos": [120, 530], "size": [150, 64] },
+    { "id": "llm-ext", "type": "cloud", "label": "外部 LLM", "sublabel": "DeepSeek / 可选", "pos": [590, 380], "size": [180, 56] },
+
+    { "id": "api", "type": "frontend", "label": "接口客户端", "sublabel": "api/", "tag": "kb·search·agent·blog·collect·llmwiki·types", "pos": [900, 80], "size": [200, 60] },
+    { "id": "views", "type": "frontend", "label": "页面视图", "sublabel": "views/", "tag": "About·Desktop·Post·Showcase", "pos": [1160, 90], "size": [210, 56] },
+    { "id": "kb", "type": "frontend", "label": "知识库界面", "sublabel": "kb/", "tag": "KbView·KbLeft·KbMid·KbRight", "pos": [1160, 180], "size": [210, 56] },
+    { "id": "blog", "type": "frontend", "label": "博客界面", "sublabel": "blog/", "tag": "BlogView·Left·Main·Right·Showcase", "pos": [1160, 270], "size": [210, 56] },
+    { "id": "components", "type": "frontend", "label": "通用组件", "sublabel": "components/", "tag": "TopBar·Editor·Ui·widgets·AiAdmin·AiPanel", "pos": [1400, 90], "size": [210, 56] },
+    { "id": "stores", "type": "frontend", "label": "状态管理", "sublabel": "stores/", "tag": "Pinia", "pos": [1400, 180], "size": [210, 56] },
+    { "id": "router", "type": "frontend", "label": "前端路由", "sublabel": "router/", "tag": "index.ts", "pos": [1400, 270], "size": [210, 56] },
+    { "id": "utils", "type": "frontend", "label": "工具集", "sublabel": "utils/", "tag": "通用函数", "pos": [1400, 360], "size": [210, 56] },
+    { "id": "styles", "type": "frontend", "label": "样式", "sublabel": "styles/", "tag": "app.css", "pos": [1400, 450], "size": [210, 56] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "后端 server · FastAPI（app/ 六大包）", "wraps": ["routers", "ai", "knowledge", "db", "models", "cli", "core"] },
+    { "kind": "region", "label": "前端 web · Vue3（src/ 目录）", "wraps": ["api", "views", "kb", "blog", "components", "stores", "router", "utils", "styles"] }
+  ],
+  "connections": [
+    { "id": "api-routers", "from": "api", "to": "routers", "label": "HTTP 调用", "variant": "emphasis", "labelDy": -12 },
+    { "id": "views-api", "from": "views", "to": "api", "label": "装配数据" },
+    { "id": "kb-api", "from": "kb", "to": "api", "label": "检索/图谱" },
+    { "id": "blog-api", "from": "blog", "to": "api", "label": "博客数据" },
+    { "id": "routers-knowledge", "from": "routers", "to": "knowledge", "label": "检索/图谱/收藏", "variant": "emphasis" },
+    { "id": "routers-ai", "from": "routers", "to": "ai", "label": "Agent 执行", "fromSide": "bottom", "toSide": "top", "via": [[680, 144], [680, 230]], "labelAt": [680, 160] },
+    { "id": "ai-knowledge", "from": "ai", "to": "knowledge", "label": "复用工具/写回门控", "variant": "emphasis" },
+    { "id": "ai-llm", "from": "ai", "to": "llm-ext", "label": "推理", "variant": "security", "labelAt": [680, 308] },
+    { "id": "knowledge-db", "from": "knowledge", "to": "db", "label": "持久化/索引", "variant": "emphasis", "labelAt": [195, 158] }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "后端分层（按包）", "items": ["routers/ 薄路由+鉴权，只做参数与组装", "knowledge/ 与 ai/ 是被调用的领域服务，互不反向依赖路由", "db/ models/ cli/ core 为支撑包：持久化、schemas、命令行、应用装配"] },
+    { "dot": "cyan", "title": "前端分层（按目录）", "items": ["views/ 为入口视图，kb/ 与 blog/ 为两大功能界面（Vditor 编辑器在 components/）", "api/ 统一封装 HTTP 客户端，供界面层消费", "stores/ router/ utils/ styles/ 为横切基础设施"] },
+    { "dot": "rose", "title": "依赖方向", "items": ["界面(kb/blog/views) → api/ → routers/ → 领域服务(knowledge, ai)", "ai/ 复用 knowledge/ 的工具，写回动作受安全门控", "所有业务收敛到后端包，前端不直连数据"] }
+  ]
+}

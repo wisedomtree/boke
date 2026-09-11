@@ -1,0 +1,36 @@
+# 密钥与本地配置
+.env
+.env.*
+
+# 依赖
+node_modules/
+.venv/
+.npm-cache/
+.tmp-npm-cache/
+
+# 构建产物
+dist/
+dist-electron/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# 本地数据与数据库（含用户数据，不入库）
+.boke-data-dev/
+.trae-tmp-data/
+server/devdata/
+*.db
+*.sqlite
+*.sqlite3
+
+# 开发/调试临时文件与截图
+_tmp_*
+_inspect_*
+reset_admin_tmp.py
+*.log
+web/shots*

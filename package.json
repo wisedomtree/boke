@@ -1,0 +1,12 @@
+{
+  "name": "boke-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Boke 桌面壳：用 WebContentsView 内嵌 DeepSeek 官网对话，实现扫码登录而无需切换浏览器",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "electron": "electron .",
+    "electron:dev": "cross-env BOKE_DEV_URL=http://localhost:5173 electron ."
+  },
+  "devDependencies": {}
+}

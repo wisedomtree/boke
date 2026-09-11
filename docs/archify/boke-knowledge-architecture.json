@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Boke 知识库服务层 · 功能架构",
+    "subtitle": "摄入 → 处理 → 存储 → 检索 → 消费，及 AI 写回安全门",
+    "locale": "zh-CN",
+    "output": "boke-knowledge-architecture.html",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow",
+    "viewBox": [1620, 700],
+    "views": [
+      { "id": "ingest", "label": "摄入与索引", "focus": ["boke-web", "routers", "personal", "collect", "llmwiki", "chunker", "embedder", "vector_store", "sqlite"], "note": "个人层/收集/LLMwiki 如何经分块、向量化落入 SQLite 索引。" },
+      { "id": "retrieve", "label": "检索服务", "focus": ["search", "graph", "sqlite", "vector_store", "routers", "ai-tools"], "note": "混合检索与知识图谱如何供 API 与 Agent 消费。" },
+      { "id": "security", "label": "AI 写回安全门", "focus": ["ai-tools", "security-gate", "llmwiki", "llm-ext"], "note": "Agent 写库经 agent_allow_write 门控，未授权无副作用。" }
+    ],
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": { "label": "服务模块" },
+        "database": { "label": "存储索引" },
+        "frontend": { "label": "前端" },
+        "security": { "label": "安全 / 权限" },
+        "cloud": { "label": "外部服务" }
+      }
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [40, 40],
+    "cols": 12,
+    "gapX": 18,
+    "gapY": 16,
+    "cellW": 118,
+    "cellH": 30
+  },
+  "components": [
+    { "id": "personal", "type": "backend", "label": "个人层服务", "sublabel": "personal_service", "tag": "Markdown·frontmatter", "pos": [50, 150], "size": [170, 60] },
+    { "id": "collect", "type": "backend", "label": "收集层服务", "sublabel": "collect_service", "tag": "目录扫描·上传", "pos": [50, 310], "size": [170, 60] },
+    { "id": "llmwiki", "type": "backend", "label": "LLMwiki 摄入", "sublabel": "llmwiki_service", "tag": "Raw→Wiki→Schema", "pos": [50, 470], "size": [170, 60] },
+    { "id": "chunker", "type": "backend", "label": "语义分块", "sublabel": "chunker", "tag": "标题/段落·代码不截断", "pos": [330, 240], "size": [170, 60] },
+    { "id": "embedder", "type": "backend", "label": "向量化", "sublabel": "embedder", "tag": "DeepSeek / 哈希回退", "pos": [330, 470], "size": [170, 60] },
+    { "id": "vector_store", "type": "database", "label": "向量存储抽象", "sublabel": "vector_store", "tag": "余弦·预留 LanceDB", "pos": [590, 480], "size": [190, 72] },
+    { "id": "sqlite", "type": "database", "label": "SQLite 轻索引", "sublabel": "documents·FTS5·chunks·graph", "tag": "可重建", "pos": [590, 240], "size": [190, 72] },
+    { "id": "search", "type": "backend", "label": "统一检索服务", "sublabel": "search_service", "tag": "BM25/FTS + 向量·来源溯源", "pos": [850, 240], "size": [180, 60] },
+    { "id": "graph", "type": "backend", "label": "知识图谱服务", "sublabel": "graph_service", "tag": "自 tags/分类/wiki", "pos": [850, 480], "size": [180, 60] },
+    { "id": "routers", "type": "backend", "label": "API 路由层", "sublabel": "search·graph·agent·collect·llmwiki·personal", "pos": [1140, 180], "size": [200, 60] },
+    { "id": "ai-tools", "type": "backend", "label": "Agent 工具层", "sublabel": "kb_search/wiki/read/ingest/evict", "tag": "复用知识层", "pos": [1140, 400], "size": [200, 60] },
+    { "id": "boke-web", "type": "frontend", "label": "Boke Web", "sublabel": "Vue3 博客/知识库", "pos": [1390, 150], "size": [200, 60] },
+    { "id": "security-gate", "type": "security", "label": "写回权限门", "sublabel": "agent_allow_write", "tag": "默认关闭·无副作用", "pos": [1390, 560], "size": [200, 60] },
+    { "id": "llm-ext", "type": "cloud", "label": "外部 LLM", "sublabel": "DeepSeek", "pos": [1390, 350], "size": [200, 60] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "① 接入 Sources", "wraps": ["personal", "collect", "llmwiki"] },
+    { "kind": "region", "label": "② 处理 Ingest", "wraps": ["chunker", "embedder"] },
+    { "kind": "region", "label": "③ 存储 Store", "wraps": ["sqlite", "vector_store"] },
+    { "kind": "region", "label": "④ 检索 Serve", "wraps": ["search", "graph"] },
+    { "kind": "region", "label": "⑤ 消费 Consume", "wraps": ["routers", "ai-tools", "boke-web"] }
+  ],
+  "connections": [
+    { "id": "web-api", "from": "boke-web", "to": "routers", "label": "浏览/图谱/检索", "labelAt": [1350, 138] },
+    { "id": "api-search", "from": "routers", "to": "search", "label": "检索查询", "labelAt": [1075, 192] },
+    { "id": "api-graph", "from": "routers", "to": "graph", "label": "图谱查询", "fromSide": "left", "toSide": "right", "via": [[1112, 210], [1112, 510]], "labelAt": [1124, 318] },
+    { "id": "api-agent", "from": "routers", "to": "ai-tools", "label": "执行 Agent", "labelAt": [1218, 316] },
+    { "id": "personal-chunk", "from": "personal", "to": "chunker", "label": "正文分块", "variant": "emphasis" },
+    { "id": "llmwiki-chunk", "from": "llmwiki", "to": "chunker", "label": "文档分块", "variant": "emphasis" },
+    { "id": "collect-wiki", "from": "collect", "to": "llmwiki", "label": "import_to_wiki", "variant": "dashed", "labelDy": 24 },
+    { "id": "chunker-embed", "from": "chunker", "to": "embedder", "label": "分块向量化", "variant": "emphasis", "labelAt": [342, 376] },
+    { "id": "personal-index", "from": "personal", "to": "sqlite", "label": "documents+FTS5 索引", "labelAt": [500, 322] },
+    { "id": "embed-vector", "from": "embedder", "to": "vector_store", "label": "向量写入", "variant": "emphasis", "labelDy": -14 },
+    { "id": "vector-chunks", "from": "vector_store", "to": "sqlite", "label": "chunks+向量落库", "variant": "dashed" },
+    { "id": "fts-search", "from": "sqlite", "to": "search", "label": "FTS/元数据", "variant": "emphasis" },
+    { "id": "vec-search", "from": "vector_store", "to": "search", "label": "向量余弦" },
+    { "id": "search-agent", "from": "search", "to": "ai-tools", "label": "命中+来源引用", "variant": "emphasis", "fromSide": "right", "toSide": "left", "via": [[1095, 270], [1095, 430]], "labelAt": [1005, 330] },
+    { "id": "agent-llm", "from": "ai-tools", "to": "llm-ext", "label": "LLM 推理调用", "labelAt": [1345, 332] },
+    { "id": "agent-write", "from": "ai-tools", "to": "security-gate", "label": "写回请求校验", "variant": "security", "labelAt": [1355, 505] }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "摄入与索引（写入）", "items": ["personal 以 Markdown+frontmatter 为单一事实来源，SQLite 仅轻索引可重建", "llmwiki 走 Raw→Wiki→Schema：分块→向量化→落 chunks+向量（body_hash 增量跳过）", "collect 的目录/上传文本可从 routers 转存记录或导入 LLMwiki"] },
+    { "dot": "cyan", "title": "检索与消费（读取）", "items": ["个人层走 FTS5/BM25 快路径，LLMwiki 走向量余弦+关键词混合，命中带 source 溯源", "graph 自 tags/分类/wiki 词条提取节点边，写入 graph_nodes/edges 供图谱搜索", "routers 聚合 search/graph/agent 供 Boke Web 消费"] },
+    { "dot": "rose", "title": "AI 协作与安全", "items": ["Agent 工具复用同一知识层，不复制逻辑", "写回工具 kb_ingest/evict 由 settings.agent_allow_write 门控", "默认关闭写权限，未授权仅返回提示、无副作用"] }
+  ]
+}

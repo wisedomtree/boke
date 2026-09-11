@@ -1,0 +1,204 @@
+/* =====================================================================
+   Milkdown/Crepe 主题适配层（D-6）
+   将 Crepe 的 --crepe-* CSS 变量映射到项目 design tokens：
+   - tokens 随 :root[data-theme] 联动 → 深/浅主题自动跟随，无需暗色重复覆盖
+   - 玻璃三态（glass/liquid/solid）只影响外层容器，编辑器内部为实底 paper
+   - 全部规则限定在 .editor-milkdown 作用域内，避免污染全局
+   ===================================================================== */
+.editor-milkdown .milkdown {
+  --crepe-color-background: var(--paper);
+  --crepe-color-on-background: var(--ink);
+  --crepe-color-surface: var(--paper);
+  --crepe-color-surface-low: color-mix(in srgb, var(--paper) 93%, var(--brand));
+  --crepe-color-on-surface: var(--ink);
+  --crepe-color-on-surface-variant: var(--ink-2);
+  --crepe-color-outline: var(--ink-3);
+  --crepe-color-primary: var(--brand);
+  --crepe-color-secondary: color-mix(in srgb, var(--brand) 13%, var(--paper));
+  --crepe-color-on-secondary: var(--brand-d);
+  --crepe-color-inverse: var(--ink);
+  --crepe-color-on-inverse: var(--paper);
+  --crepe-color-inline-code: color-mix(in srgb, var(--brand) 78%, var(--ink));
+  --crepe-color-error: #ff375f;
+  --crepe-color-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --crepe-color-selected: color-mix(in srgb, var(--brand) 14%, transparent);
+  --crepe-color-inline-area: color-mix(in srgb, var(--brand) 7%, transparent);
+
+  --crepe-base-font-size: 14.5px;
+  --crepe-font-title: var(--font);
+  --crepe-font-default: var(--font);
+  --crepe-font-code: var(--mono);
+
+  --crepe-shadow-1: 0 1px 2px rgba(31, 35, 60, 0.05), 0 8px 22px -10px rgba(31, 35, 60, 0.18);
+  --crepe-shadow-2: 0 2px 6px rgba(31, 35, 60, 0.08), 0 18px 44px -16px rgba(31, 35, 60, 0.24);
+
+  /* 编辑器滚动容器：块手柄 / slash 菜单 / 气泡均为 absolute 定位，需要 relative 参照 */
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--paper);
+  color: var(--ink-2);
+
+  /* 左栏宽度（正文 padding-left 与块手柄 left 共用同一坐标基准，保证两者间距恒定） */
+  --mk-gutter: clamp(72px, 6vw, 88px);
+}
+
+/* ---- 正文排版：对齐阅读端 .md-doc ---- */
+.editor-milkdown .milkdown .ProseMirror {
+  min-height: 100%;
+  padding: 18px 26px 60px var(--mk-gutter);
+  font-size: var(--fs);
+  line-height: 1.85;
+  color: var(--ink-2);
+  outline: none;
+  caret-color: var(--brand);
+}
+.editor-milkdown .milkdown .ProseMirror h1,
+.editor-milkdown .milkdown .ProseMirror h2,
+.editor-milkdown .milkdown .ProseMirror h3 {
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.3px;
+}
+.editor-milkdown .milkdown .ProseMirror h1 { font-size: var(--fs-title); margin: 0 0 16px; }
+.editor-milkdown .milkdown .ProseMirror h2 { font-size: var(--fs-lg); margin: 22px 0 9px; }
+.editor-milkdown .milkdown .ProseMirror h3 { font-size: var(--fs-lg); margin: 18px 0 8px; }
+.editor-milkdown .milkdown .ProseMirror h4,
+.editor-milkdown .milkdown .ProseMirror h5,
+.editor-milkdown .milkdown .ProseMirror h6 { color: var(--ink); font-weight: 700; margin: 16px 0 8px; }
+.editor-milkdown .milkdown .ProseMirror p { margin: 10px 0; }
+.editor-milkdown .milkdown .ProseMirror strong,
+.editor-milkdown .milkdown .ProseMirror b { font-weight: 700; color: var(--ink); }
+.editor-milkdown .milkdown .ProseMirror em,
+.editor-milkdown .milkdown .ProseMirror i { font-style: italic; color: var(--ink); }
+.editor-milkdown .milkdown .ProseMirror s,
+.editor-milkdown .milkdown .ProseMirror del {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.editor-milkdown .milkdown .ProseMirror a {
+  color: var(--brand);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(94, 92, 230, 0.3);
+}
+.editor-milkdown .milkdown .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 20px 0;
+  position: relative;
+}
+.editor-milkdown .milkdown .ProseMirror hr::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(94, 92, 230, 0.35) 18%, rgba(94, 92, 230, 0.35) 82%, transparent);
+}
+.editor-milkdown .milkdown .ProseMirror blockquote {
+  border-left: 3px solid var(--brand);
+  background: rgba(94, 92, 230, 0.08);
+  padding: 10px 16px;
+  border-radius: 0 10px 10px 0;
+  margin: 12px 0;
+  color: var(--ink-2);
+}
+.editor-milkdown .milkdown .ProseMirror code {
+  background: rgba(30, 32, 50, 0.08);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: var(--fs-sm);
+  color: var(--brand-d);
+  font-family: var(--mono);
+}
+.editor-milkdown .milkdown .ProseMirror pre {
+  background: #20203a;
+  color: #dce3ff;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin: 12px 0;
+  overflow: auto;
+  font-size: var(--fs-sm);
+  font-family: var(--mono);
+  line-height: 1.7;
+}
+.editor-milkdown .milkdown .ProseMirror pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+.editor-milkdown .milkdown .ProseMirror ul,
+.editor-milkdown .milkdown .ProseMirror ol { padding-left: 22px; margin: 10px 0; }
+.editor-milkdown .milkdown .ProseMirror li { margin: 4px 0; }
+.editor-milkdown .milkdown .ProseMirror img { max-width: 100%; border-radius: 12px; }
+
+/* ---- 表格：与 .md-doc 一致的描边/斑马纹（覆盖 Crepe 默认浅色） ---- */
+.editor-milkdown .milkdown .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0;
+  font-size: var(--fs-sm);
+  display: block;
+  overflow-x: auto;
+}
+.editor-milkdown .milkdown .ProseMirror th,
+.editor-milkdown .milkdown .ProseMirror td {
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  text-align: left;
+  word-break: break-word;
+  white-space: normal;
+}
+.editor-milkdown .milkdown .ProseMirror th {
+  background: rgba(94, 92, 230, 0.08);
+  font-weight: 700;
+  color: var(--ink);
+}
+.editor-milkdown .milkdown .ProseMirror tr:nth-child(2n) td { background: rgba(30, 32, 50, 0.03); }
+
+/* ---- 行内图片（非块级）：给个柔和底色容器，避免空白图位突兀 ---- */
+.editor-milkdown .milkdown .ProseMirror .image-inline {
+  display: inline-flex;
+  vertical-align: middle;
+  border-radius: 8px;
+  background: rgba(30, 32, 50, 0.04);
+}
+
+/* ---- 块手柄：固定左栏，避免随块缩进、避免被左缘裁剪 ----
+   手柄含「+ 添加 + 拖拽」两按钮（约 58px 宽），left 与正文左缘（--mk-gutter）用同一变量
+   计算，右缘恒留 10px 间隙 → 不再与正文重叠、也不随视口宽度漂移；
+   floating-ui 动态计算 top（受 200ms 节流 + 异步驱动），过渡过久会产生拖尾感，
+   故竖直方向用短促吸附式过渡，opacity 仅负责进出场淡入淡出 */
+.editor-milkdown .milkdown .milkdown-block-handle {
+  left: calc(var(--mk-gutter) - 68px) !important;
+  transform: translateX(0);
+  color: var(--ink-3);
+  transition: top var(--dur-fast) ease-out, opacity var(--dur-fast) ease;
+  will-change: top, opacity;
+  z-index: 30;
+}
+/* 滚动跟随（EditorMilkdown.vue 按 scrollTop 增量同步 top 时挂载）：
+   滚动期间取消过渡，手柄贴着块内容同步位移，滚动停止 80ms 后恢复平滑吸附 */
+.editor-milkdown .milkdown .milkdown-block-handle.mk-following {
+  transition: none;
+}
+.editor-milkdown .milkdown .milkdown-block-handle .operation-item {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 5px;
+}
+.editor-milkdown .milkdown .milkdown-block-handle .operation-item svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--ink-3);
+}
+.editor-milkdown .milkdown .milkdown-block-handle .operation-item:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.editor-milkdown .milkdown .milkdown-block-handle .operation-item.active {
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+}

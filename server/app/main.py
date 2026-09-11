@@ -1,0 +1,108 @@
+"""FastAPI 入口：装配路由、中间件（CORS/安全头）、静态托管与生命周期。"""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .config import settings
+from .db.database import init_db
+from .logging_conf import setup_logging
+from .auth import require_auth
+from .routers import (
+    about, account, agent, ai, auth as auth_router, blog, collect,
+    eval as eval_router, git, graph, llmwiki, music, personal, search,
+    settings as settings_router, showcase, upload,
+)
+
+setup_logging()
+logger = logging.getLogger("boke.main")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    settings.ensure_dirs()
+    logger.info("boke_started", extra={"extra": {"host": settings.host,
+                                                 "port": settings.port,
+                                                 "data_root": str(settings.data_root),
+                                                 "llm": "configured" if settings.llm_api_key else "demo"}})
+    _warn_open_cors()
+    # M1：启动后台增量重建（OKF 事实源 → 派生索引）。进程内 daemon 线程，不阻塞启动；
+    # manifest 即断点：无变更时毫秒级跳过，中断后下次按 hash 续建。
+    if settings.rebuild_on_startup:
+        try:
+            from .knowledge import rebuild
+            rebuild.start_rebuild(full=False)
+        except Exception:  # noqa: BLE001（重建失败不应阻止服务启动）
+            logger.exception("startup_rebuild_failed")
+    yield
+
+
+app = FastAPI(title="Boke API", version="0.1.0", lifespan=lifespan,
+              docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+# 安全头（本地工具也默认加固）
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    # SAMEORIGIN：允许展示页 iframe 嵌入同源的上传 HTML（站外仍禁止）
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
+    if settings.xss_sanitize_html:
+        response.headers["Content-Security-Policy"] = \
+            "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'"
+    return response
+
+
+def _warn_open_cors() -> None:
+    """非本机部署且 CORS 仍为通配时提示收紧（allow_credentials=False 只降说明问题，不消除暴露）。"""
+    if settings.allow_origins != ["*"]:
+        return
+    host = settings.host
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return
+    logger.warning("CORS 通配 allow_origins=['*'] 且 BOKE_HOST=%r 非本机 —— "
+                   "请用 BOKE_ALLOW_ORIGINS 显式收敛白名单（逗号分隔）", host)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allow_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+for r in (personal.router, blog.router, llmwiki.router, search.router,
+          agent.router, graph.router, account.router, collect.router, upload.router,
+          about.router, showcase.router, ai.router, settings_router.router, auth_router.router,
+          git.router, eval_router.router, music.router):
+    app.include_router(r)
+
+# 头像 / 编辑器图片等用户上传文件静态服务（必须先于 "/" 全局挂载注册）
+settings.ensure_dirs()
+app.mount("/api/static", StaticFiles(directory=str(settings.avatars_dir)), name="avatars")
+app.mount("/api/images", StaticFiles(directory=str(settings.images_dir)), name="images")
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "llm": bool(settings.llm_api_key)}
+
+
+@app.exception_handler(Exception)
+async def unhandled(request, exc):
+    logger.exception("unhandled_error", extra={"extra": {"path": request.url.path}})
+    return JSONResponse(status_code=500, content={"detail": "内部错误"})
+
+
+# 静态托管（有构建产物时挂载，否则仅 API）
+if settings.web_dist.is_dir():
+    app.mount("/", StaticFiles(directory=str(settings.web_dist), html=True), name="web")

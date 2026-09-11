@@ -1,0 +1,54 @@
+# Tasks
+
+- [x] T1 账号数据修复与答复（s2）
+  - [x] T1.1 修复 `C:\Users\adminT\BokeData\account.md` 脏数据：name 恢复「星萤」、bio 恢复默认、links 恢复默认结构、清除 `updated_at: x`
+  - [x] T1.2 验证：`GET /api/account` 返回「星萤」；博客首页欢迎语不再显示「旧用户」
+- [x] T2 多用户后端（s1 · 依赖 T1）
+  - [x] T2.1 `database.py`：users 表增量迁移新列（display_name/bio/avatar/avatar_style/links/settings），写入 `_migrate()`
+  - [x] T2.2 `auth.py`：register 时初始化 profile；新增 `update_profile(user_id, ...)`、`update_user_settings(user_id, settings)`、`list_users()`、`delete_user(operator, target_id)`（禁止删作者/自己）
+  - [x] T2.3 `routers/auth.py`：`GET /api/auth/me` 返回完整资料；`PUT /api/auth/me/profile`；`PUT /api/auth/me/settings`；author 专属 `GET /api/auth/users`、`POST /api/auth/users/{id}/reset-password`、`DELETE /api/auth/users/{id}`
+  - [x] T2.4 `account_service.py` + `routers/account.py`：`PUT /api/account` 放宽为登录用户可写——作者写 `account.md`（现状），读者写 `users.profile`；`GET /api/account` 访客仍返回作者资料
+  - [x] T2.5 补充/更新 pytest（users 迁移、权限边界：reader 不可管理用户、不可删 author）
+- [x] T3 多用户前端（s1 · 依赖 T2）
+  - [x] T3.1 `stores/auth.ts`：me 返回结构适配（display_name/profile/settings）
+  - [x] T3.2 设置 → 账号：当前用户资料编辑（作者沿用 account 表单，读者编辑自己资料）；新增「用户管理」区（作者可见：列表/重置密码/删除）
+  - [x] T3.3 `stores/ui.ts`：偏好 localStorage 键按用户分桶（`boke-ui` → 登录用户 `boke-ui.<uid>`，访客保持原键），加载/保存逻辑同步
+- [x] T4 全站重命名（s3 · 无依赖，可与 T2 并行）
+  - [x] T4.1 替换 6 处「知识花园」→「知识博客」：`web/index.html`、`BlogHero.vue` ×2、`SettingsBlog.vue`、根 `index.html` ×4、`showcase.py`、`devdata/showcase/html/c845a2c7.html`
+  - [x] T4.2 验证：`grep 知识花园` 仅剩 `web/dist`（构建产物）与 `.trae`/docs
+- [x] T5 音乐服务与播放器（s4/s7 · 无依赖，可与 T2 并行）
+  - [x] T5.1 后端 `routers/music.py`：扫描 `DATA_ROOT/music/`，`GET /api/music` 返回曲目+歌词清单；静态播放路由；music 目录加入 `ensure_dirs`
+  - [x] T5.2 前端歌词解析：LRC 解析器（时间轴 → 行）+ 当前进度高亮计算
+  - [x] T5.3 新组件 `GalaxyPlayer.vue`：星系转动视觉（深色太阳系/浅色 01 星系，随播放旋转）+ 右侧歌词面板 + 播放/暂停/音量/曲目
+  - [x] T5.4 接入 BlogHero：初始页内嵌播放器（自动播放尝试 + 失败点击提示 + hero 退出时淡出停止）
+  - [x] T5.5 个性化配置（SettingsPanel personal 初始页区）：开关/音量/默认曲目/循环，持久化（读者端走 users.settings，访客走 localStorage）
+  - [x] T5.6 WidgetBox `music` widget 改造：复用 GalaxyPlayer（星系 + 右侧歌词），移除黑胶占位
+- [x] T6 初始页主题文字一致性（s5 · 依赖 T4）
+  - [x] T6.1 BlogHero 模板统一：浅色补齐 bh-bio + bh-stats，两主题共用同一文字结构
+  - [x] T6.2 CSS 统一：浅色文字锚点与深色一致（左侧垂直居中布局），保留浅色配色/投影差异
+- [x] T7 暗色星系增强与暗隐（s6）
+  - [x] T7.1 `.bh-sys` 右移（left 50%→60%）+ 放大（min(72vh,60vw)→min(88vh,74vw)），移动端断点同步
+  - [x] T7.2 细节：行星渐变/光晕、小行星带粒子环、太阳辉光分层
+  - [x] T7.3 滚动暗隐：hero 背景随 p 压暗收敛至 --app-bg，退出衔接顺滑
+- [x] T8 亮色月球与引力可视化（s8）
+  - [x] T8.1 `binaryEarth.ts`：月半径 `R*0.4`→`R*0.3`，月球粒子数按比例缩减
+  - [x] T8.2 轨道增强：清晰轨道线（渐变弧线），替代纯虚线
+  - [x] T8.3 引力可视化：画面下方时空弯曲网格（地球/月球质量使网格下陷，动态形变）
+  - [x] T8.4 浅色背景：叠加博客首页同源浅淡多彩 radial 渐变
+- [x] T9 回归验证与记录
+  - [x] T9.1 后端 pytest 全绿；前端 vitest 全绿；`npm run build` 通过
+  - [x] T9.2 浏览器实测：初始页音乐播放/歌词滚动、深浅主题文字一致、暗色星系位置尺寸、暗隐衔接、月球 75%+轨道+网格、个性化音乐配置持久化、读者账号资料编辑、作者用户管理、知识博客命名
+    - 注：playwright-core@1.63.0 + 系统 Edge headless 等价执行（TRAE-browseruse MCP 不可用），32/32 通过、pageerror=0。「个性化音乐配置持久化」「读者账号资料编辑」因读者 UI 无设置面板入口（SettingsPanel 仅挂作者层 KbMid，T9 实测发现）经 API 补偿验证通过（PUT /api/auth/me/settings、PUT /api/auth/me/profile 均持久化成功）；「作者用户管理」UI 实测跳过（隔离环境无作者登录），由 pytest 权限用例 + reader 调用户管理 API 403 覆盖。
+  - [x] T9.3 `docs/process/work-log.md` 追加第 14 轮条目（实际按流水编号记为第 16 轮，标题含「多用户架构 + 初始页音乐 + 视觉重设计」）
+- [x] T10 读者设置入口补漏（T9.2 实测缺口闭环，见 work-log 第 17 轮）
+  - [x] T10.1 ReaderSettingsDialog（Teleport z480）挂 App.vue；TopBar openAccount 角色分流（reader→弹窗 / author→原面板）
+  - [x] T10.2 SettingsNav 角色过滤（读者仅 personal/account）；SettingsPanel 读者资料表单 + 用户管理 + 初始页音乐配置
+  - [x] T10.3 冒烟 R1-R8 全过（含修复 watch immediate TDZ 缺陷：queueMicrotask 推迟初始化，pageerror=0）；vue-tsc 0 错 / vitest 37 / build ✓
+
+# Task Dependencies
+
+- T2 依赖 T1（先修脏数据再动账号体系）
+- T3 依赖 T2；T6 依赖 T4
+- T4、T5 相互独立且可与 T2 并行
+- T7、T8 独立可并行
+- T9 最后执行，依赖全部任务

@@ -1,0 +1,17 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+python-frontmatter>=1.1
+python-multipart>=0.0.9
+# 可选：真实 embedding / LanceDB 向量库（缺失时回退内置哈希向量，MVP 可离线跑）
+# lancedb>=0.10
+# openai>=1.30
+typer>=0.12
+# Git 版本化（M2）：必须 >=3.1.53（旧版有 git-config 注入 / core.sshCommand RCE 风险）
+gitpython>=3.1.53
+# 可选：真 LangGraph 智能体（缺失时回退离线 demo agent；配置 key 后走真模型）
+# 安装：server\.venv\Scripts\pip install "langgraph>=1.0" "langchain>=1.0" "langchain-openai" "langgraph-checkpoint"
+# langgraph
+# langchain
+# langchain-openai
+# langgraph-checkpoint
