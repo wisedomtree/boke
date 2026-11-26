@@ -8,6 +8,7 @@ import AiChatCore from '@/components/ai/AiChatCore.vue'
 import AiServicePicker from '@/components/ai/AiServicePicker.vue'
 import Icon from '@/components/Ui/Icon'
 import { agentOpsApi } from '@/api/agentOps'
+import { agentApi, type AgentSessionItem } from '@/api/agent'
 import { useUiStore } from '@/stores/ui'
 
 const panel = useWorkspacePanel()
@@ -18,7 +19,37 @@ const chat = useAiChat({
   suggestions: ['总结我最近的记录', '这条收集和哪些文章相关？', '帮我列出待入库的文档'],
 })
 const showHist = ref(false)
+const serverSessions = ref<AgentSessionItem[]>([])
+const serverBusy = ref(false)
 let offContext: (() => void) | null = null
+
+async function loadServerSessions() {
+  if (serverBusy.value) return
+  serverBusy.value = true
+  try {
+    const r = await agentApi.sessions(12, 0)
+    serverSessions.value = r.items
+  } catch {
+    serverSessions.value = [] // 历史是增强能力，失败不影响本地对话
+  } finally {
+    serverBusy.value = false
+  }
+}
+
+function toggleHist() {
+  showHist.value = !showHist.value
+  if (showHist.value) void loadServerSessions()
+}
+
+async function openServerSession(s: AgentSessionItem) {
+  try {
+    const d = await agentApi.session(s.id)
+    chat.resumeServerSession(s.id, s.title, d.messages)
+    showHist.value = false
+  } catch (e) {
+    ui.toast(e instanceof Error ? e.message : '会话载入失败')
+  }
+}
 
 // 管理任务入口（M5）：只列设置里启用的任务；产物为私有记录，不自动发布
 const JOBS = [
@@ -102,7 +133,7 @@ onBeforeUnmount(() => {
       <button class="cp-ic" title="新建对话" @click="chat.newChat()">
         <Icon name="plus" :size="13" />
       </button>
-      <button class="cp-ic" :class="{ on: showHist }" title="历史对话" @click="showHist = !showHist">
+      <button class="cp-ic" :class="{ on: showHist }" title="历史对话" @click="toggleHist">
         <Icon name="clock" :size="13" />
       </button>
     </div>
@@ -116,6 +147,15 @@ onBeforeUnmount(() => {
         </button>
         <button class="cp-ic del" title="删除" @click="chat.deleteArchive(a)">
           <Icon name="close" :size="11" />
+        </button>
+      </div>
+      <div class="cp-sep">服务端会话</div>
+      <div v-if="serverBusy" class="cp-empty">读取中…</div>
+      <div v-else-if="!serverSessions.length" class="cp-empty">暂无服务端会话</div>
+      <div v-for="s in serverSessions" :key="s.id" class="cp-arch">
+        <button class="cp-arch-main" @click="openServerSession(s)">
+          <span class="cp-arch-t">{{ s.title || '未命名会话' }}</span>
+          <small>{{ s.message_count }} 条消息 · {{ s.updated_at.replace('T', ' ') }}</small>
         </button>
       </div>
     </div>
@@ -144,6 +184,7 @@ onBeforeUnmount(() => {
 .cp-ic.del:hover{color:#FF375F;border-color:#FF375F;background:rgba(255,55,95,.06)}
 .cp-hist{flex-shrink:0;max-height:180px;overflow:auto;padding:6px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
 .cp-empty{font-size:11px;color:var(--ink-3);text-align:center;padding:8px 0}
+.cp-sep{font-size:10px;color:var(--ink-3);letter-spacing:.04em;padding:8px 0 3px;border-top:1px dashed var(--line);margin-top:4px}
 .cp-arch{display:flex;align-items:center;gap:4px}
 .cp-arch-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;text-align:left;padding:5px 7px;border-radius:7px;cursor:pointer}
 .cp-arch-main:hover{background:rgba(94,92,230,.07)}

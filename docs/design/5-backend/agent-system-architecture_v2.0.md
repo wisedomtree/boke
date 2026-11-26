@@ -193,6 +193,10 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | GET | `/api/ai/capabilities` | 技能/工具/写策略 | 作者 |
 | GET/PUT | `/api/ai/ops` | Agent 运维配置 | 作者 |
 | GET/DELETE | `/api/ai/activity` | 活动日志 | 作者 |
+| GET | `/api/agent/sessions` | 服务端会话列表 | 作者 |
+| GET/DELETE | `/api/agent/sessions/{id}` | 会话详情（消息 + 运行）/ 删除 | 作者 |
+| GET | `/api/workbench/briefings` | 例行简报索引（开关与时间） | 作者 |
+| GET/POST | `/api/workbench/briefings/{day}` | 读取 / 手动生成某日简报 | 作者 |
 | POST | `/api/ai/jobs/{job_id}/run` | 管理任务 | 作者 |
 | GET | `/api/ai/logs` | 调用日志 | 作者 |
 

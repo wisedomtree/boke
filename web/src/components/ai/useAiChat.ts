@@ -272,6 +272,25 @@ export function useAiChat(opts: AiChatOptions) {
     ui.toast(`已恢复对话：${svcName(a.service)}`)
   }
 
+  /** 载入服务端会话（P0）：消息来自 `GET /api/agent/sessions/{id}`，之后继续提问会复用该 session_id。 */
+  function resumeServerSession(sessionIdValue: string, title: string,
+                              messages: { role: string; content: string; trust?: string
+                                          sources?: SourceRef[] }[]) {
+    archiveCurrent()
+    msgs.value = messages
+      .filter((m) => m.role !== 'system')
+      .map<AiMsg>((m) => ({
+        role: m.role === 'assistant' ? 'ai' : 'user',
+        text: m.content, tools: [], sources: m.sources || [], stream: false,
+        trust: m.trust as Trust | undefined,
+      }))
+    service.value = 'boke'
+    compressedTurns.value = 0
+    sessionId.value = sessionIdValue
+    saveHist()
+    ui.toast(`已载入会话：${title}`)
+  }
+
   function deleteArchive(a: AiArchive) {
     archives.value = archives.value.filter((x) => x.id !== a.id)
     saveHist()
@@ -391,7 +410,8 @@ export function useAiChat(opts: AiChatOptions) {
   return reactive({
     service, msgs, archives, draft, attachments, contexts, busy, compressedTurns,
     caps, agentStatus, contextCfg, sessionId, suggestions: opts.suggestions || [],
-    isDemo, svcName, send, approve, newChat, pickService, resumeArchive, deleteArchive,
+    isDemo, svcName, send, approve, newChat, pickService, resumeArchive,
+    resumeServerSession, deleteArchive,
     clearChat, addFiles, removeAttachment, attachContext, compact, saveAsRecord, toggleCap,
     saveHist,
   })
