@@ -1,7 +1,7 @@
 ---
 title: 知识库演进计划 · v1.0
 type: 设计文档
-status: 现行草案（P1 记忆 v1 已实施；P0 部分；P2–P4 未启动）
+status: 现行草案（P1 记忆 v1 已实施；P0 部分；P2–P4 暂缓——用户 2026-11-27 确认，待试点语料 / golden set / MCP 契约具备后重启）
 date: 2026-11-20
 related: [knowledge-system-blueprint_v1.0.md, knowledge-base-design_v1.1.md, ai-agent-design_v1.0.md]
 ---
