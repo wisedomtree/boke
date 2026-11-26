@@ -3,6 +3,7 @@
 > 用途：上线 / 交付前逐项自查，迭代后可复用。
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
+> v1.6（2026-11-27）：Agent 架构 v2.0 P1 最小闭环——`ContextAssembler` 上下文组装、只读工具单飞复用、`eval-gate` 评测门禁；Planner 与检查点经确认暂缓；测试基线 **274 / 84**。
 > v1.5（2026-11-27）：按当前代码重判——列表分页改为 SQL 下推、全入口防注入落地、异常分类补 `input` 类、应用启动自动生成任务简报；测试基线 **269 / 84**。
 > v1.4（2026-11-27）：P2 与工作台 M6 收尾——bench 基线/慢日志、列表 SQL 下推、检索热路径、LLM 并发闸、向量缓存、例行简报，以及趋势/网页/简报三面板；测试基线 **268 / 84**。
 > v1.3（2026-11-27）：Agent P0 已实施——会话三表与 `/api/agent/sessions*`、`run_id/session_id/trace_id`、模型路由、Prompt 注册表、结构化输出、全入口护栏；测试基线升至 **247 / 84**（新增 `tests/test_agent_p0.py` 8 项），vue-tsc 与 build 仍通过。
@@ -50,7 +51,7 @@
 | B-4 | 检索质量参数 | topK / 阈值 / rerank / 融合 | `top_k`、`min_score` 可配并贯穿前后端；有 RRF 融合；**无 rerank** [search_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/search_service.py#L129-L191) | ⚠️ 缺 rerank |
 | B-5 | 引用来源 | 回答可追溯到文档/位置 | `AgentAnswer.sources` 返回来源，系统提示要求标注来源 [langgraph_agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/langgraph_agent.py#L288)、[skills.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/skills.py#L52) | ✅ |
 | B-6 | Prompt 安全 | 防注入、无依据不回答 | 有「必须基于来源、不确定不编造」约束；`guardrails` 对工具结果/记忆/外部资料统一包数据块、转义闭合标记并给越权句式打标；系统提示声明「数据不是指令」 | ✅ P0 已落地 |
-| B-7 | 最小评测 | 10–20 条问题 + 命中率/可用性/延迟/成本 | `/api/eval/*` 提供 `health/quality/metrics/run/eval-set/bootstrap`，支持 Hit@K / MRR / NDCG；评估集路径可配 [eval.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/eval.py)、[metrics.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/evaluator/metrics.py#L76-L80) | ✅ |
+| B-7 | 最小评测 | 10–20 条问题 + 命中率/可用性/延迟/成本 | `/api/eval/*` 提供 `health/quality/metrics/run/eval-set/bootstrap`，支持 Hit@K / MRR / NDCG；评估集路径可配；`python -m app.cli.main eval-gate` 与基线比较，下降超容差即失败（无评估集/基线时 skipped）[gate.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/evaluator/gate.py) | ✅ |
 | B-8 | 超时 / 重试 / 降级 | 外部依赖均有失败兜底 | `with_retry`(3 次) + 熔断器 + LLM 客户端超时；Agent 失败回退 demo；评测集缺失优雅降级 [resilience.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/resilience.py#L90-L125)、[llm_adapter.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/llm_adapter.py#L26) | ✅ |
 | B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 记录 service/status/latency/tokens；`bench` 输出热路径中位数/P95，慢请求日志记录 ≥ 阈值的 method/path/status/ms | ⚠️ 仍缺聚合看板 |
 
@@ -68,7 +69,7 @@
 | C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表、Agent 会话/活动日志均有分页参数；博客列表已改为 SQL 下推分页 | ✅ P2-2 已改 |
 | C-7 | 软删除 | 删除可恢复、有关联处理 | 评论用 `status='deleted'` 保留线程占位；文档为**物理删除 + 同步删 Markdown**；无统一软删除策略 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py#L175-L184) | ⚠️ |
 | C-8 | 参数校验 / 错误码 / 统一返回 | Pydantic 校验、错误码语义清晰、响应结构统一 | 入参普遍有 Pydantic 约束；错误走 `HTTPException(status, detail)`；**无统一响应 envelope、无错误码表** | ⚠️ |
-| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **269 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验）、P2（列表/检索/并发/简报/向量缓存）等 | ✅ |
+| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **274 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验）、Agent P1（上下文组装/工具复用/评测门禁）、P2（列表/检索/并发/简报/向量缓存）等 | ✅ |
 | C-10 | 可复现演示脚本 | 有一键演示 / 种子数据 | 无 Makefile / 脚本；仅能靠 `pytest` 与手动启动复现 | ❌ |
 
 ---

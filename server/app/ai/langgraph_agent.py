@@ -20,13 +20,12 @@ from typing import Any, AsyncGenerator
 from .. import runtime_settings
 from ..config import settings
 from ..models.schemas import AgentAnswer, AgentToolCall, SourceRef
-from . import skills, tools
+from . import context_assembler, skills, tools
 
 logger = logging.getLogger("boke.agent.langgraph")
 
 try:  # 依赖是可选的：缺任一离线能力仍可用 demo
     from langchain.agents import create_agent
-    from langchain_core.messages import HumanMessage, SystemMessage
     from langchain_openai import ChatOpenAI
 
     AVAILABLE = True
@@ -127,25 +126,14 @@ async def stream(query: str, scope: str, mode: str, skill: str,
                  caps: dict | None = None) -> AsyncGenerator[dict[str, Any], None]:
     """产出现有契约的 SSE 事件序列。"""
     bundle = get_agent(skill, caps)
-    # 记忆开关 / 档案块上限：每次请求现取，保证设置与审批结果立即可见
-    msgs: list[Any] = []
-    if runtime_settings.get("agent_memory_enabled"):
-        try:
-            from ..knowledge import memory_service
-            block = memory_service.prompt_block()
-            limit = int(runtime_settings.get("agent_memory_profile_limit") or 0)
-            if block and limit > 0:
-                block = block[:limit]
-            if block:
-                msgs.append(SystemMessage(content=block))
-        except Exception as e:  # noqa: BLE001 记忆不可用不应影响对话
-            logger.warning("记忆档案块注入失败，按无记忆运行：%s", e)
-    msgs.append(HumanMessage(content=query))
-    inputs = {"messages": msgs}
+    # 上下文组装（记忆块 + 用户问题）：预算与顺序规则收敛到 context_assembler
+    ctx = context_assembler.assemble(query)
+    inputs = {"messages": ctx.messages}
     cfg = _config(bundle)
 
     yield {"event": "plan_start", "data": {"query": query, "scope": scope,
-                                           "mode": mode, "skill": skill}}
+                                           "mode": mode, "skill": skill,
+                                           "context": ctx.summary()}}
 
     answer_parts: list[str] = []
     last_content: str = ""          # 非流式模型的完整内容兜底

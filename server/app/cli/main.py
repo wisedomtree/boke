@@ -159,6 +159,24 @@ def bench(repeat: int = 5):
                    f"{samples[0]:>9.1f}{samples[-1]:>9.1f}")
 
 
+@app.command("eval-gate")
+def eval_gate(retriever: str = "production", metric: str = "recall@5",
+              tolerance: float = 0.02, update: bool = False):
+    """评测门禁（P1）：指标低于已登记基线（容差内）时以退出码 1 失败。
+
+    评估集缺失或基线未登记时输出 skipped 并以 0 退出——门禁只挡真实回退，
+    不因本地缺数据阻断开发；`--update` 用于确认新基线。
+    """
+    import json
+
+    from ..knowledge.evaluator.gate import run_gate
+    init_db()
+    res = run_gate(retriever=retriever, metric=metric, tolerance=tolerance, update=update)
+    typer.echo(json.dumps(res, ensure_ascii=False, indent=2))
+    if res.get("status") == "failed":
+        raise typer.Exit(1)
+
+
 @app.command()
 def run(host: str = None, port: int = None):
     """启动 API 服务。"""

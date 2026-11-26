@@ -55,7 +55,7 @@
 | :--- | :--- | :--- |
 | `README.md` | 启动 / 构建 / 部署入口 | 新人第一站 |
 | `AGENTS.md` | 项目记忆协议 | 会话开始先读 `project-memory/INDEX.md` |
-| `requirements-boke-v2.0.md` | 需求基线 V2.1 | 功能争议以此为准 |
+| `requirements-boke-v2.0.md` | 需求基线 V2.2 | 功能争议以此为准 |
 | `.env.example` | 环境变量样例 | `.env` 不入库；生产必改项已标注 |
 | `cankao.md` / `index.html` | 参考原型与资料 | 非实现入口 |
 | `server/` | 后端 FastAPI 包 | 见下 |

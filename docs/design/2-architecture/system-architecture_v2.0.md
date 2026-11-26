@@ -350,7 +350,7 @@ nginx（443，终止 TLS、gzip、静态托管）
 | pypdf | 7.1.1 | PDF 解析 | 收集归一化进 RAG |
 | python-frontmatter / PyYAML | 1.3.0 / 6.0.3 | Frontmatter | Markdown 元数据读写 |
 | Typer | 0.27.2 | CLI | 重建索引、性能基线等运维命令 |
-| pytest / pytest-cov | 9.1.1 / 7.1.0 | 测试 | 当前基线 269 条用例 |
+| pytest / pytest-cov | 9.1.1 / 7.1.0 | 测试 | 当前基线 274 条用例 |
 | sqlite3（标准库） | 3.13 内置 | 数据访问 | 零 ORM 依赖，SQL 直写，迁移可控 |
 
 ### 6.3 中间件与存储（非独立服务）
@@ -490,7 +490,7 @@ cd server
 | 注入防护 | Markdown 受控渲染 + DOMPurify；AI 外部内容按「不可信资料」处理 |
 | 写权限 | 作者守卫 + 工具白名单 + `blocked/confirm/auto` 写策略 + 服务端复核 |
 | 备份 | 事实源打包 + SQLite `.backup`；日备 7 / 周备 4 |
-| 测试 | pytest 269 / vitest 84 / vue-tsc / build 为当前基线 |
+| 测试 | pytest 274 / vitest 84 / vue-tsc / build 为当前基线 |
 
 ---
 

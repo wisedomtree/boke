@@ -1,6 +1,6 @@
 # Boke AI Agent 系统架构与开发方案 v2.0
 
-版本：V2.1 | 日期：2026-11-27 | 状态：现行（P0 已实施，P1–P3 未启动）
+版本：V2.2 | 日期：2026-11-27 | 状态：现行（P0 已实施；P1 最小闭环已实施——ContextAssembler / 只读工具单飞复用 / 评测门禁，Planner 与检查点暂缓；P2–P3 未启动）
 替代：`agent-engineering-architecture_v1.0.md`（七层适配草稿，已归档）
 关联：`ai-agent-design_v1.0.md`（实现细节）、`system-architecture_v2.0.md`（系统分层与部署）、`knowledge-evolution-plan_v1.0.md`（知识演进）、`requirements-boke-v2.0.md` §A6
 
@@ -147,7 +147,7 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | `AgentGateway`（接入） | 鉴权、限流、会话解析、渠道适配 | HTTP/SSE | `Principal + Session` | `auth/ratelimit` | Web 已有；渠道抽象待建 |
 | `AgentService` | 门面：能力、真/降级切换、运行记录 | `AgentRequest` | `AgentAnswer` / 事件流 | Runtime、ActivityLog | 已有 |
 | `AgentRuntime` | ReAct 循环、工具调度、预算、SSE | 上下文、技能、工具 | 事件流 | Model、Tools、Skills | 已有（LangGraph） |
-| `ContextAssembler` | 组装系统提示、摘要、记忆、检索、工具结果 | 会话、检索、预算 | 消息数组 + 来源表 | Memory、Retrieval | 待独立 |
+| `ContextAssembler` | 组装系统提示、摘要、记忆、检索、工具结果 | 会话、检索、预算 | 消息数组 + 来源表 | Memory、Retrieval | 已建（P1：`ai/context_assembler.py`；记忆块+问题，系统提示仍由图持有） |
 | `ModelRouter` | 按任务选强/小模型与参数 | 任务类型、预算 | 模型配置 | LLM Adapter | 已建（P0：`ai/model_router.py`，默认行为不变） |
 | `PromptRegistry` | Prompt 模板、版本、变量 | skill/version | 渲染后 Prompt | — | 已建（P0：`ai/prompts.py`） |
 | `ToolRegistry` | 工具元数据、schema、权限 | 工具名 | 工具对象 | Tools | 已有雏形 |
@@ -157,7 +157,7 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | `SessionStore` | 会话、消息、运行记录 | session_id | 历史/摘要 | DB | 已建（P0：`ai/session_store.py` + 3 表） |
 | `RetrievalService` | FTS + 向量 + RRF + 过滤 | query/scope | 来源列表 | DB、Embedder | 已有 |
 | `Guardrails` | 注入隔离、输出校验、脱敏 | 输入/输出 | 安全结果 | — | 已建（P0：`app/guardrails.py`，中立横切层） |
-| `EvalService` | 黄金集、检索/回答指标 | 数据集 | 指标 | Retrieval/Agent | 部分 |
+| `EvalService` | 黄金集、检索/回答指标 | 数据集 | 指标 | Retrieval/Agent | 已有检索评测 + P1 门禁（`evaluator/gate.py`） |
 | `Trace/Metrics` | trace_id、日志、指标 | 运行事件 | 日志/指标 | — | 待建 |
 
 ---
@@ -173,7 +173,7 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | 检索 | SQLite FTS5 + 向量余弦 | 单机零服务；可离线 | `sqlite_vec` |
 | 存储 | SQLite WAL + Markdown | 事实源可迁移、可重建索引 | 版本化迁移 |
 | 前端 | Vue 3 + Pinia + Vite | 现有栈 | 不因 Agent 改框架 |
-| 测试 | pytest + vitest | 现有基线 269 / 84 | 增加评测与契约测试 |
+| 测试 | pytest + vitest | 现有基线 274 / 84 | 增加评测与契约测试 |
 | 观测 | JSON 日志 + 内部指标接口 | 单机无需 OTel | 多实例再上 OTel |
 
 **不新增依赖**：不引入 tiktoken（用 Provider usage）、不引入 Redis、不引入向量数据库、不引入工作流引擎。
@@ -383,7 +383,7 @@ POST /api/agent/ask/stream
 
 **目标**：任务理解、规划拆解、工具调度、循环执行、状态管理、上下文组装。
 
-**现状**：LangGraph ReAct；`max_steps` / `max_tokens`；SSE；`degraded_reason`；无 Planner、无检查点、上下文拼接分散。
+**现状**：LangGraph ReAct；`max_steps` / `max_tokens`；SSE；`degraded_reason`；上下文已收敛到 `ContextAssembler`；只读工具单飞复用；仍无 Planner、无检查点。
 
 **设计**：
 
@@ -395,12 +395,12 @@ idle → understand → retrieve → plan(optional) → act → observe
 - `understand`：技能识别、权限/预算检查。
 - `retrieve`：按需检索，不强制每轮。
 - `plan`：复杂任务一次强模型规划；简单任务跳过。
-- `act`：只读并行、写串行。
+- `act`：只读并行（工具为 `async def`）、同参单飞复用（`tools._memo`）、写串行。
 - `observe`：结果校验、去重、截断。
 - `synthesize`：强模型综合，强制来源。
 - `verify`：来源、预算、敏感信息、空结果。
 
-**检查点**：会话/运行落库；审批后从检查点恢复；不支持任意步骤回滚。
+**检查点**：本期不引入——审批走 confirm 队列（ADR-79），会话/运行已落库可回放；审批后断点恢复列为后续可选。
 
 **边界**：不做多 Agent、不做 DAG 引擎、不做长时后台自主运行。
 
@@ -667,13 +667,15 @@ idle → understand → retrieve → plan(optional) → act → observe
 
 ### P1：编排与学习闭环
 
-| 交付 | 内容 | 验收 |
-| :--- | :--- | :--- |
-| ContextAssembler | 预算分配、去重、来源表 | 上下文可解释、可裁剪 |
-| Planner | 复杂任务一次规划 | 多步任务成功率提升 |
-| 工具调度 | 只读并行、重复调用防护 | 无死循环 |
-| 检查点 | 审批后恢复 | 确认后继续不重跑 |
-| 评测 | 黄金集 + CI 门禁 | 指标下降即失败 |
+| 交付 | 内容 | 验收 | 状态 |
+| :--- | :--- | :--- | :--- |
+| ContextAssembler | 预算分配、去重、来源表 | 上下文可解释、可裁剪 | ✅ `ai/context_assembler.py`；记忆块截断，元信息随 `plan_start.context` 下发 |
+| Planner | 复杂任务一次规划 | 多步任务成功率提升 | ⏸ 暂缓：与现有 ReAct + confirm 队列重叠，收益待验证 |
+| 工具调度 | 只读并行、重复调用防护 | 无死循环 | ✅ 工具均为 `async def`（并行）；`tools._memo` 单飞 + 同参复用，写工具不缓存 |
+| 检查点 | 审批后恢复 | 确认后继续不重跑 | ⏸ 暂缓：审批走 confirm 队列（ADR-79），不做图状态断点恢复 |
+| 评测 | 黄金集 + CI 门禁 | 指标下降即失败 | ✅ `evaluator/gate.py` + `python -m app.cli.main eval-gate`；无评估集/无基线时 skipped |
+
+> 取舍：P1 采用最小闭环，只做可验证且有明确收益的三项；Planner 与检查点留待触发条件（多步任务失败率可量化、confirm 队列无法满足恢复需求）。
 
 ### P2：渠道与外部能力
 
@@ -707,7 +709,7 @@ idle → understand → retrieve → plan(optional) → act → observe
 | E2E | 知识库对话、工作台对话、审批写回 | 浏览器走查 | 主流程通过 |
 | 评测 | 检索指标、回答质量 | 黄金集 | 不低于基线 |
 | 安全 | 注入、越权、SSRF、路径穿越 | pytest | 无高危 |
-| 性能 | P95、Token、内存 | bench（P2） | 达标 |
+| 性能 | P95、Token、内存 | bench（P2）；评测门禁 `eval-gate`（P1） | 达标 / 不低于基线 |
 
 ### 14.2 验收矩阵
 
@@ -721,7 +723,7 @@ idle → understand → retrieve → plan(optional) → act → observe
 
 ### 14.3 回归基线
 
-- 后端：pytest 269（当前）；
+- 后端：pytest 274（当前）；
 - 前端：vitest 84（当前）；
 - 类型：`vue-tsc` 0 错；
 - 构建：`npm run build` 成功；
