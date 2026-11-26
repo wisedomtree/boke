@@ -9,7 +9,7 @@
 | 日期 | 类型 | 文档 | 状态 |
 |------|------|------|------|
 | 2026-11-27 | 系统架构 | `../design/2-architecture/system-architecture_v2.0.md` | **V2.0 现行（唯一权威）**：分层架构 / 模块职责边界 / 五类数据流 / 开发与生产部署 / 技术栈实测清单 / 选型评估 / 前端工具链升级计划 |
-| 2026-11-24 | 架构设计 | `../design/2-architecture/project-comprehension-framework_v1.0.md` | v1.0 现行（跨系统理解框架：知识库 / AI / 工作台 / 组件 / 个性化 + 设置） |
+| 2026-11-24 | 架构设计 | `../design/2-architecture/project-comprehension-framework_v1.0.md` | v1.0 现行（跨系统理解框架：知识库 / AI / 工作台 / 组件 / 个性化 + 设置）；2026-11-27 新增 §1.1 目录结构地图（按职责找文件夹、新文件归属、生成物清单） |
 | 2026-11-23 | 需求基线 | `../../requirements-boke-v2.0.md` | V2.1 现行：V2.0 以实现为基线重写；V2.1 补全 Agent 运维要求 §A6.5–A6.10 |
 | 2026-11-23 | 验收清单 | `acceptance-checklist_v1.0.md` | v1.1：A–E 五组逐项判定 + F 整改清单（部分事实字段待按当前代码复核） |
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p0-launch-plan.md` | v1.0：P0 上线可用开发计划（单机 SQLite + 单 worker） |

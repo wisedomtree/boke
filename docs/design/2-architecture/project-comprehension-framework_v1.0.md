@@ -1,14 +1,15 @@
 # 项目理解框架 v1.0
 
-日期：2026-11-24 | 状态：现行（用于跨系统定位与决策对齐） | 关联：`requirements-boke-v2.0.md`、`4-frontend/workbench-platform_v0.1.md`、`stage-20261124-workbench-plan.md`
+日期：2026-11-24（2026-11-27 新增 §1.1 目录结构地图） | 状态：现行（用于跨系统定位与决策对齐） | 关联：`requirements-boke-v2.0.md`、`4-frontend/workbench-platform_v0.1.md`、`stage-20261124-workbench-plan.md`
 
 ## 0. 这份文档解决什么问题
 
-项目已经长成六个互相咬合的子系统，单看目录很容易「知道每个文件干什么，但不知道改一处会牵动哪几处」。本稿只回答三件事：
+项目已经长成六个互相咬合的子系统，单看目录很容易「知道每个文件干什么，但不知道改一处会牵动哪几处」。本稿只回答四件事：
 
 1. **系统怎么分**：每个系统的职责、边界、入口文件。
 2. **数据怎么流**：一份内容从产生到被检索/被 AI 使用，经过哪些层。
 3. **改动怎么落位**：一个需求应该改哪个系统，禁止往哪个方向依赖。
+4. **文件在哪**：§1.1 目录结构地图，从功能名反查目录，从新文件反查归属。
 
 细节仍以设计稿、代码注释与项目记忆为准；本稿是索引，不是第二份事实源。
 
@@ -43,6 +44,205 @@
 | 组件系统 | 可复用的界面积木与页面装配 | 不写业务请求，不决定数据归属 |
 | 个性化系统 | 外观与内容偏好的唯一计算出口 | 不写检索/存储逻辑 |
 | 设置系统 | 用户可调参数的入口与持久化 | 不做业务判断，只做校验与下发 |
+
+### 1.1 目录结构地图（按职责找文件夹）
+
+> 数量为 2026-11-27 实测；`node_modules`、`.venv`、数据目录等生成物在树中省略。
+
+#### 根目录：入口、契约与两个子包
+
+| 路径 | 职责 | 备注 |
+| :--- | :--- | :--- |
+| `README.md` | 启动 / 构建 / 部署入口 | 新人第一站 |
+| `AGENTS.md` | 项目记忆协议 | 会话开始先读 `project-memory/INDEX.md` |
+| `requirements-boke-v2.0.md` | 需求基线 V2.1 | 功能争议以此为准 |
+| `.env.example` | 环境变量样例 | `.env` 不入库；生产必改项已标注 |
+| `cankao.md` / `index.html` | 参考原型与资料 | 非实现入口 |
+| `server/` | 后端 FastAPI 包 | 见下 |
+| `web/` | 前端 Vue 包 | 见下 |
+| `deploy/` | nginx / systemd / 备份 | 生产部署唯一入口 |
+| `electron/` | 桌面壳 | `main.cjs`、`preload.cjs`；根 `package.json` 只服务它 |
+| `docs/` | 设计、过程、导览、归档 | 见本节末尾 |
+| `project-memory/` | 4 份轻量记忆 | `INDEX.md` 是唯一入口 |
+
+> 根目录的 `_tmp_*`、`_inspect_*`、`reset_admin_tmp.py` 是本地调试脚本，已被 `.gitignore` 忽略，不属于项目结构。
+
+#### 后端 `server/`：接入薄、领域厚
+
+```text
+server/
+├─ app/
+│  ├─ main.py              # 装配：安全头/CORS/缓存/路由/静态托管/异常兜底
+│  ├─ config.py            # 全局配置唯一事实源（路径/检索/LLM/安全）
+│  ├─ runtime_settings.py  # settings.json 覆盖环境变量
+│  ├─ auth.py              # 注册/登录/会话/角色守卫
+│  ├─ ratelimit.py         # 登录/注册内存限流
+│  ├─ security.py          # 数据根校验 / 路径穿越
+│  ├─ _ssrf.py / _secret.py# 外部抓取校验 / 密钥掩码
+│  ├─ resilience.py        # 重试 + 熔断
+│  ├─ logging_conf.py      # JSON 行日志
+│  ├─ routers/             # 27 个路由模块（接入层，不写业务）
+│  ├─ knowledge/           # 32 个领域模块 + 4 个子包（内容/RAG/检索/索引/域/记忆）
+│  │  ├─ chunkers/         # 切分策略
+│  │  ├─ retriever/        # bm25 / vector / rrf
+│  │  ├─ storage/          # vector store（bruteforce / sqlite_vec 占位）
+│  │  └─ evaluator/        # Recall@K / nDCG / MRR
+│  ├─ ai/                  # Agent 门面、LangGraph、技能、工具、日志、维护
+│  ├─ db/                  # database / table_registry / audit_log
+│  └─ models/schemas.py    # 请求/响应 DTO
+├─ tests/                  # 34 个 pytest 文件
+├─ devdata/                # 本地开发数据（忽略）
+├─ requirements.txt
+└─ .venv/                  # 虚拟环境（忽略）
+```
+
+| 想改什么 | 去这里 | 不要做 |
+| :--- | :--- | :--- |
+| 新接口 / 鉴权 | `routers/<域>.py` | 不在 router 里写 SQL 或文件 IO |
+| 业务规则 | `knowledge/<域>_service.py` | 不反向 import routers |
+| Agent 工具 / 技能 | `ai/tools.py` / `ai/skills.py` | 不绕过 `search_service` 另造检索 |
+| 表结构 / 迁移 | `db/database.py` + `db/table_registry.py` | 不在 service 里临时建表 |
+| 可替换实现 | `knowledge/protocols.py` 对应子包 | 不新增平行抽象 |
+
+#### 前端 `web/src/`：api 层是唯一出口
+
+```text
+web/
+├─ src/
+│  ├─ main.ts / App.vue        # 启动与根组件
+│  ├─ views/                   # Desktop（主布局）/ About / Showcase / Post（详情）
+│  ├─ api/ (24)                # 统一请求层，按域拆分，与后端路由对应
+│  ├─ blog/ (12)               # 初始页、三栏、文章卡、展示页
+│  │  └─ workbench/ (8)        # 工作台壳 / 注册表 / 布局 / 面板总线
+│  ├─ kb/ (9)                  # 知识库三栏、文件浏览器、编辑器容器、图谱
+│  ├─ components/
+│  │  ├─ Ui/ (27)              # 设置面板、通用控件、Toast、Icon
+│  │  ├─ widgets/ (23)         # 侧栏组件 + 舞台 / 音乐 / 统计
+│  │  ├─ ai/ (4)               # useAiChat 内核 + AiChatCore
+│  │  └─ Editor/ (3)           # Milkdown 默认、Vditor 回退
+│  ├─ composables/ (6) + fx/ (8) # 补间/玻璃/滚动 + 3D 引擎/声场/星河
+│  ├─ stores/                  # ui / blog / kb / player / auth / account / showcase
+│  ├─ theme/                   # appearance（令牌唯一计算）/ tokens / presets
+│  ├─ styles/                  # app.css + glass.ts
+│  ├─ utils/                   # markdown / lrc / tooltip / visitor / musicSource
+│  ├─ vendor/                  # sonic-topography 预置补丁
+│  └─ router/                  # 4 条壳路由
+├─ index.html
+├─ vite.config.ts / vitest.config.ts / tsconfig*.json
+├─ package.json / package-lock.json
+└─ node_modules/（忽略）
+```
+
+前端三条硬规则：
+
+1. 组件不直接 `fetch`，一律走 `api/*`；SSE 也必须用 `client.authHeaders()`。
+2. 外观只认 `theme/appearance.ts` 计算的令牌，不在组件里散写颜色 / 间距。
+3. 中区只认 `.mid-face` / `.mid-body` 两个透明度入口（见 `4-frontend/motion-design.md`）。
+
+#### 部署与桌面壳
+
+| 路径 | 职责 |
+| :--- | :--- |
+| `deploy/nginx.conf` | HTTPS、静态托管、缓存分级、SSE 反代 |
+| `deploy/boke.service` | systemd 单 worker 守护 |
+| `deploy/backup.sh` | 事实源打包 + SQLite `.backup` |
+| `deploy/README.md` | 部署步骤与生产检查清单 |
+| `electron/main.cjs` | 桌面壳主进程（内嵌 DeepSeek 官网） |
+| `electron/preload.cjs` | 预加载桥 |
+
+#### 数据根 `BOKE_DATA_ROOT`：只有 Markdown 不可替代
+
+```text
+BOKE_DATA_ROOT/
+├─ kb/                 # 记录（已发布 / 未发布由 frontmatter 决定）
+├─ collect/            # 收集原始文件
+├─ collect_md/         # 归一化镜像（懒生成）
+├─ llmwiki/raw|wiki/   # 原始资料与编译词条
+├─ domains/            # 动态域
+├─ memory/             # 记忆 Markdown（启用后）
+├─ music/ avatars/ images/
+├─ showcase/html|dl/
+├─ about.md account.md
+├─ boke.db (+bak)      # 派生索引，可删重建
+├─ settings.json       # 运行时配置（含 Key，权限 600）
+└─ web_dist/           # 生产前端产物（部署时生成）
+```
+
+| 可删？ | 内容 |
+| :--- | :--- |
+| 不可删 | `kb/`、`collect/`、`llmwiki/`、`domains/`、`memory/`、`about.md`、`account.md`、`settings.json` |
+| 可重建 | `boke.db`、`collect_md/`、`web_dist/` |
+
+#### 文档与记忆
+
+```text
+docs/
+├─ design/{1-product,2-architecture,4-frontend,5-backend,6-improvement}/
+├─ guide/                # 可视化项目导览
+├─ process/              # INDEX / work-log / 验收 / 当前阶段计划
+│  └─ archive/           # 历史 change / review / 阶段报告
+└─ archive/              # 已落地或被取代的设计稿
+
+project-memory/
+├─ INDEX.md              # 记忆唯一入口
+├─ 01-功能设计.md
+├─ 02-代码结构.md
+└─ 03-决策记录.md
+```
+
+查找顺序：**功能定义 → `01`；文件归属 → `02`；历史决策 → `03` 的 ADR 表；文档状态 → `docs/process/INDEX.md`**。
+
+#### 生成物与忽略目录（不要提交、可安全清理）
+
+| 路径 | 说明 |
+| :--- | :--- |
+| `node_modules/`、`.venv/` | 依赖 |
+| `dist/`、`dist-electron/`、`web_dist/` | 构建产物 |
+| `.npm-cache/`、`.tmp-npm-cache/` | 包缓存 |
+| `__pycache__/`、`.pytest_cache/`、`.coverage`、`htmlcov/` | Python 缓存与覆盖率 |
+| `.boke-data-dev/`、`server/devdata/`、`.trae-tmp-data/` | 本地数据 |
+| `*.db`、`*.sqlite*` | 数据库 |
+| `web/shots*` | 截图 |
+| `_tmp_*`、`_inspect_*`、`reset_admin_tmp.py` | 调试脚本 |
+
+> 清理前只需确认：不在 `BOKE_DATA_ROOT` 里误删 Markdown。
+
+#### 新文件放哪：一张决策表
+
+| 你要加的东西 | 放哪 | 配套动作 |
+| :--- | :--- | :--- |
+| 新 HTTP 接口 | `server/app/routers/<域>.py` | 在 `main.py` 注册；补 `web/src/api/<域>.ts` |
+| 新领域能力 | `server/app/knowledge/<域>_service.py` | 需要替换时实现 `protocols.py` |
+| 新 Agent 工具 / 技能 | `ai/tools.py` / `ai/skills.py` | 写清参数 schema、可信度与写策略 |
+| 新表 / 字段 | `db/database.py` | 同步 `db/table_registry.py`（数据后台可见） |
+| 新页面 / 壳 | `web/src/views/` + `router/` | 不在组件里直接取数据 |
+| 新业务组件 | `components/widgets/`（需注册）或 `Ui/`（通用） | 不放进 `views/` |
+| 新请求 | `web/src/api/<域>.ts` | 统一走 `client.ts`，不裸 fetch |
+| 新偏好 / 令牌 | `theme/appearance.ts` / `tokens.ts` / `stores/ui.ts` | 不散写 CSS 变量 |
+| 新测试 | `server/tests/test_*.py`；前端同目录 `*.spec.ts` | 改完跑对应门禁 |
+| 部署脚本 | `deploy/` | 不放进 `server/` 或 `web/` |
+| 设计文档 | `docs/design/<层>/` | 结构级改动同步 `docs/process/INDEX.md` 与记忆 |
+| 一次性过程记录 | `docs/process/` | 过期后移入 `archive/` |
+
+#### 常用操作
+
+| 目标 | 命令 |
+| :--- | :--- |
+| 启动后端 | `cd server; .venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8765` |
+| 启动前端 | `cd web; npm run dev` |
+| 后端测试 | `cd server; .venv\Scripts\python.exe -m pytest -q` |
+| 前端测试 | `cd web; npm run test` |
+| 类型检查 + 构建 | `cd web; npm run build` |
+| 部署 | 按 `deploy/README.md` |
+| 重建索引 | 启动时自动增量；全量走 `server/app/cli/main.py` |
+
+#### 掌控感检查清单
+
+- 改代码前：先判断属于「接入 / 领域 / AI / 前端表现 / 数据」哪一层。
+- 加文件前：查上面的决策表；不确定归属就先问，不新建平行目录。
+- 改结构后：跑 `pytest`、`vitest`、`build`，再更新 `docs/process/INDEX.md` 与 `project-memory`。
+- 提交前：确认没有把 `.boke-data-*`、`*.db`、`.env`、`_tmp_*` 带进 Git。
+- 找不到文件时：先看本节，再看 `02-代码结构.md`，最后全局搜索。
 
 ---
 
