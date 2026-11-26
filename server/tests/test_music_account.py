@@ -314,7 +314,7 @@ def test_stream_404_when_upstream_has_no_source(tmp_path, monkeypatch):
         _reg(c, "author1", "secret1")
         r = c.post("/api/auth/login", json={"username": "author1", "password": "secret1"}).json()
         res = c.get(f"/api/music/stream?provider=kugou&hash=H&t={r['token']}")
-        assert res.status_code == 404 and "VIP" in res.json()["detail"]
+        assert res.status_code == 404 and "VIP" in res.json()["detail"]["message"]
 
 
 def test_stream_rejects_non_whitelist_host(tmp_path, monkeypatch):

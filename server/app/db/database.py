@@ -36,6 +36,18 @@ CREATE INDEX IF NOT EXISTS idx_documents_category ON documents(category);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS fts5_docs USING fts5(doc_id, title, body);
 
+-- C-7 最小软删除：删除只登记回收站并移走事实源文件，索引照常清理（查询无需过滤）。
+CREATE TABLE IF NOT EXISTS doc_trash (
+    id          TEXT PRIMARY KEY,
+    title       TEXT,
+    kind        TEXT,
+    category    TEXT,
+    public      INTEGER DEFAULT 0,
+    rel_path    TEXT,                         -- 原 kb 相对路径（恢复目标）
+    trash_path  TEXT,                         -- 回收站内相对路径（同名冲突时加后缀）
+    deleted_at  TEXT
+);
+
 -- LLMwiki 原文全文兜底（G5）：原文不进向量库，仅建 FTS 供编译摘要未覆盖的细节全文召回
 CREATE VIRTUAL TABLE IF NOT EXISTS fts5_wiki_raw USING fts5(doc_id, title, body);
 

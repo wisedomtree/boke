@@ -113,12 +113,36 @@ def _sanitize_llm_keys(items: list[dict]) -> list[dict]:
     return cleaned
 
 
+def _mask_llm_key(k: dict) -> dict:
+    """C-4：出站一律掩码。key 置空（前端按空值保留本地明文），另给 has_key 与尾号。"""
+    key = str(k.get("key") or "")
+    return {
+        "id": k.get("id", ""), "name": k.get("name", ""), "provider": k.get("provider", "openai"),
+        "base_url": k.get("base_url", ""), "model": k.get("model", ""),
+        "enabled": bool(k.get("enabled", True)), "key": "",
+        "has_key": bool(key), "key_hint": f"****{key[-4:]}" if len(key) >= 8 else "",
+    }
+
+
+def _merge_llm_keys(incoming: list[dict], existing: list[dict]) -> list[dict]:
+    """写入语义：空 key = 保持原值（避免前端拿到掩码后把真 Key 覆盖成空）。"""
+    old_by_id = {str(k.get("id")): k for k in existing if isinstance(k, dict)}
+    merged: list[dict] = []
+    for k in incoming:
+        old = old_by_id.get(str(k.get("id")))
+        if old and not k.get("key"):
+            k = {**k, "key": str(old.get("key") or "")}
+        merged.append(k)
+    return merged
+
+
 @router.get("/ai")
 def get_llm_settings() -> dict:
-    keys = runtime_settings.get("llm_keys")
+    raw = runtime_settings.get("llm_keys")
+    keys = raw if isinstance(raw, list) else []
     active = runtime_settings.llm_config()
     return {
-        "llm_keys": keys if isinstance(keys, list) else [],
+        "llm_keys": [_mask_llm_key(k) for k in keys if isinstance(k, dict)],
         "active": {"model": active["model"], "base_url": active["base_url"],
                    "has_key": bool(active["api_key"]), "source": active["source"]},
     }
@@ -127,6 +151,9 @@ def get_llm_settings() -> dict:
 @router.put("/ai")
 def put_llm_settings(body: LlmKeysSettings, _author=Depends(require_author)) -> dict:
     cleaned = _sanitize_llm_keys(body.llm_keys)
+    existing = runtime_settings.get("llm_keys")
+    existing = existing if isinstance(existing, list) else []
+    cleaned = _merge_llm_keys(cleaned, existing)
     runtime_settings.set_many({"llm_keys": cleaned})
     active = runtime_settings.llm_config()
     # 变更后让 Agent 熔断器复位/重算（下次调用即用新 Key）
@@ -135,7 +162,7 @@ def put_llm_settings(body: LlmKeysSettings, _author=Depends(require_author)) -> 
         agent_service.capabilities()
     except Exception:  # noqa: BLE001 探测失败不影响保存
         pass
-    return {"llm_keys": cleaned, "saved": True,
+    return {"llm_keys": [_mask_llm_key(k) for k in cleaned], "saved": True,
             "active": {"model": active["model"], "base_url": active["base_url"],
                        "has_key": bool(active["api_key"]), "source": active["source"]}}
 
@@ -170,6 +197,7 @@ class RetrieveSettings(BaseModel):
     min_score: float = Field(default=0, ge=0.0, le=0.95, description="相似度阈值：0=不过滤")
     rrf_k: int = Field(default=60, ge=1, le=500, description="RRF 融合常数")
     query_rewrite: bool = Field(default=False, description="真 LLM 下是否先改写查询再检索")
+    rerank_enabled: bool = Field(default=True, description="启发式 rerank（词覆盖/标题/整串命中）")
     # 切分
     chunker_strategy: str = Field(default="markdown_structural")
     chunker_params: dict = Field(default_factory=dict)
@@ -188,6 +216,7 @@ def get_retrieve_settings() -> dict:
         "min_score": runtime_settings.get("min_score"),
         "rrf_k": runtime_settings.get("rrf_k"),
         "query_rewrite": runtime_settings.get("query_rewrite"),
+        "rerank_enabled": runtime_settings.get("rerank_enabled"),
         "chunker_strategy": runtime_settings.get("chunker_strategy"),
         "chunker_params": runtime_settings.get("chunker_params"),
         "chunk_size": runtime_settings.get("chunk_size"),
@@ -206,6 +235,7 @@ def put_retrieve_settings(body: RetrieveSettings, _author=Depends(require_author
     runtime_settings.set_many({
         name: getattr(body, name)
         for name in ("retrieval_mode", "top_k", "min_score", "rrf_k", "query_rewrite",
+                     "rerank_enabled",
                      "chunker_strategy", "chunker_params", "chunk_size", "chunk_overlap",
                      "embedding_model", "embed_batch_size")
     })

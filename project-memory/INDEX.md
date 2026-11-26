@@ -16,13 +16,13 @@
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第95轮 | ADR-90 | **验收差距收口**：Key 掩码（空 key 保持原值）；记录回收站（`kb_trash` + `doc_trash` + 恢复/彻底删除）；统一错误码 `{detail:{code,message}}`；启发式 rerank（默认开）；检索边界文档；`ops-summary` 量化汇总；`scripts/demo.ps1`（并修复 `seed` 两处漂移）；Dockerfile/compose（本机未实测）；`bench` 基线 search 8.6/9.2ms。pytest 281 / vitest 84 / vue-tsc / build 全绿 |
 | 第94轮 | ADR-89 | **Agent 架构 P1 最小闭环**：`ai/context_assembler.py`（记忆块截断 + 元信息随 `plan_start.context` 下发）；`tools._memo` 只读工具单飞 + 同参复用；`evaluator/gate.py` + `eval-gate` 评测门禁（无基线 skipped）。Planner 与检查点经用户确认暂缓。pytest 274 / vitest 84 / vue-tsc / build 全绿 |
 | 第93轮 | ADR-88 | **入口输入边界 + 文档收口**：`AgentRequest.query` 限 1–4000 字、空/超长入口 422；`classify_error` 增 `input` 类；需求升 V2.2（防注入/运维层/P1 4·5·7/M6 标完成，向量阶段 B 条件触发）；设计文档 `prompt_guard` 统一为 `app/guardrails.py`，基线统一 269。pytest 269 全绿 |
 | 第92轮 | ADR-87 | **P2-5/6/7 + M6 面板落地**：LLM 客户端缓存与并发闸、上传路由走线程池、向量缓存阶段 A；例行简报（默认关闭、原子写、单飞）+ `BriefingPanel`；`TrendingPanel`/`WebPanel` 替换占位。pytest 268 / vitest 84 / vue-tsc / build 全绿 |
 | 第91轮 | ADR-86 | **P2-1/2/3 落地**：`bench` 基线命令 + 慢请求日志（不记 query string）；`list_docs_page` 过滤/分页下推 SQL（tag `json_each`、q FTS5、空表回退扫盘），blog 列表与 `public_meta`（60s TTL 同源失效）改用；检索用 FTS `snippet()` + `documents` 批量元数据、`fetch_chunks` 批量取块、查询向量 600s LRU；中文零命中回退子串保证不回归。pytest 257 |
 | 第90轮 | ADR-85 | **Agent P0 地基落地**：会话三表 + `session_store` + `/api/agent/sessions`；`trace_id/run_id/session_id` 贯穿 SSE 与响应；`model_router`（默认行为不变）、`prompts` 注册表、`structured` 结构化输出；护栏落在 `app/guardrails.py`（清洗/包裹/打标）覆盖工具、记忆、外部资料。pytest 247 / vitest 84 / vue-tsc / build 全绿 |
 | 第89轮 | ADR-84 | **Agent 系统架构 v2.0**：在七层基础上补齐感知/决策/执行/记忆/学习全生命周期、模块职责、HTTP/SSE/工具/技能/错误码契约、异常与降级矩阵、性能/扩展/测试/部署；v1.0 草稿归档。P0 先补 trace/会话/路由/Prompt/结构化/prompt_guard（已由 ADR-85 落地） |
-| 第88轮 | ADR-83 | **Agent 企业级七层架构适配**：新增设计稿，逐层映射现状/目标/边界；核心取舍是进程内 ModelRouter + Prompt Registry + 结构化输出、会话与运行落库、trace/metrics/prompt_guard 优先；MCP/开放 API/IM 放 P2；不引入网关、多 Agent、外部向量库、Redis/PG、默认沙箱 |
 | 第87轮 | ADR-82 | **文档状态与代码对齐**：确认未开发清单（P2 主体、sqlite_vec、M6 趋势/网页、DSH、web_search、Electron、Knowledge Evolution P2–P4、服务端多轮会话/技能选择/附件）；把已实现的 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 从「待实施」改为已完成；工作台趋势/网页按 UI 判未完成；验收清单重写为当前事实（239/84、README/.env、缓存分级） |
 
 > 完整列表与状态见 `03-决策记录.md`。
@@ -32,7 +32,8 @@
 - 前端入口：[web/src/main.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/main.ts)、[web/index.html](file:///g:/.A-progect-File/traecode/project/boke0.1/web/index.html)
 - 后端入口：[server/app/main.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/main.py)
 - 全局配置：[server/app/config.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/config.py)（`BOKE_DATA_ROOT` 覆盖数据根）
-- 需求基线：[requirements-boke-v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/requirements-boke-v2.0.md)（V2.2 现行：以实现为准 + §A6.5–A6.10 Agent 运维 + P1/P2 状态同步；V1.0 与 req-alignment 已归档）
+- 需求基线：[requirements-boke-v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/requirements-boke-v2.0.md)（V2.3 现行：以实现为准 + §A6.5–A6.10 Agent 运维 + 差距收口；V1.0 与 req-alignment 已归档）
+- 检索边界：[retrieval-boundaries_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/retrieval-boundaries_v1.0.md)（全文 / RAG / 直调模型三条路径 + 降级链 + 阶段 B 触发条件）
 - 前端依赖：[web/package.json](file:///g:/.A-progect-File/traecode/project/boke0.1/web/package.json)
 - 架构权威：[system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v2.0.md)（V2.0 现行：分层/职责边界/数据流/部署/技术栈实测 + 前端升级计划）
 - 历史架构：旧版 v1.0 选型稿、2026-09 现状快照、项目快照已于 2026-11-27 删除（见 Git 历史）；结论以 `03-决策记录.md` 为准
@@ -43,7 +44,7 @@
 - 数据后台：[admin.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/admin.py) + [table_registry.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/table_registry.py)（新增可管表只改注册表）+ [SettingsAdmin.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsAdmin.vue)
 - 部署与性能：[deployment-and-performance-roadmap_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/deployment-and-performance-roadmap_v1.0.md)、[stage-20261123-p0-launch-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-launch-plan.md)（P0 施工口径）、[stage-20261123-p0-acceptance.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-acceptance.md)（P0 验收）、[stage-20261123-p1-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p1-plan.md)（P1 计划与实施）、[stage-20261123-p2-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p2-plan.md)（P2 计划 v1.2：P2-1～P2-7 已实施，P2-7 仅阶段 A）
 - 知识库设计：[knowledge-base-design_v1.1.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/knowledge-base-design_v1.1.md)（定位 / 信息架构 / 三条流水线 / Agent 能力矩阵 / P0–P2 路线）
-- 验收口径：[acceptance-checklist_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/acceptance-checklist_v1.0.md)（v1.6：A–E 五组，E 为 Agent 运维 12 项；当前基线 pytest 274 / vitest 84）
+- 验收口径：[acceptance-checklist_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/acceptance-checklist_v1.0.md)（v1.7：A–E 五组，E 为 Agent 运维 12 项；当前基线 pytest 281 / vitest 84）
 
 ## 未纳入记忆（不编造）
 
@@ -66,3 +67,4 @@
 | 第92轮 | 2026-11-27 | P2-5/6/7 + M6 实施：LLM 并发闸/客户端缓存、上传走线程池、向量缓存；例行简报（默认关闭）+ 简报接口；趋势/网页/简报三面板替换占位；新增 11 项测试（257→268）；工作台计划升 v2.2 | Knowledge Evolution P2–P4 经用户确认暂缓（待试点语料/golden set/MCP 契约）；Electron/DSH/web_search 按 ADR 不做 |
 | 第93轮 | 2026-11-27 | 输入边界与文档收口：Agent 查询限长、input 错误类、新增 1 项测试（268→269）；需求升 V2.2，架构/理解框架/验收/INDEX 的过期基线与 `prompt_guard` 路径统一 | 架构 v2.0 的 P1 路线图（ContextAssembler/Planner/工具并行/检查点/评测 CI）待与用户确认是否实施 |
 | 第94轮 | 2026-11-27 | Agent 架构 P1 最小闭环：`ai/context_assembler.py`、`tools._memo` 只读单飞复用、`evaluator/gate.py` + `eval-gate`；新增 5 项测试（269→274）；架构文档升 V2.2，需求/验收/02 基线同步 | Planner 与检查点经用户确认暂缓（触发条件写入架构文档 P1 表） |
+| 第95轮 | 2026-11-27 | 验收差距收口：A-8 边界文档 / B-4 rerank / B-9·D-7 汇总 / C-4 掩码 / C-7 回收站 / C-8 错误码 / C-10 演示脚本 / D-1 Docker 文件 / D-4 实测基线；新增 7 项测试（274→281）；需求 V2.3、验收 v1.7、系统架构 §5.5、02/03/INDEX 同步 | Docker 本机无守护进程未实测；首屏 LCP 未采集；评测未接 CI |

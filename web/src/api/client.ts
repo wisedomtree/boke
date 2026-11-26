@@ -5,10 +5,26 @@ import { actorHeaders } from '../utils/visitor'
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  code: string
+  constructor(status: number, message: string, code = 'error') {
     super(message)
     this.status = status
+    this.code = code
   }
+}
+
+// 后端 C-8 统一错误形态：{ detail: { code, message } }；兼容历史的字符串/数组 detail
+function parseErrorPayload(data: any, status: number): { message: string; code: string; } {
+  const raw = data && (data.detail ?? data.message)
+  if (typeof raw === 'string') return { message: raw, code: 'error' }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return { message: String(raw.message || `请求失败(${status})`), code: String(raw.code || 'error') }
+  }
+  if (Array.isArray(raw)) {
+    const first = raw[0]
+    return { message: String((first && first.msg) || `请求失败(${status})`), code: 'validation_error' }
+  }
+  return { message: `请求失败(${status})`, code: 'error' }
 }
 
 export interface RequestOpts {
@@ -71,8 +87,8 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
     const data = await res.json().catch(() => null)
     if (!res.ok) {
       if (res.status === 401) notifyUnauthorized(path)
-      const msg = (data && (data.detail || data.message)) || `请求失败(${res.status})`
-      throw new ApiError(res.status, typeof msg === 'string' ? msg : JSON.stringify(msg))
+      const err = parseErrorPayload(data, res.status)
+      throw new ApiError(res.status, err.message, err.code)
     }
     return data as T
   } finally {
@@ -100,8 +116,8 @@ export const http = {
       const data = await res.json().catch(() => null)
       if (!res.ok) {
         if (res.status === 401) notifyUnauthorized(path)
-        const msg = (data && (data.detail || data.message)) || `请求失败(${res.status})`
-        throw new ApiError(res.status, typeof msg === 'string' ? msg : JSON.stringify(msg))
+        const err = parseErrorPayload(data, res.status)
+        throw new ApiError(res.status, err.message, err.code)
       }
       return data as T
     } finally {

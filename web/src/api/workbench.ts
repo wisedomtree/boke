@@ -108,7 +108,9 @@ export async function downloadExport(scope: string): Promise<void> {
   })
   if (!res.ok) {
     const data = await res.json().catch(() => null)
-    throw new Error(data?.detail || `导出失败(${res.status})`)
+    const detail = data?.detail
+    const msg = typeof detail === 'string' ? detail : detail?.message
+    throw new Error(msg || `导出失败(${res.status})`)
   }
   const blob = await res.blob()
   const name = `boke-${scope}.zip`

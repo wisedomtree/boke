@@ -99,7 +99,7 @@ def seed():
     save_account(AccountIn(name="星萤",
                            bio="在代码与星光之间漫游的旅人 · 全栈 / 创作者 / 星穹玩家",
                            avatar="",
-                           links={"github": "", "rss": "", "mail": ""}))
+                           links=[]))
     typer.echo(f"示例文档：新写入 {created} 条、跳过已存在 {skipped} 条；采集 {n_coll} 个收集演示文件，并预置账号")
 
 
@@ -157,6 +157,16 @@ def bench(repeat: int = 5):
         p95 = samples[min(len(samples) - 1, int(round(0.95 * (len(samples) - 1))))]
         typer.echo(f"{name:<26}{statistics.median(samples):>9.1f}{p95:>9.1f}"
                    f"{samples[0]:>9.1f}{samples[-1]:>9.1f}")
+
+
+@app.command()
+def metrics(days: int = 7):
+    """量化汇总（D-7 / B-9）：内容量、索引量、LLM 延迟与 Token、访问量，JSON 输出。"""
+    import json
+
+    from ..routers.eval import ops_summary
+    init_db()
+    typer.echo(json.dumps(ops_summary(days=days), ensure_ascii=False, indent=2))
 
 
 @app.command("eval-gate")

@@ -29,6 +29,8 @@ class Settings:
     data_root: Path = DATA_ROOT
     # 个人层：Markdown 文件 + frontmatter（博客即其中 public 子集投影）
     kb_dir: Path = DATA_ROOT / "kb"
+    # C-7 回收站：文档删除只移动事实源到这里，索引照常清理；独立于 kb_dir，重建索引扫不到
+    kb_trash_dir: Path = DATA_ROOT / "kb_trash"
     # 账号：账号名/简介/头像（Markdown frontmatter，单一事实来源）
     account_path: Path = DATA_ROOT / "account.md"
     avatars_dir: Path = DATA_ROOT / "avatars"
@@ -159,6 +161,7 @@ class Settings:
     def ensure_dirs(self) -> None:
         for p in (
             self.kb_dir,
+            self.kb_trash_dir,
             self.avatars_dir,
             self.images_dir,
             self.collect_dir,

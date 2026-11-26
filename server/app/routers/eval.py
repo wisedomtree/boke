@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from ..auth import require_author
@@ -35,6 +35,54 @@ def eval_quality():
 def eval_metrics():
     """检索质量指标（兼容旧看板）：对评估集跑 BM25/向量/混合 三路 Hit@K/MRR/NDCG。"""
     return metrics()
+
+
+@router.get("/ops-summary")
+def ops_summary(days: int = Query(default=7, ge=1, le=90)):
+    """B-9 / D-7 量化汇总：内容量、索引量、LLM 延迟与 Token、访问量（只读，零 LLM）。
+
+    口径固定为「最近 N 天 + 全库存量」，供汇报直接取数，避免每次手写 SQL 口径漂移。
+    """
+    from datetime import datetime, timedelta
+
+    from ..db.database import db
+    since = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+    out: dict = {"window_days": days, "since": since}
+    with db() as con:
+        out["documents"] = {
+            "total": int(con.execute("SELECT count(*) n FROM documents").fetchone()["n"]),
+            "public": int(con.execute("SELECT count(*) n FROM documents WHERE public=1").fetchone()["n"]),
+        }
+        out["index"] = {
+            "chunks": int(con.execute("SELECT count(*) n FROM chunks").fetchone()["n"]),
+            "llmwiki_docs": int(con.execute("SELECT count(*) n FROM llmwiki_docs").fetchone()["n"]),
+        }
+        rows = con.execute(
+            "SELECT service,status,latency_ms,tokens_in,tokens_out FROM ai_call_logs WHERE ts>=?",
+            (since,)).fetchall()
+        lat = sorted(int(r["latency_ms"] or 0) for r in rows if r["latency_ms"] is not None)
+        p95 = lat[min(len(lat) - 1, int(round(0.95 * (len(lat) - 1))))] if lat else None
+        out["llm"] = {
+            "calls": len(rows),
+            "ok": sum(1 for r in rows if r["status"] == "ok"),
+            "demo": sum(1 for r in rows if r["status"] == "demo"),
+            "error": sum(1 for r in rows if r["status"] == "error"),
+            "latency_ms_avg": round(sum(lat) / len(lat), 1) if lat else None,
+            "latency_ms_p95": p95,
+            "tokens_in": sum(int(r["tokens_in"] or 0) for r in rows),
+            "tokens_out": sum(int(r["tokens_out"] or 0) for r in rows),
+        }
+        pv = con.execute("SELECT count(*) n, count(DISTINCT visitor_id) uv"
+                         " FROM page_views WHERE created_at>=?", (since,)).fetchone()
+        out["traffic"] = {"pv": int(pv["n"]), "uv": int(pv["uv"])}
+        out["activity"] = {
+            "total": int(con.execute(
+                "SELECT count(*) n FROM agent_activity_log WHERE ts>=?", (since,)).fetchone()["n"]),
+            "failed": int(con.execute(
+                "SELECT count(*) n FROM agent_activity_log WHERE ts>=? AND status='failed'",
+                (since,)).fetchone()["n"]),
+        }
+    return out
 
 
 class RunReq(BaseModel):

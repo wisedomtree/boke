@@ -173,7 +173,7 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | 检索 | SQLite FTS5 + 向量余弦 | 单机零服务；可离线 | `sqlite_vec` |
 | 存储 | SQLite WAL + Markdown | 事实源可迁移、可重建索引 | 版本化迁移 |
 | 前端 | Vue 3 + Pinia + Vite | 现有栈 | 不因 Agent 改框架 |
-| 测试 | pytest + vitest | 现有基线 274 / 84 | 增加评测与契约测试 |
+| 测试 | pytest + vitest | 现有基线 281 / 84 | 增加评测与契约测试 |
 | 观测 | JSON 日志 + 内部指标接口 | 单机无需 OTel | 多实例再上 OTel |
 
 **不新增依赖**：不引入 tiktoken（用 Provider usage）、不引入 Redis、不引入向量数据库、不引入工作流引擎。
@@ -723,7 +723,7 @@ idle → understand → retrieve → plan(optional) → act → observe
 
 ### 14.3 回归基线
 
-- 后端：pytest 274（当前）；
+- 后端：pytest 281（当前）；
 - 前端：vitest 84（当前）；
 - 类型：`vue-tsc` 0 错；
 - 构建：`npm run build` 成功；

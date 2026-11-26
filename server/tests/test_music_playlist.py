@@ -211,4 +211,4 @@ def test_import_playlist_kugou_failure_returns_502(tmp_path, monkeypatch):
         r = c.post("/api/music/import-playlist", json={"url": "654321"},
                    headers=_headers(author["token"]))
         assert r.status_code == 502
-        assert "本地歌单文件" in r.json()["detail"]      # 提示降级方案
+        assert "本地歌单文件" in r.json()["detail"]["message"]      # 提示降级方案

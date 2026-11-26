@@ -293,7 +293,7 @@ nginx（443，终止 TLS、gzip、静态托管）
 2. **uvicorn 只监听回环**：对外由 nginx 终止 TLS，不直接暴露后端。
 3. **前端产物不在仓库**：`web_dist` 位于数据根，部署时必须显式构建并拷贝，否则 `/` 不挂载。
 4. **备份只备事实源**：`boke.db`、`collect_md/`、`web_dist/` 可重建；`settings.json` 含 LLM Key，权限固定 600。
-5. **无 Docker / 无容器编排**：当前定位是单机个人站，systemd + nginx 足够；多实例时再评估。
+5. **单机优先**：默认 systemd + nginx；另提供 `Dockerfile` / `docker-compose.yml` 单镜像单 worker 方案（本机无 Docker 守护进程，构建未实测）。
 
 ### 5.4 可观测性
 
@@ -302,8 +302,28 @@ nginx（443，终止 TLS、gzip、静态托管）
 | 健康检查 | `GET /api/health` 恒 200，附 `db` / `index` 诊断字段 |
 | 日志 | JSON 行输出 stdout，`journalctl -u boke -f` 查看 |
 | 慢请求 | `app.cli bench` 性能基线，≥500ms 记录路径/耗时/状态 |
+| 量化汇总 | `GET /api/eval/ops-summary`（作者）与 `python -m app.cli.main metrics`：内容量 / 索引量 / LLM 延迟与 Token / PV·UV |
 | AI 调用 | `ai_call_logs`（技术明细）+ `agent_activity_log`（人类可读） |
 | 评估 | `evaluator/`：Recall@K / nDCG / MRR、延迟分位、逐层指标 |
+
+### 5.5 错误响应契约
+
+所有失败响应统一为 `{"detail": {"code": "...", "message": "..."}}`（成功响应结构不变）。历史 `HTTPException(status, "说明")` 由 `app/errors.py` 按状态码补默认 code，新增代码可用 `api_error(status, code, message)` 显式指定。
+
+| HTTP | 默认 code | 语义 |
+| :-- | :-- | :-- |
+| 400 | `bad_request` | 参数语义非法（如枚举值不在白名单） |
+| 401 | `unauthorized` | 未登录 / 令牌失效 |
+| 403 | `forbidden` | 已登录但非作者 / 越权 |
+| 404 | `not_found` | 资源不存在 |
+| 409 | `conflict` | 状态冲突（如恢复时同名文件已存在） |
+| 413 | `payload_too_large` | 上传超限 |
+| 422 | `validation_error` | 入参校验失败（附 `errors` 明细） |
+| 429 | `rate_limited` | 触发限流 |
+| 500 | `internal_error` | 未捕获异常（响应不暴露内部细节） |
+| 503 | `dependency_unavailable` | 依赖不可用 |
+
+前端 `web/src/api/client.ts` 的 `ApiError` 同时携带 `status` 与 `code`，展示用 `message`。
 
 ---
 
@@ -490,7 +510,7 @@ cd server
 | 注入防护 | Markdown 受控渲染 + DOMPurify；AI 外部内容按「不可信资料」处理 |
 | 写权限 | 作者守卫 + 工具白名单 + `blocked/confirm/auto` 写策略 + 服务端复核 |
 | 备份 | 事实源打包 + SQLite `.backup`；日备 7 / 周备 4 |
-| 测试 | pytest 274 / vitest 84 / vue-tsc / build 为当前基线 |
+| 测试 | pytest 281 / vitest 84 / vue-tsc / build 为当前基线 |
 
 ---
 

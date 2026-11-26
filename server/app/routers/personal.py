@@ -52,6 +52,36 @@ def delete_doc(doc_id: str, _author=Depends(require_author)):
         raise HTTPException(404, "文档不存在")
 
 
+# ---- C-7 回收站：删除进入回收站，可恢复或彻底清除 ----
+
+@router.get("/trash")
+def list_trash():
+    return personal_service.list_trash()
+
+
+@router.post("/trash/{doc_id}/restore")
+def restore_trash_doc(doc_id: str, _author=Depends(require_author)):
+    code = personal_service.restore_doc(doc_id)
+    if code == "ok":
+        return {"ok": True, "id": doc_id}
+    if code == "conflict":
+        raise HTTPException(409, "同名文件已存在，请先重命名或清理后再恢复")
+    if code == "file_missing":
+        raise HTTPException(410, "回收站文件已丢失，无法恢复")
+    raise HTTPException(404, "回收站中没有该文档")
+
+
+@router.delete("/trash/{doc_id}", status_code=204)
+def purge_trash_doc(doc_id: str, _author=Depends(require_author)):
+    if personal_service.purge_trash(doc_id) == 0:
+        raise HTTPException(404, "回收站中没有该文档")
+
+
+@router.delete("/trash", status_code=204)
+def clear_trash(_author=Depends(require_author)):
+    personal_service.purge_trash()
+
+
 @router.post("/docs/{doc_id}/open-folder")
 def open_folder(doc_id: str, _guard=Depends(require_local_fs),
                 _author=Depends(require_author)):

@@ -1,0 +1,20 @@
+# 构建上下文裁剪：只保留源码、依赖清单与部署脚本
+.git
+.gitignore
+.venv
+server/.venv
+node_modules
+web/node_modules
+web/dist
+.boke-data*
+data
+docs
+project-memory
+.screenshots
+.trae
+.trae-tmp-data
+.trae-html-share-packages
+.tmp-npm-cache
+*.log
+_tmp_*
+reset_admin_tmp.py

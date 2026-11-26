@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -221,12 +222,26 @@ def update_doc(doc_id: str, payload: DocUpsert) -> PersonalDoc | None:
 
 
 def delete_doc(doc_id: str) -> bool:
+    """C-7 最小软删除：事实源移入回收站并登记；派生索引照常清理（查询无需过滤 deleted）。"""
     doc = get_doc(doc_id)
     if doc is None:
         return False
+    deleted_at = ts()
+    trash_rel = doc.rel_path
+    dst = settings.kb_trash_dir / trash_rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():  # 同名冲突：加随机后缀，避免覆盖更早的回收文件
+        dst = dst.with_name(f"{dst.stem}-{uuid.uuid4().hex[:6]}{dst.suffix}")
+        trash_rel = str(dst.relative_to(settings.kb_trash_dir))
     if doc.abs_path.exists():
-        doc.abs_path.unlink()
+        shutil.move(str(doc.abs_path), str(dst))
     with db.db() as con:
+        con.execute(
+            "INSERT OR REPLACE INTO doc_trash"
+            "(id,title,kind,category,public,rel_path,trash_path,deleted_at)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (doc_id, doc.title, doc.kind, doc.category, 1 if doc.public else 0,
+             doc.rel_path, trash_rel, deleted_at))
         con.execute("DELETE FROM documents WHERE id=?", (doc_id,))
         con.execute("DELETE FROM fts5_docs WHERE doc_id=?", (doc_id,))
         # 派生行收尾：域归属（manual+auto）/标签映射/链接（文档删除后均为悬空，须清）
@@ -242,6 +257,55 @@ def delete_doc(doc_id: str) -> bool:
         pass
     invalidate_public_stats()
     return True
+
+
+def list_trash() -> list[dict[str, Any]]:
+    with db.db() as con:
+        rows = con.execute(
+            "SELECT id,title,kind,category,public,rel_path,deleted_at"
+            " FROM doc_trash ORDER BY deleted_at DESC").fetchall()
+    return [{"id": r["id"], "title": r["title"] or r["id"], "kind": r["kind"] or "",
+             "category": r["category"] or "", "public": bool(r["public"]),
+             "rel_path": r["rel_path"] or "", "deleted_at": r["deleted_at"] or ""}
+            for r in rows]
+
+
+def restore_doc(doc_id: str) -> str:
+    """从回收站恢复：返回 ok / missing / file_missing / conflict（路由层映射状态码）。"""
+    with db.db() as con:
+        row = con.execute("SELECT * FROM doc_trash WHERE id=?", (doc_id,)).fetchone()
+    if row is None:
+        return "missing"
+    src = settings.kb_trash_dir / (row["trash_path"] or row["rel_path"] or "")
+    if not row["rel_path"] or not src.is_file():
+        return "file_missing"
+    dst = settings.kb_dir / row["rel_path"]
+    if dst.exists():
+        return "conflict"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dst))
+    with db.db() as con:
+        con.execute("DELETE FROM doc_trash WHERE id=?", (doc_id,))
+    doc = _load_file(dst)
+    if doc is not None:
+        _index_doc(doc)
+    invalidate_public_stats()
+    return "ok"
+
+
+def purge_trash(doc_id: str | None = None) -> int:
+    """彻底清除（单个或全部）：删回收站文件与登记行。返回清理条数。"""
+    clause, args = (" WHERE id=?", (doc_id,)) if doc_id else ("", ())
+    with db.db() as con:
+        rows = con.execute(f"SELECT id,rel_path,trash_path FROM doc_trash{clause}", args).fetchall()
+        for r in rows:
+            p = settings.kb_trash_dir / (r["trash_path"] or r["rel_path"] or "")
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:  # noqa: BLE001 文件占用/权限失败不阻塞登记清理
+                logger.warning("trash_unlink_failed", extra={"extra": {"path": str(p)}})
+        con.execute(f"DELETE FROM doc_trash{clause}", args)
+    return len(rows)
 
 
 def get_doc(doc_id: str, include_body: bool = True) -> PersonalDoc | None:

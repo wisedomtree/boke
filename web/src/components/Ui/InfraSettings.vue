@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { settingsApi, type InfraSettings } from '@/api/settings'
+import { kbApi, type TrashItem } from '@/api/kb'
 import { downloadExport } from '@/api/workbench'
 import { embedApi } from '@/utils/deepseekEmbed'
 import { useUiStore } from '@/stores/ui'
@@ -33,6 +34,7 @@ onMounted(async () => {
     Object.assign(form, s)
   } catch { /* 后端离线时保留默认值 */ }
   finally { loading.value = false }
+  void loadTrash()
 })
 
 const vectorBackends: { k: 'bruteforce' | 'sqlite_vec'; t: string; d: string }[] = [
@@ -94,6 +96,46 @@ async function doExport(scope: string) {
   } finally {
     exporting.value = ''
   }
+}
+
+// C-7 回收站：删除只移入回收站，可恢复或彻底清除
+const trash = ref<TrashItem[]>([])
+const trashBusy = ref(false)
+async function loadTrash() {
+  try {
+    trash.value = await kbApi.listTrash()
+  } catch { /* 未登录/离线时静默 */ }
+}
+async function restoreTrash(id: string) {
+  if (trashBusy.value) return
+  trashBusy.value = true
+  try {
+    await kbApi.restoreTrash(id)
+    ui.toast('已恢复到原位置')
+    await loadTrash()
+  } catch (e) {
+    ui.toast((e as Error).message || '恢复失败')
+  } finally { trashBusy.value = false }
+}
+async function purgeTrash(id: string) {
+  if (trashBusy.value || !window.confirm('彻底删除后不可恢复，确定继续？')) return
+  trashBusy.value = true
+  try {
+    await kbApi.purgeTrash(id)
+    await loadTrash()
+  } catch (e) {
+    ui.toast((e as Error).message || '清除失败')
+  } finally { trashBusy.value = false }
+}
+async function clearTrash() {
+  if (trashBusy.value || !window.confirm('清空回收站后不可恢复，确定继续？')) return
+  trashBusy.value = true
+  try {
+    await kbApi.clearTrash()
+    trash.value = []
+  } catch (e) {
+    ui.toast((e as Error).message || '清空失败')
+  } finally { trashBusy.value = false }
 }
 </script>
 
@@ -163,6 +205,27 @@ async function doExport(scope: string) {
         </div>
       </div>
 
+      <div class="spb">
+        <div class="spb-t">回收站</div>
+        <div class="set-hint">删除的记录会先移入回收站，可从原位置恢复；彻底删除后不可找回。</div>
+        <div v-if="!trash.length" class="set-hint" style="padding:6px 2px">回收站为空</div>
+        <div v-else class="trash-list">
+          <div v-for="t in trash" :key="t.id" class="trash-item">
+            <div class="trash-meta">
+              <b>{{ t.title }}</b>
+              <small>{{ t.category || '未分类' }} · {{ t.kind }} · {{ t.deleted_at }}</small>
+            </div>
+            <div class="trash-acts">
+              <button class="btn btn-ghost" :disabled="trashBusy" @click="restoreTrash(t.id)">恢复</button>
+              <button class="btn btn-ghost" :disabled="trashBusy" @click="purgeTrash(t.id)">彻底删除</button>
+            </div>
+          </div>
+          <div class="trash-clear">
+            <button class="btn btn-ghost" :disabled="trashBusy" @click="clearTrash">清空回收站</button>
+          </div>
+        </div>
+      </div>
+
       <div class="inf-actions">
         <button class="btn btn-ghost" :disabled="saving" @click="save">
           <Icon name="check" :size="14" />{{ saving ? '保存中…' : '保存设置' }}
@@ -183,4 +246,12 @@ async function doExport(scope: string) {
 .inf-actions{display:flex;justify-content:flex-end;margin-top:6px}
 .exp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:8px}
 .exp-btn{justify-content:flex-start;font-size:12px}
+.trash-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.trash-item{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface-3)}
+.trash-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.trash-meta b{font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trash-meta small{font-size:11px;color:var(--ink-2)}
+.trash-acts{display:flex;gap:6px;flex-shrink:0}
+.trash-clear{display:flex;justify-content:flex-end;margin-top:2px}
 </style>

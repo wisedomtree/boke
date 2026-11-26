@@ -23,7 +23,7 @@ _KEYS = ("retrieval_mode", "top_k", "min_score", "agent_allow_write",
          "eval_set_path", "eval_dashboard",
          "llm_keys",
          "chunker_strategy", "chunker_params",
-         "rrf_k", "query_rewrite",
+         "rrf_k", "query_rewrite", "rerank_enabled",
          "ai_web_url", "ai_harness_url", "default_ai_service",
          "compile_advanced",
          # Agent 运维层（v2.0 M2）：治理开关一律落后端 settings.json
@@ -74,6 +74,8 @@ def get(name: str):
         return 60
     if name == "query_rewrite":
         return False
+    if name == "rerank_enabled":
+        return True
     if name == "ai_web_url":
         return "https://chat.deepseek.com"
     if name == "ai_harness_url":

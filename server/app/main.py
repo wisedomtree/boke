@@ -10,11 +10,11 @@ from datetime import datetime, timedelta
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db.database import db, init_db
+from .errors import install_error_handlers
 from .logging_conf import setup_logging
 from .auth import require_auth
 from .routers import (
@@ -93,6 +93,9 @@ app = FastAPI(title="Boke API", version="0.1.0", lifespan=lifespan,
               docs_url="/api/docs" if settings.docs_enabled else None,
               redoc_url="/redoc" if settings.docs_enabled else None,
               openapi_url="/api/openapi.json" if settings.docs_enabled else None)
+
+# C-8：统一错误形态 {"detail": {"code", "message"}}（成功响应结构不变）
+install_error_handlers(app)
 
 # 上传静态资源可长缓存；Vite 产物文件名带 hash，可 immutable；SPA 入口用 no-cache 走协商缓存
 _UPLOAD_PREFIXES = ("/api/static/", "/api/images/")
@@ -189,12 +192,6 @@ def health():
         db_state = "error"
     return {"status": "ok", "llm": bool(settings.llm_api_key),
             "db": db_state, "index": index_state}
-
-
-@app.exception_handler(Exception)
-async def unhandled(request, exc):
-    logger.exception("unhandled_error", extra={"extra": {"path": request.url.path}})
-    return JSONResponse(status_code=500, content={"detail": "内部错误"})
 
 
 # 静态托管（有构建产物时挂载，否则仅 API）

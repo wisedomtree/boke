@@ -58,9 +58,15 @@ def test_llm_settings_requires_auth_and_dedupes_keys(tmp_path):
 
         g2 = c.get("/api/settings/ai", headers=h).json()
         assert g2["llm_keys"][0]["model"] == "doubao-seed-1-6"
+        # C-4：出站不回显明文，只给 has_key / 尾号
+        assert g2["llm_keys"][0]["key"] == "" and g2["llm_keys"][0]["has_key"] is True
+        assert p.json()["llm_keys"][0]["key"] == ""
         # 非法 provider 归一化为 openai
         assert p.json()["llm_keys"][1]["provider"] == "openai"
 
+        # C-4：写回掩码（空 key）表示「不修改」，真 Key 不被覆盖
+        masked = [dict(k, key="") for k in keys]
+        c.put("/api/settings/ai", headers=h, json={"llm_keys": masked})
         from app import runtime_settings
         cfg = runtime_settings.llm_config()
         assert cfg["api_key"] == "sk-123"                      # 仅第一个启用者生效

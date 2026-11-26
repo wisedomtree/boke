@@ -1,0 +1,24 @@
+# D-1：单机 compose（单 worker + 数据卷）。公网部署建议前置 nginx（deploy/nginx.conf）。
+services:
+  boke:
+    build: .
+    image: boke:local
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      BOKE_DATA_ROOT: /data
+      BOKE_HOST: 0.0.0.0
+      BOKE_PORT: "8765"
+      # 生产默认关闭在线文档；本地体验可 BOKE_DOCS_ENABLED=1 启动
+      BOKE_DOCS_ENABLED: "${BOKE_DOCS_ENABLED:-0}"
+      BOKE_ALLOW_ORIGINS: "${BOKE_ALLOW_ORIGINS:-http://127.0.0.1:8765}"
+      BOKE_LLM_BASE: "${BOKE_LLM_BASE:-https://api.deepseek.com}"
+      BOKE_LLM_KEY: "${BOKE_LLM_KEY:-}"
+      BOKE_LLM_MODEL: "${BOKE_LLM_MODEL:-deepseek-chat}"
+      BOKE_AGENT_ALLOW_WRITE: "${BOKE_AGENT_ALLOW_WRITE:-0}"
+    volumes:
+      - boke-data:/data
+
+volumes:
+  boke-data:

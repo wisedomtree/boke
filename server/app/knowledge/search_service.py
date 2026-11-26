@@ -123,7 +123,8 @@ def _personal_meta(ids: list[str]) -> dict[str, dict]:
         except Exception:  # noqa: BLE001 脏 tags 不应让检索失败
             tags = []
         out[r["id"]] = {"id": r["id"], "kind": r["kind"], "title": r["title"] or r["id"],
-                        "tags": tags, "category": r["category"], "domain": r["domain"],
+                        "tags": tags, "category": r["category"] or "",
+                        "domain": r["domain"] or "",
                         "public": bool(r["public"]), "rel_path": r["rel_path"] or ""}
     return out
 
@@ -218,6 +219,7 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
     mode = mode or runtime_settings.get("retrieval_mode")
     k = top_k or runtime_settings.get("top_k")
     min_score = float(runtime_settings.get("min_score") or 0)  # 相似度阈值：0=不过滤
+    rerank = bool(runtime_settings.get("rerank_enabled"))
     if mode == "fast":
         k = min(k, 3)
     elif mode == "quality":
@@ -261,7 +263,7 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                     snippet = doc.to_list_item()["excerpt"] if doc else m["title"]
                 hits.append(SearchHit(
                     doc_id=doc_id, title=m["title"], kind=m["kind"], snippet=snippet,
-                    tags=m["tags"], category=m["category"], domain=m["domain"],
+                    tags=m["tags"], category=m["category"], domain=m["domain"] or "",
                     hit_via="keyword", public=m["public"], score=s,
                     source=SourceRef(source_type="personal", source_id=doc_id,
                                      source_path=m["rel_path"], source_content=snippet[:220],
@@ -341,6 +343,8 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                 existing.add(nid)
 
     # 去重个人层标题
+    if rerank:
+        _heuristic_rerank(hits, q, tokens)
     dedup = {}
     for h in hits:
         key = (h.kind, h.doc_id)
@@ -351,6 +355,29 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
             dedup[key] = h
     final = sorted(dedup.values(), key=lambda h: h.score, reverse=True)[:k]
     return {"query": q, "hits": [h.model_dump(mode="json") for h in final], "mode": mode}
+
+
+def _heuristic_rerank(hits: list[SearchHit], q: str, tokens: list[str]) -> None:
+    """B-4 轻量重排：词覆盖 / 标题命中 / 整串命中 → 乘性加成，不新增模型依赖。
+
+    为什么用乘法而非加法：个人层分数（BM25 归一）与 llmwiki 的 RRF 分数量纲差一个量级，
+    加性加成会把两层压到同一尺度，破坏跨层排序；乘性只放大「看起来更相关」的条目。
+    """
+    ql = (q or "").lower()
+    if not hits or not tokens:
+        return
+    n = len(tokens)
+    for h in hits:
+        text = f"{h.title} {h.snippet}".lower()
+        title = (h.title or "").lower()
+        covered = sum(1 for t in tokens if t.lower() in text)
+        w = 0.35 * (covered / n)
+        if ql and ql in text:
+            w += 0.25          # 整串命中（中文短语最可靠）
+        if all(t.lower() in title for t in tokens):
+            w += 0.2           # 标题覆盖全部关键词
+        if w > 0:
+            h.score = round(h.score * (1.0 + min(w, 0.7)), 6)
 
 
 def _snippet(text: str, q: str, n: int) -> str:

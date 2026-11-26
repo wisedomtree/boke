@@ -47,6 +47,26 @@ npm run dev            # http://localhost:5173
 > `.env` 不会被自动加载（项目零 dotenv 依赖）。本地用 shell 注入变量，生产用 systemd `EnvironmentFile=` 注入。
 > 变量样例见 [.env.example](.env.example)。
 
+### 一键演示（含示例数据）
+
+```powershell
+# 初始化独立数据根 → 写入示例文章/收集文件 → 启动后端
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+
+# 同时拉起前端 dev（另开窗口）
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -WithFrontend
+```
+
+### Docker（单镜像）
+
+```powershell
+docker build -t boke:local .
+docker run --rm -p 8765:8765 -v boke-data:/data boke:local
+# 或：docker compose up --build
+```
+
+只跑单 worker（SQLite 单写者 + 进程内重建）；挂卷首次启动会把镜像内前端产物复制到数据根 `web_dist/`。
+
 ## 目录导览
 
 ```
@@ -66,6 +86,7 @@ requirements-boke-v2.0.md   唯一需求基线
 | 目录/文件 | 内容 | 事实源 |
 | :--- | :--- | :--: |
 | `kb/` | 记录 Markdown（博客为其中 `public: true` 子集） | ✅ |
+| `kb_trash/` | 回收站：删除的记录文件（可恢复 / 彻底清除） | ✅ |
 | `collect/` + `collect_md/` | 收集原始文件 + 归一化 Markdown 镜像 | 原始 ✅ / 镜像 ❌ |
 | `domains/` | 动态域（`pinned` / 谱系） | ✅ |
 | `llmwiki/raw/`、`llmwiki/wiki/` | 摄入原文与编译词条 | ✅ |
