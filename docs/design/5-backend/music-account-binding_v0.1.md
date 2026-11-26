@@ -1,6 +1,8 @@
 # 音乐账号集成设计 v0.1（酷狗优先）
 
-版本：V0.1（待实施） | 日期：2026-10-17
+版本：V0.1（已实施） | 日期：2026-10-17
+
+> 实施状态（2026-11-27 复核）：后端 `routers/music_account.py`、`knowledge/music_account.py`，前端 `AccountBindModal.vue`、`api/musicAccount.ts` 均已落地；本文设计已按代码实现，后续以代码为准。
 
 定位：承接 `docs/design/4-frontend/music-visual-effects-design_v0.5.md`（音乐组件与视觉特效）与第 34 轮 E2「酷狗公开歌单」，把音乐组件从「本地曲目 / 外链音源」扩展为**可绑定第三方音乐平台账号（酷狗优先）→ 扫码登录 → 读取该账号的歌单与歌曲 → 作为播放来源**。
 

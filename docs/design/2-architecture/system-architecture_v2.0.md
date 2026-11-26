@@ -361,7 +361,7 @@ nginx（443，终止 TLS、gzip、静态托管）
 | 全文检索 | SQLite FTS5 + BM25 打分 | 中文分词弱，个人库用 LIKE 计数补足 |
 | 向量存储 | `chunks.vector` BLOB + 全量暴力余弦 | 零依赖、可离线；`sqlite_vec` 为占位演进方向 |
 | 向量化 | 远程 OpenAI 兼容 embedding / `HashEmbedder` 降级 | 未配 Key 也能跑完整 RAG 链路 |
-| 缓存 | 进程内 TTL / LRU | 博客元信息 60s、工作台 10 分钟、查询向量 LRU |
+| 缓存 | 进程内 TTL | 公开统计 60s、工作台 10 分钟、屏蔽词 TTL；无通用查询向量缓存 |
 | 限流 | 进程内滑动窗口 | 零依赖；重启清零 |
 | 会话 | SQLite `sessions` 表 + 不透明 token | 7 天有效期 |
 | 异步任务 | `threading.Thread`（daemon） | 启动增量重建；无 Celery/队列 |

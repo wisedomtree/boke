@@ -1,4 +1,4 @@
-# Boke AI Agent 设计 v1.3（V1.1/V1.2 已实施；V1.3 运维层待实施）
+# Boke AI Agent 设计 v1.3（V1.1 / V1.2 / V1.3 运维层均已实施）
 
 版本：V1.3（2026-11-24 新增 §12 Agent 运维层）| 初版 V1.1 日期：2026-09-01
 变更（V1.3）：新增 §12「Agent 运维层」——权限 / 异常 / 可信度 / 记忆 / 上下文压缩五个横切能力，人类可读活动日志、管理任务（收集归纳等），以及设置中心「Agent 运维」页签的归属与接口。§1–§11 为既有实现与三段式通道规划，不改写。
@@ -101,7 +101,7 @@
 ### 3.1 写回权限门
 - **工具级门（已实现）**：`kb_ingest_into_wiki` / `kb_evict_from_wiki` 开头校验 `settings.agent_allow_write`（`BOKE_AGENT_ALLOW_WRITE`），未授权时仅返回提示、不产生任何副作用（防智能体越权写库）。
 - **事件标记**：`langgraph_agent` 对 `write_names`（skill 工具集 ∩ `WRITE_TOOLS`）且开关开启的工具，在 `tool_call` 事件上报 `need_approval=True`，前端可据此展示「待确认」。
-- **HITL interrupt（骨架，未默认开）**：`writable` skill 且 `settings.agent_hitl`(=BOKE_AGENT_HITL) 开启时挂载 `InMemorySaver` checkpointer + `interrupt_before=["tools"]`。前端审批面板下期对接（`/agent/ask/approve` 当前返回 501 占位）。
+- **HITL 审批（已实现，confirm 队列）**：写工具在 `blocked / confirm / auto` 策略下由 `_write_gate` 拦截；`confirm` 只入队不执行，`POST /api/agent/ask/approve` 显式执行，拒绝零副作用。未采用 LangGraph `interrupt_before` 断点恢复。
 
 ### 3.2 来源承载
 命中的 `SourceRef`（`source_type/source_id/source_path/source_content/source_chunk_id/kind/score`）经 `ContextVar` 缓冲收集，`langgraph_agent` 在 `tool_end` 用 `_collect_sources()` 取出、`_remember()` 去重（按 type/id/chunk_id 三元组），最终统一在 `sources` 事件下发（前端溯源面板 / `AiAdmin` 直接复用 `SourceRef`）。请求开始经 `tools.reset_sources()` 绑定新缓冲，避免跨请求共享默认列表。
@@ -200,7 +200,7 @@ server/app/ai/
 ├── ledger.py             # 整理日志单源（build_ledger，个体路线共用）
 └── wiki_ops.py           # 写回统一实现（ingest/evict，路由与工具共用）
 
-server/app/routers/agent.py   # ask / ask/stream / ask/approve(501 占位)
+server/app/routers/agent.py   # ask / ask/stream / ask/approve(确认队列)
 server/app/routers/ai.py      # /ai/services + /llmwiki/ledger + ingest/evict-source
 server/app/models/schemas.py  # AgentRequest.skill | AgentAnswer | AgentToolCall(need_approval)
 server/app/config.py          # llm_* | agent_allow_write | agent_hitl
@@ -255,8 +255,8 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 
 - 图结构：`StateGraph(AgentState{messages})` → `agent` 节点（LLM `bind_tools`）→ 条件边 `tools_condition` → `tools`（`ToolNode`）→ 回到 `agent`；模型不再调用工具即结束。
 - 系统提示：`skills.build_system_prompt(skill)` + `_BASE_RULES`（只基于来源回答、不编造、中文、简洁）。
-- 终止条件只有「模型自停」；**没有最大步数 / token 预算约束**，长任务可能持续多轮工具调用。
-- HITL：`settings.agent_hitl=True` 时挂 `InMemorySaver`（`thread_id` 固定 `boke-agent`），但 `POST /api/agent/ask/approve` 仍是 501 占位；实际写回保护是「`agent_allow_write` 门控 + 系统提示要求先征得用户同意」。
+- 终止条件：模型自停 + `max_steps` / `max_tokens` 预算；超限停止并写 `degraded_reason`。
+- HITL：`confirm` 写策略只入队不执行，`POST /api/agent/ask/approve` 显式执行；未启用 `interrupt_before` 断点恢复。
 - SSE 事件序列：`plan_start → tool_call* → sources → delta* → done`；demo 额外兼容 `answer_start`。`tool_call` 带 `name/args/result_summary/need_approval`。
 
 ### 10.4 工具（原子能力）
@@ -306,7 +306,7 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 | 调用日志 | 每次 LLM/embedding 调用的服务、模型、tokens、耗时、成功/失败 | SQLite `ai_call_logs`；`/api/ai/logs` |
 | ledger（整理日志） | **不是费用账本**，而是「记录/收集 ↔ LLMwiki」双轨盘点（已索引/已编译/未进入） | 实时扫描，不落库；`ledger.py:build_ledger()` |
 
-已知边界：未做上下文裁剪（因为没有多轮上下文）、未做 token 预算、未做对话落库。
+已知边界：会话层已做上下文压缩，后端已做步数 / token 预算；仍无服务端对话落库。
 
 ### 10.8 API 契约
 
@@ -316,7 +316,7 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 | --- | --- | --- |
 | POST | `/api/agent/ask` | 同步回答（`AgentAnswer`：answer/sources/tool_calls/tokens） |
 | POST | `/api/agent/ask/stream` | SSE 流式回答 |
-| POST | `/api/agent/ask/approve` | HITL 审批占位，固定 501 |
+| POST | `/api/agent/ask/approve` | confirm 队列审批：确认后执行待办写操作 |
 | GET | `/api/agent/status` | 运行模式（real/demo）与模型/embedder 信息 |
 | GET | `/api/ai/status`、`/api/ai/services` | 服务与依赖状态 |
 | GET / DELETE | `/api/ai/logs` | 调用日志查询 / 清空 |
@@ -342,10 +342,10 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 
 ### 10.11 已知限制与后续项
 
-1. **无多轮记忆**：后端无会话表，每次请求独立；追问依赖前端把上下文拼进 `query`。
-2. **无步数/预算上限**：长任务可能反复检索，成本不可控。
-3. **HITL 未落地**：审批接口 501，`InMemorySaver` 仅在进程内且 `thread_id` 固定。
-4. **异常静默降级**：real → demo 的回落不向前端报错，容易误判。
+1. **无服务端多轮记忆**：后端无会话表，每次请求独立；追问依赖前端把上下文拼进 `query`。
+2. **预算已生效，但无中途取消**：`max_steps` / `max_tokens` 会停止任务，运行中不可人工暂停。
+3. **HITL 已落地为 confirm 队列**：未实现 `interrupt_before` 式断点恢复。
+4. **降级可见但仍回退 demo**：`degraded_reason` 已回传前端，real → demo 的回落仍会发生。
 5. **状态展示与实际配置不一致**：`capabilities()` 读环境变量模型，不读设置中心的运行时 Key/模型。
 6. **embedding 维度固定 128**：远程模型真实维度不一致时只比较重叠部分，检索质量受影响；切换 Key 后 `embedder` 单例不会自动失效。
 7. **技能不可选**：前端固定 `general_qa`，`summarize/writing/wiki_maintain` 尚无 UI 入口。
@@ -360,7 +360,7 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 
 | 通道 | 现状 | 目标定位 | 缺口 |
 | --- | --- | --- | --- |
-| `boke` 本地 Agent | 真实链路可用但未配 Key（demo）；有 SSE、工具、技能 | **主通道**：带知识库检索与写回 | 多轮会话、步数/预算、技能选择、上下文裁剪 |
+| `boke` 本地 Agent | 真实链路可用但未配 Key（demo）；有 SSE、工具、技能、预算与压缩 | **主通道**：带知识库检索与写回 | 服务端多轮会话、通用技能选择 |
 | `dsh` DeepSeek Harness | 纯占位（点击提示未连接） | **外接通道**：让 dsh 作为「另一个大脑」调用本知识库 | 本地服务探活、鉴权、工具桥（MCP/插件）、Electron 承载 |
 | `deepseek-web` 官网 | Electron 内嵌视图已能挂载；浏览器下引导打开 | **补充通道**：免费澄清概念，不接入知识库 | 选区/上下文桥接、登录态、降级体验 |
 
@@ -404,7 +404,7 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 | 阶段 | 范围 | 产出 | 验收 |
 | --- | --- | --- | --- |
 | P0（1 周内） | 服务能力声明 + 状态真实化 + 错误可见 | `services` 带 capabilities；`agent/status` 读运行时配置；失败返回原因 | 切换服务不再出现「假在线」；配 Key 后 real 模式生效 |
-| P1 | boke 会话持久化 + 步数/预算 + 技能下拉 | 两张会话表、`conversation_id`、`max_steps`、技能 UI | 连续追问 5 轮不丢上下文；超限可解释停止 |
+| P1（部分完成） | boke 会话持久化 + 步数/预算 + 技能下拉 | `max_steps` / `max_tokens` 与上下文压缩已完成；两张会话表、`conversation_id`、技能 UI 未完成 | 连续追问 5 轮不丢上下文；超限可解释停止 |
 | P2 | MCP server + 只读工具 + token | `/mcp`、设置页 token、连接测试 | dsh/Claude 可检索并引用来源 |
 | P3 | 写回审批 + dsh 内嵌 + 官网桥接 | diff 审批、Harness 视图、剪贴板桥 | 写回前可见变更；三通道均有明确状态 |
 | P4 | 插件化（可选） | `dsh-kb-adapter` | 版本锁定、可回滚 |
@@ -418,7 +418,7 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 
 ---
 
-## 12. Agent 运维层（V1.3 · 2026-11-24 设计，待实施）
+## 12. Agent 运维层（V1.3 · 2026-11-24 设计，2026-11-27 已实施 M1–M5）
 
 > 用户诉求：Agent 除了知识库，还要有**权限管理、异常处理、可信度、记忆系统、上下文压缩**；这些必须在设置里看得到；另需一套**人类可读的活动日志**（不记细枝末节，按时间给出「做了什么」）；Agent 还要具备**管理能力**（如把收集后的文档做归纳）。
 >

@@ -2,6 +2,7 @@
 
 > ⚠️ **历史路线图（部分已实施）**：缓存分级、`set_many()` 单次落盘、`/api/health` 扩展、nginx/systemd/备份脚本均已落地。
 > 现行部署拓扑与约束以 [system-architecture_v2.0.md](system-architecture_v2.0.md) §5 为准；本文仅保留性能演进思路。
+> **当前状态（2026-11-27）**：已实施 —— documents 索引、缓存分级、CORS 白名单、健康检查、nginx/systemd/备份；未实施 —— 性能基线、慢日志、请求指标/告警、`sqlite_vec`、Docker。
 
 > 状态：历史（草稿，部分已实施）　适用版本：boke 0.1　编写日期：2026-09-12
 > 定位：面向「从本地单机 → 公网服务器」的部署形态与性能演进路线。

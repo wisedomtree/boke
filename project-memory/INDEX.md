@@ -16,9 +16,9 @@
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第87轮 | ADR-82 | **文档状态与代码对齐**：确认未开发清单（P2 主体、sqlite_vec、M6 趋势/网页、DSH、web_search、Electron、Knowledge Evolution P2–P4、服务端多轮会话/技能选择/附件）；把已实现的 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 从「待实施」改为已完成；工作台趋势/网页按 UI 判未完成；验收清单重写为当前事实（239/84、README/.env、缓存分级） |
 | 第86轮 | ADR-81 | **docs 目录整理**：删除 12 项过期/重复/生成物（旧架构、旧快照、已落地设计稿、archify 2.7MB、审计 HTML）；历史 change/review/阶段报告移入 `docs/process/archive/`，已落地设计稿移入 `docs/archive/design/`；部署路线图归入 2-architecture、showcase 归入 4-frontend、导览归入 guide；重写 `docs/process/INDEX.md` 并修正引用 |
 | 第85轮 | ADR-80 | **架构文档合并为 v2.0 + 技术栈实测审计**：新建 `system-architecture_v2.0.md` 为唯一权威（分层/职责边界/数据流/部署/技术栈实测），旧两份标历史停更；纠正未用 LanceDB/TipTap（实际 SQLite 暴力余弦 + HashEmbedder、Milkdown 默认/Vditor 回退，30 实体表 + 2 FTS5）；结论「方向匹配、版本滞后」，仅纳入前端工具链分四阶段升级（Vite8/TS7/Pinia4/Router5），每阶段独立回归与回滚 |
-| 第84轮 | ADR-79 | **Agent 运维 M1–M5 落地**：活动日志独立表 `agent_activity_log`（每 200 条自动清理）；上下文压缩只在会话层（`useAiChat.compact`）；管理任务产物固定私有；默认能力查库+工具开、联网/工作流关；`confirm` 写操作排队去重 + `/api/agent/ask/approve` 显式执行；`DraftPanel` 便签自动保存、`AgentOpsZone` 六区块、`AiPanel`/`ChatPanel` 共用 `useAiChat`+`AiChatCore`；SSE 裸请求补 `authHeaders()`（实机 401 回归已修）。验证 pytest 239 / vitest 84 / vue-tsc 0 错 / build 成功；浏览器实机走查通过（记录自动保存落库、设置六区块、管理任务、活动日志、工作台对话「管理任务」下拉、知识库侧栏对话正常回答）；新增预算/降级/管理任务部分结果/能力收窄 pytest 用例 |
 
 > 完整列表与状态见 `03-决策记录.md`。
 
@@ -52,3 +52,4 @@
 | 第73轮 | 2026-11-23 | 协议升 v1.1（体量上限 / 只记当前状态 / 每 10 轮梳理 / 不确定必问）；记忆总体 212KB → 130KB；INDEX 31.5KB → 6.3KB；02 代码结构 65.9KB → 9.2KB（改为当前状态目录映射）；删 11 份过期文档并修 3 处引用 | 01 功能设计的 §5.8 音乐特效（19KB）与 §5.10 知识库导航（8KB）仍为轮次流水，下一轮梳理压缩 |
 | 第85轮 | 2026-11-27 | 架构文档去重：新建 `system-architecture_v2.0.md` 单一权威；v1.0 选型稿 / current 快照 / 项目快照 / 部署路线图 / kb-framework 分别加「已归档 / 历史 / 部分实施 / sqlite_vec 未落地」标注；`docs/process/INDEX.md` 与 02/03/INDEX 指针同步；压缩 01 功能设计 §5.8/§5.10 轮次流水（80.8KB → 39.0KB），记忆总量 165.2KB → 123.3KB | 无 |
 | 第86轮 | 2026-11-27 | docs 目录整理：删除 12 项过期/重复/生成物；11 份历史过程记录移入 `docs/process/archive/`；3 份已落地设计稿移入 `docs/archive/`；部署路线图、showcase、导览按分层归位；重写 `docs/process/INDEX.md` 并修正现行文档引用 | `work-log.md` 保留旧路径（历史日志，不回改） |
+| 第87轮 | 2026-11-27 | 文档状态与代码对齐：确认未开发清单；把 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 改为已完成；工作台趋势/网页按 UI 判未完成；验收清单/部署路线图/知识框架/P2 计划状态真实化 | P2 主体仍未启动；Knowledge Evolution P2–P4 未启动 |

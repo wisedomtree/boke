@@ -2,7 +2,7 @@
 
 > 依据：`requirements-boke-v2.0.md` §8 非功能需求、§10「P1 剩余待办 / P2 远期」；`docs/design/deployment-and-performance-roadmap_v1.0.md` §3/§5/§8；ADR-67（单机 SQLite + 单 worker + 零 schema_version）、ADR-68（需求基线 V2.0）、ADR-70（P0/P1 交付口径）。
 > 日期：2026-11-23 | 前置：P0 验收（`stage-20261123-p0-acceptance.md`）、P1 交付（`stage-20261123-p1-plan.md`）。
-> 状态：已确认（2026-11-23），待实施。四项取舍见 §8，决策记录 ADR-71。
+> 状态：已确认（2026-11-23），**未启动**（2026-11-27 复核：仅 P2-2 的 `documents` 索引已预置，其余未见代码）。四项取舍见 §8，决策记录 ADR-71。
 
 ---
 

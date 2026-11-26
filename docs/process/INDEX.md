@@ -15,11 +15,11 @@
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p0-launch-plan.md` | v1.0：P0 上线可用开发计划（单机 SQLite + 单 worker） |
 | 2026-11-23 | 阶段验收 | `stage-20261123-p0-acceptance.md` | P0 验收记录：README/.env.example、缓存分级、health、索引、nginx/systemd/备份 |
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p1-plan.md` | v1.0：P1 计划与实施记录（工作台、外部获取、目录级导出、首屏分包） |
-| 2026-11-23 | 阶段任务卡 | `stage-20261123-p2-plan.md` | v1.0：P2 开发计划（性能基线、SQL 下推、检索热路径、防注入、并发治理） |
+| 2026-11-23 | 阶段任务卡 | `stage-20261123-p2-plan.md` | v1.0：P2 开发计划；**未启动**（仅 P2-2 索引已预置） |
 | 2026-11-24 | 阶段任务卡 | `stage-20261124-workbench-plan.md` | **v2.1 现行**：M0–M5 已完成，M6 暂缓，M7 回归完成（pytest 239 / vitest 84） |
-| 2026-08-31 | AI Agent 设计 | `../design/5-backend/ai-agent-design_v1.0.md` | V1.3 现行（含 §12 Agent 运维层） |
+| 2026-08-31 | AI Agent 设计 | `../design/5-backend/ai-agent-design_v1.0.md` | V1.3 现行；§12 Agent 运维 M1–M5 已实施 |
 | 2026-08-29 | 页面设计 | `../design/1-product/pages-design-v1.0.md` | V1.3 已定稿 |
-| 2026-10-09 | 架构设计 | `../design/6-improvement/multi-user-and-polish-design_v0.3.md` | 批次 A 已实施；批次 B 设计定稿待评审 |
+| 2026-10-09 | 架构设计 | `../design/6-improvement/multi-user-and-polish-design_v0.3.md` | 批次 A/B 均已实施（2026-11-27 按代码复核） |
 | 2026-11-19 | 前端设计 | `../design/4-frontend/knowledge-base-design_v1.1.md` | v1.1 现行（知识库定位 / 信息架构 / 三条流水线 / Agent 能力矩阵） |
 | 2026-11-22 | 前端设计 | `../design/4-frontend/sidebar-widget-framework_v1.0.md` | v1.0 现行（侧栏组件框架与详情态） |
 | 2026-11-24 | 前端设计 | `../design/4-frontend/workbench-platform_v0.1.md` | v0.3 现行（工作台平台化） |
@@ -29,7 +29,7 @@
 | 2026-10-10 | 个性化 | `../design/4-frontend/personalization-system_v1.0.md` | v1.0 现行（外观令牌唯一入口） |
 | 2026-09-04 | 展示页规范 | `../design/4-frontend/showcase-framework.md` | v1 现行（数据驱动展示页） |
 | 2026-09-05 | 知识框架 | `../design/2-architecture/kb-framework-okf-git_v0.1.md` | v0.2 现行；M1/M2/M3/M5 已实施，M4 sqlite-vec 未落地 |
-| 2026-11-20 | 知识演进 | `../design/2-architecture/knowledge-evolution-plan_v1.0.md` | v1.0 现行（知识系统演进路线） |
+| 2026-11-20 | 知识演进 | `../design/2-architecture/knowledge-evolution-plan_v1.0.md` | v1.0 现行；P1 记忆 v1 已实施，P0 部分，P2–P4 未启动 |
 | 2026-11-23 | 知识信息架构 | `../design/2-architecture/knowledge-base-ia-design_v0.2.md` | v0.2 现行（信息架构细节） |
 | 2026-10-12 | 知识蓝图 | `../design/2-architecture/knowledge-system-blueprint_v1.0.md` | v1.0 现行（六层知识系统蓝图） |
 | 2026-11-01 | 后端设计 | `../design/5-backend/music-account-binding_v0.1.md` | v0.1 现行（音乐账号绑定） |

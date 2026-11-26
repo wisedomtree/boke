@@ -1,6 +1,7 @@
 # Boke 大页面设计总文档 V1.3
 
 > 版本：V1.3（2026-08-29，V1.2 细化：项目页改为「展示」Showcase；设置中心内容清单；API Key 列表；AI 能力（LangChain）置后）
+> **实施状态（2026-11-27）**：M4 AI 能力已实现（Agent / RAG / 记忆 / 运维），本文 §4.4 的「预留」与 §8 的「M4 置后」为历史状态，以代码为准。
 > 范围：四大页面的功能、布局、交互与数据流设计
 > 配套：`docs/design/2-architecture/system-architecture_v2.0.md`；早期需求对齐已归档至 `docs/process/archive/req-alignment-2026-08-28-kb-blog.md`
 
@@ -317,7 +318,7 @@ ApiKeyItem = { id, name, provider: demo|doubao|openai, baseUrl, key, model, enab
 | M1 | 设置两层模型（作者默认 + 访客会话，含下拉面板）+ KB 栏宽对称 300 与滑块 + Vditor 直接编辑（含图片上传）+ 博客默认双栏 | 知识库设置写作者默认；博客下拉只写会话且刷新/关闭即还原；打开文档直接编辑 Ctrl+S 保存；首页默认双栏 |
 | M2 | 侧栏组件系统（系统组件 + 排序/开关/换栏 + 组件配置与预览）+ 文章详情目录侧栏 + API Key 列表（增删改） | 组件可在 KB 设置配置顺序/显隐/预览；详情页目录可用；API Key 可增删改启停 |
 | M3 | 展示页（卡片循环 + 首页卡片 + iframe 演示 + 下载/GitHub）+ 关于页 + 收集上传/转存/摄入 + LLMwiki 增强 | 展示页动效与下载可用；关于页展示；三页关联打通 |
-| M4（置后） | AI 能力（LangChain）：LLMwiki 智能维护、文档智能整理、问答增强 | 依据 apiKeys 列表接入真实模型，dsh 升级为智能体 |
+| M4（已完成） | AI 能力（LangChain）：LLMwiki 智能维护、文档智能整理、问答增强 | 已按 apiKeys 接入真实模型；dsh 仍为占位 |
 
 ## 9. 风险与开放问题
 | 风险 | 缓解 |

@@ -3,6 +3,7 @@
 > 用途：上线 / 交付前逐项自查，迭代后可复用。
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
+> v1.2（2026-11-27）：按当前代码重判 C / D / F 组——README 与 `.env.example` 已补、索引已加、缓存已分级、部署手册已落地；测试基线更新为 239 / 84；P2 整体仍基本未启动。
 > v1.1（2026-11-24）：新增 **E. Agent 运维** 分组（权限 / 异常 / 可信度 / 记忆 / 上下文压缩 / 活动日志 / 管理任务 / 设置可见性），原 E–G 顺延为 F–H；要求基线见 `requirements-boke-v2.0.md` §A6.5–A6.10，设计见 `docs/design/5-backend/ai-agent-design_v1.0.md` §12。
 > 说明：本清单只记录**可从代码核实**的事实；未实测的性能数字一律标 ❌，不估算。E 组已于第84轮按代码重判（Agent 运维 M1–M5 落地）。
 
@@ -14,8 +15,8 @@
 | :--- | :--: | :--: | :--: | :--- |
 | A 功能与业务闭环 | 6 | 3 | 0 | 主链路完整，异常路径有覆盖；边界定义需文档化 |
 | B 知识库与 AI | 4 | 4 | 0 | 有评测与降级；缺 rerank、防注入与向量索引 |
-| C 工程质量 | 2 | 6 | 2 | 测试充分；缺 README、缺 .env 样例、返回结构不统一 |
-| D 部署与可展示 | 2 | 2 | 3 | 安全底子好；缺一键部署、无性能基线、无缓存 |
+| C 工程质量 | 5 | 4 | 1 | README/.env 已补、索引已加；仍缺统一响应、软删除与演示脚本 |
+| D 部署与可展示 | 4 | 1 | 2 | 部署手册与缓存已就绪；仍缺 Docker 与性能基线 |
 | E Agent 运维 | 10 | 2 | 0 | 第84轮 M1–M5 已落地：权限矩阵、写策略与审批、预算、可信度、压缩、活动日志、管理任务、设置页；异常分类未单列 input 类，全站防注入仍待办 |
 
 ---
@@ -57,14 +58,14 @@
 | 编号 | 检查项 | 判定标准 | 现状与证据 | 结论 |
 | :--- | :--- | :--- | :--- | :--: |
 | C-1 | 目录 / 分层 / 命名 | 分层清晰、命名一致 | 前端按 `api/blog/components/kb/router/stores/...`，后端按 `ai/cli/db/knowledge/models/routers`；有 [system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v2.0.md) | ✅ |
-| C-2 | README | 有启动方式、架构说明、目录导览 | **根目录无 README**（仅有 AGENTS.md / 架构快照 / 设计文档） | ❌ |
-| C-3 | 配置与密钥分离 | 不硬编码 Key，提供 `.env.example` | 全部走环境变量（`BOKE_*`），`.gitignore` 已就绪；**无 `.env` / `.env.example`**，无 `python-dotenv` [config.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/config.py#L59-L93) | ⚠️ |
+| C-2 | README | 有启动方式、架构说明、目录导览 | 根目录已有 `README.md`（启动 / 构建 / 部署 / 技术栈 / 目录）；目录地图见 `project-comprehension-framework_v1.0.md` §1.1 | ✅ |
+| C-3 | 配置与密钥分离 | 不硬编码 Key，提供 `.env.example` | 全部走 `BOKE_*` 环境变量；根目录已有 `.env.example`，`.env` 已被忽略 [config.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/config.py#L59-L93) | ✅ |
 | C-4 | Key 不回显前端 | 前端只拿掩码，不拿明文 | `GET /api/settings/ai` 返回 `llm_keys[].key` **明文**（仅作者可访问）[settings.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/settings.py#L94-L122) | ⚠️ 建议掩码 + 单独改密 |
-| C-5 | 表设计 / 索引 | 关键查询有索引、无全表扫热点 | 29 张表，多数有索引；**`documents` 仅有 `title` 索引**，缺 `public`/`updated_at`/`category` 组合；schema 无外键声明 [database.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/database.py#L31) | ⚠️ |
+| C-5 | 表设计 / 索引 | 关键查询有索引、无全表扫热点 | 30 张实体表 + 2 张 FTS5；`idx_documents_public_updated`、`idx_documents_category` 已补；仍无外键声明（设计选择）[database.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/database.py) | ✅ |
 | C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表均有分页参数；博客为**内存分页**（全量加载后切片）[blog.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/blog.py#L30-L34) | ⚠️ |
 | C-7 | 软删除 | 删除可恢复、有关联处理 | 评论用 `status='deleted'` 保留线程占位；文档为**物理删除 + 同步删 Markdown**；无统一软删除策略 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py#L175-L184) | ⚠️ |
 | C-8 | 参数校验 / 错误码 / 统一返回 | Pydantic 校验、错误码语义清晰、响应结构统一 | 入参普遍有 Pydantic 约束；错误走 `HTTPException(status, detail)`；**无统一响应 envelope、无错误码表** | ⚠️ |
-| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **207 passed**、前端 **53 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性等 | ✅ |
+| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **239 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维等 | ✅ |
 | C-10 | 可复现演示脚本 | 有一键演示 / 种子数据 | 无 Makefile / 脚本；仅能靠 `pytest` 与手动启动复现 | ❌ |
 
 ---
@@ -73,11 +74,11 @@
 
 | 编号 | 检查项 | 判定标准 | 现状与证据 | 结论 |
 | :--- | :--- | :--- | :--- | :--: |
-| D-1 | 一键启动 / 部署 | Docker / compose / 启动脚本 | **无 Dockerfile、docker-compose、Makefile、deploy 脚本**（全库检索为空） | ❌ |
-| D-2 | 部署文档 | 有可照做的操作手册 | 有 [部署与性能路线图](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/deployment-and-performance-roadmap_v1.0.md)（现状盘点 + 分档建议），但**缺逐步命令手册** | ⚠️ |
+| D-1 | 一键启动 / 部署 | Docker / compose / 启动脚本 | 已有 `deploy/nginx.conf`、`deploy/boke.service`、`deploy/backup.sh`；**仍无 Dockerfile / Compose / Makefile** | ⚠️ |
+| D-2 | 部署文档 | 有可照做的操作手册 | `deploy/README.md` 提供逐步命令（构建 / nginx / systemd / 备份 / 验收）；架构约束见 `system-architecture_v2.0.md` §5 | ✅ |
 | D-3 | 日志 / 错误捕获 / 健康检查 | 可定位线上问题 | JSON 结构化日志 + 全局异常兜底 + `/api/health` [logging_conf.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/logging_conf.py)、[main.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/main.py#L104-L112)；默认只输出 stdout，未配日志轮转与告警 | ✅ 基础具备 |
-| D-4 | 性能基线 | 首屏 / 搜索 / RAG 的 P95 有实测值 | **无任何实测基线**；已知风险：全局 `no-store`、向量暴力扫描、博客内存分页、聚合无缓存 | ❌ |
-| D-5 | 缓存 | 静态强缓存 + 接口合理缓存 | 中间件对所有响应写 `Cache-Control: no-store`，静态资源也无法缓存 [main.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/main.py#L64) | ❌ |
+| D-4 | 性能基线 | 首屏 / 搜索 / RAG 的 P95 有实测值 | **仍无实测基线**；已知风险：向量暴力扫描、博客内存分页、部分聚合无 TTL 缓存 | ❌ |
+| D-5 | 缓存 | 静态强缓存 + 接口合理缓存 | 已分级：`/api/**` no-store；上传物 7 天；hash 产物 1 年 immutable；`index.html` no-cache [main.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/main.py) | ✅ |
 | D-6 | 安全 | 上传限制 / XSS / 越权 / Key / 限流 / SSRF | 上传 8MB + 内容嗅探 + 扩展名一致性 + SVG 消毒 [upload.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/upload.py#L24-L111)；前端 DOMPurify + 后端 CSP [markdown.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/utils/markdown.ts#L127)；登录限流 [auth.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/auth.py#L42-L51)；SSRF 防护；CORS 可配 | ✅ 除 Key 回显外 |
 | D-7 | 可量化数据 | 文章数 / 命中率 / 平均响应 / Token 成本 | 数据源都在（`documents`、`ai_call_logs`、`page_views`、`/api/eval/metrics`），但**未汇总成一组对外数字** | ⚠️ 需采集 |
 
@@ -109,20 +110,20 @@
 
 ### P0 · 上线前必须完成
 
-- [ ] **补 README**：一句话定位 + 架构图 + 本地启动（前端 `npm i && npm run dev`；后端 `.venv` + `uvicorn app.main:app`）+ 目录导览 + 配置项表
-- [ ] **补 `.env.example`**：列出全部 `BOKE_*` 变量（含 `BOKE_DATA_ROOT`、`BOKE_LLM_KEY`、`BOKE_ALLOW_ORIGINS`、`BOKE_HOST`），标注哪些必须改
-- [ ] **缩窄 `no-store`**：仅对 `/api/*` 生效；`/assets/*`、`/api/static/*` 改为 `max-age` 强缓存（`index.html` 用 `no-cache`）
-- [ ] **nginx 反代**：HTTPS + SPA fallback + `/api` 转发 `127.0.0.1:8765` + gzip/br
-- [ ] **补 `documents` 索引**：`(public, updated_at DESC)`、`(category)`，避免列表全表扫
-- [ ] **CORS 白名单**：生产用 `BOKE_ALLOW_ORIGINS` 收敛，禁止 `*`
-- [ ] **备份策略**：Markdown 事实源 + 凭据文件；`boke.db` 可重建不备份
+- [x] **补 README**：一句话定位 + 架构图 + 本地启动 + 目录导览 + 配置项表
+- [x] **补 `.env.example`**：列出全部 `BOKE_*` 变量并标注必改项
+- [x] **缩窄 `no-store`**：仅对 `/api/*` 生效；`/assets/*`、`/api/static/*` 强缓存；`index.html` no-cache
+- [x] **nginx 反代**：HTTPS + SPA fallback + `/api` 转发 + gzip/br（`deploy/nginx.conf`）
+- [x] **补 `documents` 索引**：`(public, updated_at DESC)`、`(category)` 已建
+- [x] **CORS 白名单**：`BOKE_ALLOW_ORIGINS` 已接入
+- [x] **备份策略**：Markdown 事实源 + 凭据文件；`boke.db` 可重建不备份（`deploy/backup.sh`）
 
 ### P1 · 上线后第一轮
 
 - [ ] 博客列表改 SQL 分页（`WHERE public=1 ORDER BY updated_at DESC LIMIT/OFFSET`）
 - [ ] 向量检索换真索引（`sqlite_vec` 或 LanceDB），保留暴力实现作兜底
-- [ ] 聚合类接口加 TTL 缓存（健康度、统计、图谱），失效点显式清除
-- [ ] 写部署手册：Dockerfile / systemd / nginx 三选一，给出完整命令
+- [ ] 聚合类接口加 TTL 缓存（健康度、图谱仍未加；公开统计 60s、工作台 10 分钟、屏蔽词已有 TTL）
+- [x] 写部署手册：systemd / nginx / 备份已落地（`deploy/README.md`）；Docker 仍可选未做
 - [ ] 建立性能基线：首屏 LCP、`/api/search` P95、RAG 首 token 延迟、Token/次
 - [ ] 日志落盘 + 轮转（`setup_logging(log_file=...)` 已支持，接线即可）
 - [x] **Agent 运维最小闭环**：`agent_activity_log` 表与查询接口 → 设置「Agent 运维」页签 → 权限矩阵与写策略 → 降级可见（`degraded_reason`）

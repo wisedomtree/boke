@@ -356,7 +356,7 @@ doc_meta: {}            # 可选（folder / cover 等）
 
 | 层 | 技术 |
 | :--- | :--- |
-| 前端 | Vue 3.4 + Pinia + Vue Router + Vite 5 + TypeScript；Vditor（待迁移 Milkdown）；markdown-it + DOMPurify + highlight.js；three（仅星河，懒加载） |
+| 前端 | Vue 3.4 + Pinia + Vue Router + Vite 5 + TypeScript；Milkdown（默认）+ Vditor（回退）；markdown-it + DOMPurify + highlight.js；three（仅星河，懒加载） |
 | 后端 | FastAPI + uvicorn + SQLite（stdlib）；LangGraph / LangChain；httpx + openai 兼容客户端；tiktoken；Pydantic |
 | 桌面 | Electron 壳（手动启动，未接入构建脚本） |
 | LLM | DeepSeek（OpenAI 兼容）；未配置回退 demo |
@@ -409,7 +409,7 @@ doc_meta: {}            # 可选（folder / cover 等）
 
 ### P1（本轮已交付 MVP）
 
-1. ✅ 工作台（A13）：作者可见第 4 视图 + GitHub Trending + 网页正文抽取 + AI 对话 + 记录草稿。
+1. ✅ 工作台（A13）：作者可见第 4 视图 + AI 对话 + 记录草稿；GitHub Trending / 网页正文的**后端服务已备，前端面板为占位**（M6 暂缓）。
 2. ✅ 外部获取（部分）：`github_trending / github_repo / fetch_page` 服务 + 10 分钟进程内缓存 + 来源与抓取时间标注；通用 `web_search` 未实现。
 3. ✅ 外部内容信任边界：工作台资料块隔离 + 只读问答 + 草稿固定私有；全站防注入仍待办。
 4. ✅ 目录级备份 / 一键导出（zip，仅文本事实源）。
@@ -427,7 +427,7 @@ doc_meta: {}            # 可选（folder / cover 等）
 
 ### P2（远期）
 
-网页抓取站点适配与通用搜索、rerank/图检索增强、Agent 回答质量评估、Milkdown 迁移。
+网页抓取站点适配与通用搜索、rerank/图检索增强、Agent 回答质量评估。（Milkdown 迁移已完成）
 
 ---
 
@@ -448,7 +448,7 @@ doc_meta: {}            # 可选（folder / cover 等）
 | 11 | Web 与 DSH 插件看到同一份数据 | ⬜ 未实现 |
 | 12 | 一键导出/备份可脱离系统 | ✅（文本事实源 zip；不含媒体与索引） |
 | 13 | 工作台仅作者可见，访客无法进入 | ✅ |
-| 14 | GitHub Trending 可刷新并生成仓库要点，来源含链接与抓取时间 | ✅ |
+| 14 | GitHub Trending 可刷新并生成仓库要点，来源含链接与抓取时间 | ⚠️ 服务层已备；前端面板为占位 |
 | 15 | 外部网页可在应用内打开，并可保存为记录草稿（默认不公开） | ✅（正文抽取阅读） |
 | 16 | 外部内容无法触发任何知识库写回 | ✅（工作台问答为只读能力包；草稿为显式按钮动作） |
 
