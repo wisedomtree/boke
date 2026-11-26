@@ -16,9 +16,9 @@
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第88轮 | ADR-83 | **Agent 企业级七层架构适配**：新增设计稿，逐层映射现状/目标/边界；核心取舍是进程内 ModelRouter + Prompt Registry + 结构化输出、会话与运行落库、trace/metrics/prompt_guard 优先；MCP/开放 API/IM 放 P2；不引入网关、多 Agent、外部向量库、Redis/PG、默认沙箱 |
 | 第87轮 | ADR-82 | **文档状态与代码对齐**：确认未开发清单（P2 主体、sqlite_vec、M6 趋势/网页、DSH、web_search、Electron、Knowledge Evolution P2–P4、服务端多轮会话/技能选择/附件）；把已实现的 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 从「待实施」改为已完成；工作台趋势/网页按 UI 判未完成；验收清单重写为当前事实（239/84、README/.env、缓存分级） |
 | 第86轮 | ADR-81 | **docs 目录整理**：删除 12 项过期/重复/生成物（旧架构、旧快照、已落地设计稿、archify 2.7MB、审计 HTML）；历史 change/review/阶段报告移入 `docs/process/archive/`，已落地设计稿移入 `docs/archive/design/`；部署路线图归入 2-architecture、showcase 归入 4-frontend、导览归入 guide；重写 `docs/process/INDEX.md` 并修正引用 |
-| 第85轮 | ADR-80 | **架构文档合并为 v2.0 + 技术栈实测审计**：新建 `system-architecture_v2.0.md` 为唯一权威（分层/职责边界/数据流/部署/技术栈实测），旧两份标历史停更；纠正未用 LanceDB/TipTap（实际 SQLite 暴力余弦 + HashEmbedder、Milkdown 默认/Vditor 回退，30 实体表 + 2 FTS5）；结论「方向匹配、版本滞后」，仅纳入前端工具链分四阶段升级（Vite8/TS7/Pinia4/Router5），每阶段独立回归与回滚 |
 
 > 完整列表与状态见 `03-决策记录.md`。
 
@@ -53,3 +53,4 @@
 | 第85轮 | 2026-11-27 | 架构文档去重：新建 `system-architecture_v2.0.md` 单一权威；v1.0 选型稿 / current 快照 / 项目快照 / 部署路线图 / kb-framework 分别加「已归档 / 历史 / 部分实施 / sqlite_vec 未落地」标注；`docs/process/INDEX.md` 与 02/03/INDEX 指针同步；压缩 01 功能设计 §5.8/§5.10 轮次流水（80.8KB → 39.0KB），记忆总量 165.2KB → 123.3KB | 无 |
 | 第86轮 | 2026-11-27 | docs 目录整理：删除 12 项过期/重复/生成物；11 份历史过程记录移入 `docs/process/archive/`；3 份已落地设计稿移入 `docs/archive/`；部署路线图、showcase、导览按分层归位；重写 `docs/process/INDEX.md` 并修正现行文档引用 | `work-log.md` 保留旧路径（历史日志，不回改） |
 | 第87轮 | 2026-11-27 | 文档状态与代码对齐：确认未开发清单；把 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 改为已完成；工作台趋势/网页按 UI 判未完成；验收清单/部署路线图/知识框架/P2 计划状态真实化 | P2 主体仍未启动；Knowledge Evolution P2–P4 未启动 |
+| 第88轮 | 2026-11-27 | 新增 Agent 企业级七层架构适配设计稿；明确 P0 先补 trace/会话/模型路由/Prompt 注册表/结构化输出/prompt_guard；MCP、开放 API、IM 后置；不引入网关/多 Agent/外部向量库/Redis/PG/默认沙箱 | 设计稿待评审；实施尚未开始 |
