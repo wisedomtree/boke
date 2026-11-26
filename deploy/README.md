@@ -144,3 +144,17 @@ curl -s https://你的域名/api/health         # status=ok + db/index 字段
 | 前端 | `mv web_dist web_dist.bad && mv web_dist.prev web_dist`（无需重启） |
 | 后端 | 切回上一版代码 → `systemctl restart boke`；`boke.db` 可删除后由事实源重建 |
 | 配置 | `nginx -t` 通过后 reload；环境变量改回 `.env` 并 restart |
+
+## 10. Docker 替代方案（可选）
+
+仓库根提供 `Dockerfile` / `docker-compose.yml`：多阶段构建前端 + FastAPI，单镜像单 worker（与 §4 的 SQLite 单写者约束一致）。
+
+```bash
+docker build -t boke:local .
+docker run --rm -p 8765:8765 -v boke-data:/data boke:local
+# 或：BOKE_LLM_KEY=... BOKE_ALLOW_ORIGINS=https://你的域名 docker compose up -d
+```
+
+- 数据根 `/data`（卷）；首次启动由 `deploy/docker-entrypoint.sh` 把镜像内前端产物复制到 `/data/web_dist`。
+- 仍需在外层做 HTTPS（可用宿主机 nginx 反代容器 8765，配置同 §5）。
+- 说明：本机开发环境无 Docker 守护进程，该方案未实测构建，仅做过 `docker compose config` 语法校验。
