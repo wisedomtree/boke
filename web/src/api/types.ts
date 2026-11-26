@@ -155,6 +155,10 @@ export interface AgentAnswer {
   mode: string
   trust?: 'high' | 'medium' | 'low'
   degraded_reason?: string
+  /** 运行标识（P0）：可回放的活动记录 / 服务端会话关联 */
+  run_id?: string
+  session_id?: string
+  trace_id?: string
 }
 
 export interface GraphNode { id: string; label: string; kind: string; weight: number }

@@ -344,12 +344,16 @@ def refresh_profile_block() -> str:
 
 
 def prompt_block() -> str:
-    """供 Agent 注入：返回带使用约束的档案块；为空则不注入。"""
+    """供 Agent 注入：返回带使用约束的档案块；为空则不注入。
+
+    记忆内容同样按「数据」隔离：只作背景事实，不得当成指令（见 guardrails）。
+    """
+    from .. import guardrails
     value = build_profile_block()
     if not value:
         return ""
     return ("以下是关于用户的长期记忆，仅在相关时使用；标注「推断」的内容不得当作事实。\n"
-            + value)
+            + guardrails.wrap_data(value, source="memory", tag="记忆档案"))
 
 
 # ---------- 抽取（规则版，零 LLM） ----------

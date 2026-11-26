@@ -63,6 +63,8 @@ interface Stored {
   archives: AiArchive[]
   caps?: Capabilities
   compressedTurns?: number
+  /** 服务端会话 id（P0）：刷新/重开后续聊同一会话，历史也可在服务端回放 */
+  sessionId?: string
 }
 
 export interface AiChatOptions {
@@ -83,6 +85,7 @@ export function useAiChat(opts: AiChatOptions) {
   const contexts = ref<ChatContext[]>([])
   const busy = ref(false)
   const compressedTurns = ref(0)
+  const sessionId = ref('')
   const caps = ref<Capabilities>({ ...DEFAULT_CAPS })
   const agentStatus = ref<AgentStatus | null>(null)
   const contextCfg = ref({ enabled: true, maxTurns: 12, keepTurns: 4, maxTokens: 6000 })
@@ -105,6 +108,7 @@ export function useAiChat(opts: AiChatOptions) {
       const data: Stored = {
         service: service.value, msgs: msgs.value, archives: archives.value,
         caps: caps.value, compressedTurns: compressedTurns.value,
+        sessionId: sessionId.value,
       }
       sessionStorage.setItem(opts.storageKey, JSON.stringify(data))
     } catch {
@@ -120,6 +124,7 @@ export function useAiChat(opts: AiChatOptions) {
     msgs.value = stored.msgs
     archives.value = stored.archives
     compressedTurns.value = stored.compressedTurns || 0
+    sessionId.value = stored.sessionId || ''
     if (stored.caps) caps.value = { ...DEFAULT_CAPS, ...stored.caps }
   }
 
@@ -158,6 +163,7 @@ export function useAiChat(opts: AiChatOptions) {
         mode: 'balanced',
         skill: 'general_qa',
         capabilities: { ...caps.value },
+        sessionId: sessionId.value || undefined,
       },
       (ev: StreamEvent) => applyEvent(ai, ev),
       () => {
@@ -179,6 +185,7 @@ export function useAiChat(opts: AiChatOptions) {
   function applyEvent(ai: AiMsg, ev: StreamEvent) {
     if (ev.type === 'begin') {
       if (ev.degraded_reason) ai.degraded = ev.degraded_reason
+      if (ev.session_id) sessionId.value = ev.session_id
     } else if (ev.type === 'tool_call') {
       ai.tools.push(`${ev.name} → ${ev.result_summary || '完成'}`)
       if (ev.need_approval) {
@@ -195,6 +202,7 @@ export function useAiChat(opts: AiChatOptions) {
       if (ev.sources?.length) ai.sources = ev.sources
       ai.trust = ev.trust || ai.trust || answerTrust(ai.sources)
       if (ev.degraded_reason) ai.degraded = ev.degraded_reason
+      if (ev.session_id) sessionId.value = ev.session_id
     }
   }
 
@@ -236,6 +244,7 @@ export function useAiChat(opts: AiChatOptions) {
     contexts.value = []
     draft.value = ''
     compressedTurns.value = 0
+    sessionId.value = ''
     saveHist()
   }
 
@@ -248,6 +257,7 @@ export function useAiChat(opts: AiChatOptions) {
     contexts.value = []
     draft.value = ''
     compressedTurns.value = 0
+    sessionId.value = ''
     saveHist()
   }
 
@@ -257,6 +267,7 @@ export function useAiChat(opts: AiChatOptions) {
     msgs.value = JSON.parse(JSON.stringify(a.msgs)) as AiMsg[]
     archives.value = archives.value.filter((x) => x.id !== a.id)
     compressedTurns.value = 0
+    sessionId.value = ''
     saveHist()
     ui.toast(`已恢复对话：${svcName(a.service)}`)
   }
@@ -271,6 +282,7 @@ export function useAiChat(opts: AiChatOptions) {
     attachments.value = []
     contexts.value = []
     compressedTurns.value = 0
+    sessionId.value = ''
   }
 
   function addFiles(files: File[]) {
@@ -378,7 +390,7 @@ export function useAiChat(opts: AiChatOptions) {
   // 避免 chat.draft = '...' 这种赋值写坏 ref 对象。
   return reactive({
     service, msgs, archives, draft, attachments, contexts, busy, compressedTurns,
-    caps, agentStatus, contextCfg, suggestions: opts.suggestions || [],
+    caps, agentStatus, contextCfg, sessionId, suggestions: opts.suggestions || [],
     isDemo, svcName, send, approve, newChat, pickService, resumeArchive, deleteArchive,
     clearChat, addFiles, removeAttachment, attachContext, compact, saveAsRecord, toggleCap,
     saveHist,

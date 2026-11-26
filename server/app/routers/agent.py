@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from ..ai import agent_service
+from ..ai import agent_service, session_store
 from ..models.schemas import AgentAnswer, AgentRequest
 from ..auth import require_author
 
@@ -32,7 +32,7 @@ def _extract_memory(text: str, source_ref: str) -> None:
 @router.post("/ask", response_model=AgentAnswer)
 def ask(req: AgentRequest):
     ans = agent_service.run(req.query, req.scope, req.mode or "balanced", req.skill,
-                            req.capabilities)
+                            req.capabilities, req.session_id)
     _extract_memory(req.query, "agent:ask")
     logger.info("agent_ask",
                 extra={"extra": {"q": req.query[:80], "scope": req.scope, "mode": req.mode,
@@ -46,13 +46,33 @@ def ask_stream(req: AgentRequest):
     async def gen():
         _extract_memory(req.query, "agent:stream")
         async for ev in agent_service.stream(req.query, req.scope, req.mode or "balanced",
-                                             req.skill, req.capabilities):
+                                             req.skill, req.capabilities, req.session_id):
             yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache",
                                       "X-Accel-Buffering": "no"})
+
+
+# ---- 服务端会话（v2.0 P0）：列表 / 详情 / 删除；前端历史面板与回放使用 ----
+
+@router.get("/sessions")
+def list_sessions(limit: int = 20, offset: int = 0) -> dict:
+    return session_store.list_sessions(limit=limit, offset=offset)
+
+
+@router.get("/sessions/{session_id}")
+def get_session(session_id: str) -> dict:
+    detail = session_store.get_session(session_id)
+    if detail is None:
+        raise HTTPException(404, "会话不存在")
+    return detail
+
+
+@router.delete("/sessions/{session_id}")
+def delete_session(session_id: str) -> dict:
+    return {"removed": session_store.delete_session(session_id)}
 
 
 class ApproveReq(BaseModel):

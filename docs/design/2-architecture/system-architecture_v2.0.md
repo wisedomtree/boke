@@ -490,7 +490,7 @@ cd server
 | 注入防护 | Markdown 受控渲染 + DOMPurify；AI 外部内容按「不可信资料」处理 |
 | 写权限 | 作者守卫 + 工具白名单 + `blocked/confirm/auto` 写策略 + 服务端复核 |
 | 备份 | 事实源打包 + SQLite `.backup`；日备 7 / 周备 4 |
-| 测试 | pytest 239 / vitest 84 / vue-tsc / build 为当前基线 |
+| 测试 | pytest 247 / vitest 84 / vue-tsc / build 为当前基线 |
 
 ---
 

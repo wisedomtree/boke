@@ -167,6 +167,53 @@ CREATE TABLE IF NOT EXISTS agent_activity_log (
 );
 CREATE INDEX IF NOT EXISTS idx_agent_activity_ts ON agent_activity_log(ts DESC);
 
+-- Agent 会话与运行记录（v2.0 P0）：服务端会话/消息/运行三元组。
+-- 与 agent_activity_log 的分工：活动日志是「人看的摘要」，本三表是「可回放的原始记录」。
+-- 均可按保留期清理（非事实源）；事实源仍是 Markdown 与用户输入本身。
+CREATE TABLE IF NOT EXISTS agent_sessions (
+    id            TEXT PRIMARY KEY,            -- uuid hex（前端持久化后复用）
+    title         TEXT NOT NULL DEFAULT '新对话',
+    scope         TEXT,
+    skill         TEXT,
+    message_count INTEGER NOT NULL DEFAULT 0,
+    last_run_id   TEXT,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_sessions_updated ON agent_sessions(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_messages (
+    id         TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    role       TEXT NOT NULL,                  -- user|assistant|system
+    content    TEXT NOT NULL,
+    run_id     TEXT,
+    trust      TEXT,
+    sources    TEXT,                           -- JSON 数组（仅 assistant）
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_messages_session ON agent_messages(session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id              TEXT PRIMARY KEY,          -- run_id
+    trace_id        TEXT NOT NULL,             -- 单进程内与 run_id 同源，多实例时可换成跨服务追踪 id
+    session_id      TEXT,
+    query           TEXT,
+    scope           TEXT,
+    skill           TEXT,
+    mode            TEXT,
+    status          TEXT NOT NULL,             -- ok|degraded|failed
+    trust           TEXT,
+    degraded_reason TEXT,
+    token_usage     TEXT,                      -- JSON
+    tool_calls      TEXT,                      -- JSON（工具名序列）
+    source_count    INTEGER NOT NULL DEFAULT 0,
+    duration_ms     INTEGER,
+    created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_created ON agent_runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id, created_at);
+
 -- 音乐信息表（第 19 轮 C1）：初始页 GalaxyPlayer 曲目管理事实源。
 -- 音频文件存放在 music_dir，表内存储引用文件名与歌词文本及元数据，支持多首增删改查。
 CREATE TABLE IF NOT EXISTS music_tracks (

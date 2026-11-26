@@ -336,13 +336,17 @@ _UNTRUSTED_HEADER = (
 
 
 def build_untrusted_block(context: dict) -> str:
-    """把外部内容包成显式分隔块。注意：分隔符不承担安全职责，安全性来自只读工具集。"""
-    url = str(context.get("url") or "").replace("\n", " ").strip()
-    title = str(context.get("title") or "").replace("\n", " ").strip()
-    fetched_at = str(context.get("fetched_at") or "").replace("\n", " ").strip()
-    text = str(context.get("text") or "")[:20_000]
-    return (f'<外部资料 url="{url}" title="{title}" fetched_at="{fetched_at}">\n'
-            f"{text}\n</外部资料>")
+    """把外部内容包成显式分隔块（统一走 guardrails，避免两处实现漂移）。
+
+    注意：分隔符不承担安全职责，安全性来自只读工具集 + 数据/指令边界提示。
+    """
+    from .. import guardrails
+    return guardrails.wrap_untrusted(
+        str(context.get("text") or ""),
+        url=str(context.get("url") or ""),
+        title=str(context.get("title") or ""),
+        fetched_at=str(context.get("fetched_at") or ""),
+    )
 
 
 def ask(question: str, context: dict | None = None) -> dict:

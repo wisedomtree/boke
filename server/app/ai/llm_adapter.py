@@ -10,6 +10,7 @@ from typing import Any, Iterator
 from ..config import settings
 from ..runtime_settings import llm_config as _resolve_llm
 from ..resilience import CircuitBreaker, CircuitOpenError, with_retry
+from . import model_router
 
 logger = logging.getLogger("boke.llm")
 
@@ -32,12 +33,12 @@ def has_llm() -> bool:
 
 
 def _model() -> str:
-    return _resolve_llm()["model"]
+    # 走模型路由：默认档位与旧实现一致（运行时模型），小模型仅在显式配置后生效
+    return model_router.resolve("chat").model
 
 
 def _temperature() -> float:
-    from .. import runtime_settings
-    return float(runtime_settings.get("temperature") or settings.llm_temperature)
+    return model_router.resolve("chat").temperature
 
 
 _SYSTEM = settings.llm_system_prompt
@@ -52,14 +53,17 @@ def estimate_tokens(text: str) -> int:
 
 def chat(messages: list[dict[str, Any]], tools: list[dict] | None = None,
          stream: bool = False, json_mode: bool = False,
-         max_tokens: int | None = None) -> Any:
+         max_tokens: int | None = None, task: str = "chat",
+         mode: str | None = None) -> Any:
     """返回：stream=False -> str；stream=True -> 可迭代文本块。关闭时不联网。
     json_mode=True 时请求 OpenAI 兼容的 json_object 响应格式（结构化输出用）。
-    max_tokens 用于结构化输出防截断（长词条 JSON）。"""
-    payload = {"model": _model(), "messages": messages, "stream": stream,
-               "temperature": _temperature()}
-    if max_tokens:
-        payload["max_tokens"] = max_tokens
+    max_tokens 用于结构化输出防截断（长词条 JSON）。
+    task / mode 交给模型路由：轻任务可切小模型，未配置时与旧行为完全一致。"""
+    profile = model_router.resolve(task, mode, max_tokens=max_tokens)
+    payload = {"model": profile.model, "messages": messages, "stream": stream,
+               "temperature": profile.temperature}
+    if profile.max_tokens:
+        payload["max_tokens"] = profile.max_tokens
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"

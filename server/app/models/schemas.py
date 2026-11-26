@@ -165,6 +165,8 @@ class AgentRequest(BaseModel):
     stream: bool = True
     # 本轮能力开关（v2.0 M4）：查库 / 联网 / 工具 / 工作流；缺省按默认值
     capabilities: dict[str, bool] | None = None
+    # 服务端会话（v2.0 P0）：前端持久化后回传即可续聊；缺省由后端新建
+    session_id: str | None = None
 
 
 class AgentToolCall(BaseModel):
@@ -183,6 +185,10 @@ class AgentAnswer(BaseModel):
     # 可信度三档与降级原因（v2.0 M2）：只增字段，不改既有事件名
     trust: Literal["high", "medium", "low"] = "medium"
     degraded_reason: str = ""
+    # 运行标识（v2.0 P0）：单进程内 trace_id 与 run_id 同源，session_id 用于多轮续聊与回放
+    run_id: str = ""
+    session_id: str = ""
+    trace_id: str = ""
 
 
 # ---------- 图谱 ----------

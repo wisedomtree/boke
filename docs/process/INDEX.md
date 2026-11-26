@@ -18,7 +18,7 @@
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p2-plan.md` | v1.0：P2 开发计划；**未启动**（仅 P2-2 索引已预置） |
 | 2026-11-24 | 阶段任务卡 | `stage-20261124-workbench-plan.md` | **v2.1 现行**：M0–M5 已完成，M6 暂缓，M7 回归完成（pytest 239 / vitest 84） |
 | 2026-08-31 | AI Agent 设计 | `../design/5-backend/ai-agent-design_v1.0.md` | V1.3 现行；§12 Agent 运维 M1–M5 已实施 |
-| 2026-11-27 | Agent 系统架构 | `../design/5-backend/agent-system-architecture_v2.0.md` | **V2.0 现行设计稿**：七层 + 全生命周期（感知/决策/执行/记忆/学习）、模块职责、接口/SSE/工具/技能契约、异常/性能/扩展、P0–P3、测试与部署 |
+| 2026-11-27 | Agent 系统架构 | `../design/5-backend/agent-system-architecture_v2.0.md` | **V2.1 现行**：七层 + 全生命周期（感知/决策/执行/记忆/学习）、模块职责、接口/SSE/工具/技能契约、异常/性能/扩展、P0–P3；P0（trace/会话落库/模型路由/Prompt 注册表/结构化输出/护栏）已实施 |
 | 2026-08-29 | 页面设计 | `../design/1-product/pages-design-v1.0.md` | V1.3 已定稿 |
 | 2026-10-09 | 架构设计 | `../design/6-improvement/multi-user-and-polish-design_v0.3.md` | 批次 A/B 均已实施（2026-11-27 按代码复核） |
 | 2026-11-19 | 前端设计 | `../design/4-frontend/knowledge-base-design_v1.1.md` | v1.1 现行（知识库定位 / 信息架构 / 三条流水线 / Agent 能力矩阵） |

@@ -1,6 +1,6 @@
 # Boke AI Agent 系统架构与开发方案 v2.0
 
-版本：V2.0 | 日期：2026-11-27 | 状态：现行设计稿（待评审）
+版本：V2.1 | 日期：2026-11-27 | 状态：现行（P0 已实施，P1–P3 未启动）
 替代：`agent-engineering-architecture_v1.0.md`（七层适配草稿，已归档）
 关联：`ai-agent-design_v1.0.md`（实现细节）、`system-architecture_v2.0.md`（系统分层与部署）、`knowledge-evolution-plan_v1.0.md`（知识演进）、`requirements-boke-v2.0.md` §A6
 
@@ -60,9 +60,9 @@ Boke 的 Agent 不是通用企业级 Agent 平台，而是**本地优先的个�
 | 阶段 | 要解决的问题 | 关键能力 | 承载模块 | 当前状态 | 目标 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 感知 | 用户到底要什么？该看哪些资料？ | 输入归一化、意图/技能识别、Query 改写、权限过滤、上下文组装 | 接入层、ContextAssembler、RetrievalService | 部分（无意图分类/改写） | P0/P1 |
-| 决策 | 用哪个模型？要不要规划？调哪些工具？能否执行？ | 模型路由、Planner、工具选择、预算检查、写策略审批 | ModelRouter、AgentRuntime、PermissionGate | 部分（无路由/规划） | P0/P1 |
+| 决策 | 用哪个模型？要不要规划？调哪些工具？能否执行？ | 模型路由、Planner、工具选择、预算检查、写策略审批 | ModelRouter、AgentRuntime、PermissionGate | 部分（路由已建，无 Planner） | P0/P1 |
 | 执行 | 怎么稳定跑完？失败怎么办？ | 工具调度、循环控制、并行、超时、重试、降级、SSE | ToolScheduler、AgentRuntime、Guardrails | 较完整（无并行/检查点） | P1 |
-| 记忆 | 记住什么？忘掉什么？如何检索？ | 会话状态、长期记忆、知识库、向量/FTS、冲突与衰减 | MemoryService、SessionStore、RetrievalService | 部分（无服务端会话） | P0/P1 |
+| 记忆 | 记住什么？忘掉什么？如何检索？ | 会话状态、长期记忆、知识库、向量/FTS、冲突与衰减 | MemoryService、SessionStore、RetrievalService | 部分（服务端会话已建） | P0/P1 |
 | 学习 | 怎么知道变好了？怎么安全上线？ | 评测集、指标、反馈、灰度、回滚、失败挖掘 | EvalService、Metrics、Canary | 较薄（有检索评测） | P1/P2 |
 
 ### 2.1 生命周期闭环
@@ -148,15 +148,15 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | `AgentService` | 门面：能力、真/降级切换、运行记录 | `AgentRequest` | `AgentAnswer` / 事件流 | Runtime、ActivityLog | 已有 |
 | `AgentRuntime` | ReAct 循环、工具调度、预算、SSE | 上下文、技能、工具 | 事件流 | Model、Tools、Skills | 已有（LangGraph） |
 | `ContextAssembler` | 组装系统提示、摘要、记忆、检索、工具结果 | 会话、检索、预算 | 消息数组 + 来源表 | Memory、Retrieval | 待独立 |
-| `ModelRouter` | 按任务选强/小模型与参数 | 任务类型、预算 | 模型配置 | LLM Adapter | 待建 |
-| `PromptRegistry` | Prompt 模板、版本、变量 | skill/version | 渲染后 Prompt | — | 待建 |
+| `ModelRouter` | 按任务选强/小模型与参数 | 任务类型、预算 | 模型配置 | LLM Adapter | 已建（P0：`ai/model_router.py`，默认行为不变） |
+| `PromptRegistry` | Prompt 模板、版本、变量 | skill/version | 渲染后 Prompt | — | 已建（P0：`ai/prompts.py`） |
 | `ToolRegistry` | 工具元数据、schema、权限 | 工具名 | 工具对象 | Tools | 已有雏形 |
 | `SkillRegistry` | 技能→工具白名单、写权限、默认能力 | skill id | 技能配置 | ToolRegistry | 已有 |
 | `PermissionGate` | 角色 × 技能 × 工具 × 写策略复核 | Principal、工具 | allow/deny/confirm | Auth、Skills | 已有 |
 | `MemoryService` | 长期记忆 CRUD、审批、衰减 | 文本/条目 | 记忆条目 | DB、Markdown | 已有 v1 |
-| `SessionStore` | 会话、消息、运行记录 | session_id | 历史/摘要 | DB | 待建 |
+| `SessionStore` | 会话、消息、运行记录 | session_id | 历史/摘要 | DB | 已建（P0：`ai/session_store.py` + 3 表） |
 | `RetrievalService` | FTS + 向量 + RRF + 过滤 | query/scope | 来源列表 | DB、Embedder | 已有 |
-| `Guardrails` | 注入隔离、输出校验、脱敏 | 输入/输出 | 安全结果 | — | 部分 |
+| `Guardrails` | 注入隔离、输出校验、脱敏 | 输入/输出 | 安全结果 | — | 已建（P0：`app/guardrails.py`，中立横切层） |
 | `EvalService` | 黄金集、检索/回答指标 | 数据集 | 指标 | Retrieval/Agent | 部分 |
 | `Trace/Metrics` | trace_id、日志、指标 | 运行事件 | 日志/指标 | — | 待建 |
 
@@ -173,7 +173,7 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | 检索 | SQLite FTS5 + 向量余弦 | 单机零服务；可离线 | `sqlite_vec` |
 | 存储 | SQLite WAL + Markdown | 事实源可迁移、可重建索引 | 版本化迁移 |
 | 前端 | Vue 3 + Pinia + Vite | 现有栈 | 不因 Agent 改框架 |
-| 测试 | pytest + vitest | 现有基线 239 / 84 | 增加评测与契约测试 |
+| 测试 | pytest + vitest | 现有基线 247 / 84 | 增加评测与契约测试 |
 | 观测 | JSON 日志 + 内部指标接口 | 单机无需 OTel | 多实例再上 OTel |
 
 **不新增依赖**：不引入 tiktoken（用 Provider usage）、不引入 Redis、不引入向量数据库、不引入工作流引擎。
@@ -642,16 +642,22 @@ idle → understand → retrieve → plan(optional) → act → observe
 
 ## 13. 开发实施路径
 
-### P0：可观测与会话地基
+### P0：可观测与会话地基（已实施 2026-11-27）
 
-| 交付 | 内容 | 验收 |
-| :--- | :--- | :--- |
-| Trace | `trace_id/run_id/session_id` 贯穿 | 任一请求可串起模型/工具/DB |
-| 会话 | `agent_sessions/messages/runs` + 读写接口 | 5 轮追问不丢上下文 |
-| 路由 | `ModelRouter` + 参数档位 | 强/小模型可按任务切换 |
-| Prompt | Registry + 版本 | 日志可见 prompt_version |
-| 结构化 | JSON Schema + 一次修复 | 规划/工具参数 100% 校验 |
-| 护栏 | `prompt_guard` 全入口 | 注入样例不越权 |
+| 交付 | 内容 | 验收 | 状态 |
+| :--- | :--- | :--- | :--- |
+| Trace | `trace_id/run_id/session_id` 贯穿 | 任一请求可串起模型/工具/DB | ✅ 单进程内 trace_id=run_id，`plan_start`/`done`/`AgentAnswer` 均下发 |
+| 会话 | `agent_sessions/messages/runs` + 读写接口 | 5 轮追问不丢上下文 | ✅ `GET/DELETE /api/agent/sessions*`；前端 `session_id` 透传并持久化 |
+| 路由 | `ModelRouter` + 参数档位 | 强/小模型可按任务切换 | ✅ `ai/model_router.py`；默认档位与旧行为一致，小模型需 `BOKE_LLM_MODEL_SMALL` |
+| Prompt | Registry + 版本 | 日志可见 prompt_version | ✅ `ai/prompts.py`；技能提示迁入注册表（v1） |
+| 结构化 | JSON Schema + 一次修复 | 规划/工具参数 100% 校验 | ✅ `ai/structured.py`（`parse_json` / `complete_json`） |
+| 护栏 | `prompt_guard` 全入口 | 注入样例不越权 | ✅ `app/guardrails.py`：清洗/包裹/打标，覆盖工具结果、记忆块、工作台外部资料 |
+
+**实施要点**：
+
+- 护栏放在 `server/app/guardrails.py`（横切层），而非计划中的 `ai/prompt_guard.py`——`knowledge` 不得反向依赖 `ai`，中立层是唯一不破坏依赖方向的位置（ADR-85）。
+- 落库采用「尽力而为」：`session_store` 写失败只记 warning，回答链路不受影响；运行行先写 `running`，收尾更新为 `ok/degraded`。
+- 新增测试 `server/tests/test_agent_p0.py`（8 项）；基线 pytest 239 → 247，vitest 84、vue-tsc、build 均通过。
 
 **依赖**：无。**风险**：迁移需备份数据库。
 
@@ -711,7 +717,7 @@ idle → understand → retrieve → plan(optional) → act → observe
 
 ### 14.3 回归基线
 
-- 后端：pytest 239（当前）；
+- 后端：pytest 247（当前）；
 - 前端：vitest 84（当前）；
 - 类型：`vue-tsc` 0 错；
 - 构建：`npm run build` 成功；

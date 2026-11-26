@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from langchain_core.tools import tool
 
-from .. import runtime_settings
+from .. import guardrails, runtime_settings
 from ..models.schemas import SearchHit
 from ..knowledge import llmwiki_service, personal_service, search_service
 from . import skills, wiki_ops
@@ -77,14 +77,16 @@ def _snippet_many(query: str, top_k: int, scope: _Scope) -> str:
     hits = [SearchHit(**h) for h in res["hits"]]
     emit_sources([h.source.model_dump(mode="json") for h in hits])
     if not hits:
-        return f"在「{scope}」中未找到与「{query}」相关的条目。"
+        return guardrails.wrap_data(f"在「{scope}」中未找到与「{query}」相关的条目。",
+                                    source="library")
     lines = [f"在「{scope}」命中 {len(hits)} 条（按相关度）："]
     for i, h in enumerate(hits, 1):
         src = h.source
         loc = src.source_type + ("/" + src.source_path if src.source_path else "")
         lines.append(f"{i}. [{h.kind}] {h.title}（{loc}）")
         lines.append(f"   {h.snippet}")
-    return "\n".join(lines)
+    # 统一包成数据块：检索片段可能含注入句式，进上下文前隔离并打标（不阻断回答）
+    return guardrails.wrap_data("\n".join(lines), source="library")
 
 
 @tool
@@ -109,7 +111,8 @@ async def kb_read(doc_id: str) -> str:
     if doc is None:
         return f"未找到记录：{doc_id}"
     emit_sources([doc.source_ref()])
-    return f"# {doc.title}\n\n{doc.body or '（空正文）'}"
+    return guardrails.wrap_data(f"# {doc.title}\n\n{doc.body or '（空正文）'}",
+                                source="library")
 
 
 @tool
@@ -121,7 +124,7 @@ async def wiki_read(doc_id: str) -> str:
     emit_sources([{"source_type": "llmwiki", "source_id": doc_id,
                    "source_path": doc_id, "source_content": text[:220],
                    "source_chunk_id": "", "kind": "llmwiki", "score": 0.0}])
-    return text
+    return guardrails.wrap_data(text, source="library")
 
 
 @tool
@@ -129,11 +132,14 @@ async def kb_list(kind: _Scope = "personal") -> str:
     """列出个人层记录或 LLMwiki 词条的概要清单，用于挑选/盘点知识。"""
     if kind == "llmwiki":
         docs = llmwiki_service.list_wiki_docs()
-        return "\n".join(
+        return guardrails.wrap_data("\n".join(
             f"- [{d['status']}] {d['wiki_title'] or d['name']}（格式 {d['format']}，"
-            f"{d['chunk_count']} chunk）" for d in docs) or "（LLMwiki 为空）"
+            f"{d['chunk_count']} chunk）" for d in docs) or "（LLMwiki 为空）",
+            source="library")
     docs = personal_service.list_docs()
-    return "\n".join(f"- [{d.kind}] {d.title}（{d.rel_path}）" for d in docs) or "（个人层为空）"
+    return guardrails.wrap_data(
+        "\n".join(f"- [{d.kind}] {d.title}（{d.rel_path}）" for d in docs) or "（个人层为空）",
+        source="library")
 
 
 @tool
@@ -159,7 +165,7 @@ async def ledger_status() -> str:
                  f"未进入 {len(out_col)}")
     for c in out_col[:10]:
         lines.append(f"  · {c['name']}（path={c['path']}）未进入")
-    return "\n".join(lines)
+    return guardrails.wrap_data("\n".join(lines), source="library")
 
 
 def _write_gate(name: str, params: dict[str, Any]) -> str | None:

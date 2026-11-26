@@ -13,7 +13,7 @@ import uuid
 from typing import Any, AsyncGenerator
 
 from .. import runtime_settings
-from . import activity_log, langgraph_agent, llm_adapter, skills
+from . import activity_log, langgraph_agent, llm_adapter, session_store, skills
 from ..models.schemas import AgentAnswer, AgentToolCall
 from ..knowledge import search_service
 
@@ -75,73 +75,159 @@ def _resolve(query: str, scope: str, mode: str, skill: str | None) -> tuple[str,
 
 
 def run(query: str, scope: str, mode: str | None, skill: str | None = None,
-        caps: dict | None = None) -> AgentAnswer:
+        caps: dict | None = None, session_id: str | None = None) -> AgentAnswer:
     query, scope, mode, skill = _resolve(query, scope, mode, skill)
     from . import call_logs
     started = time.monotonic()
-    run_id = uuid.uuid4().hex
+    run_id, sid, trace_id = _begin_run(query, scope, mode, skill, session_id)
     degraded = ""
     if _real_ok():
         try:
             with call_logs.timed("boke", "ask", query=query):
                 ans = asyncio.run(langgraph_agent.run(query, scope, mode, skill, caps))
+            ans.run_id, ans.session_id, ans.trace_id = run_id, sid, trace_id
             _record_chat(run_id, query, ans, started, "")
+            _finish_run(sid, run_id, query=query, answer=ans.answer,
+                        tool_names=[c.name for c in ans.tool_calls], sources=ans.sources,
+                        usage=ans.token_usage, trust=ans.trust,
+                        degraded=ans.degraded_reason, started=started)
             return ans
         except Exception as e:  # noqa: BLE001
             degraded = _degraded_reason(e)
             logger.warning("langgraph agent 运行失败，回退 demo：%s", e)
-    ans = AgentAnswer(**plan(query, scope, mode, caps), degraded_reason=degraded)
+    ans = AgentAnswer(**plan(query, scope, mode, caps), degraded_reason=degraded,
+                      run_id=run_id, session_id=sid, trace_id=trace_id)
     call_logs.record("boke", "ask", "demo", query=query)
     _record_chat(run_id, query, ans, started, degraded or "")
+    _finish_run(sid, run_id, query=query, answer=ans.answer,
+                tool_names=[c.name for c in ans.tool_calls], sources=ans.sources,
+                usage=ans.token_usage, trust=ans.trust, degraded=degraded,
+                started=started)
     return ans
 
 
 async def stream(query: str, scope: str, mode: str | None, skill: str | None = None,
-                 caps: dict | None = None) -> AsyncGenerator[dict[str, Any], None]:
+                 caps: dict | None = None,
+                 session_id: str | None = None) -> AsyncGenerator[dict[str, Any], None]:
     from . import call_logs
     query, scope, mode, skill = _resolve(query, scope, mode, skill)
     started = time.monotonic()
-    run_id = uuid.uuid4().hex
+    run_id, sid, trace_id = _begin_run(query, scope, mode, skill, session_id)
+    ids = {"run_id": run_id, "session_id": sid, "trace_id": trace_id}
     tool_names: list[str] = []
     source_count = 0
     trust = "low"
     degraded = ""
+    final_answer = ""
+    usage: dict[str, int] = {}
+    source_rows: list[dict] = []
     if _real_ok():
         try:
             async for ev in langgraph_agent.stream(query, scope, mode, skill, caps):
                 _track(ev, tool_names)
+                _stamp(ev, ids)
                 if ev.get("event") == "sources":
-                    source_count = len(ev.get("data") or [])
+                    source_rows = ev.get("data") or []
+                    source_count = len(source_rows)
                 elif ev.get("event") == "done":
                     d = ev.get("data") or {}
                     trust = d.get("trust", trust)
                     degraded = d.get("degraded_reason", "") or degraded
+                    final_answer = d.get("answer", "") or final_answer
+                    usage = d.get("token_usage", usage) or usage
+                    source_rows = d.get("sources", source_rows) or source_rows
                 yield ev
             call_logs.record("boke", "stream", "ok", query=query)
             _record_chat(run_id, query, None, started, degraded,
                          tool_names=tool_names, source_count=source_count, trust=trust)
+            _finish_run(sid, run_id, query=query, answer=final_answer,
+                        tool_names=tool_names, sources=source_rows, usage=usage,
+                        trust=trust, degraded=degraded, started=started)
             return
         except Exception as e:  # noqa: BLE001
             degraded = _degraded_reason(e)
             logger.warning("langgraph agent 流式失败，回退 demo：%s", e)
             yield {"event": "plan_start",
                    "data": {"query": query, "scope": scope, "mode": mode,
+                            **ids,
                             "note": "real agent 不可用，回退离线 demo",
                             "degraded_reason": degraded}}
     async for ev in _demo_stream(query, scope, mode, caps):
         _track(ev, tool_names)
+        _stamp(ev, ids)
         if ev.get("event") == "sources":
-            source_count = len(ev.get("data") or [])
+            source_rows = ev.get("data") or []
+            source_count = len(source_rows)
         elif ev.get("event") == "done":
             d = ev.setdefault("data", {})
             if degraded:
                 d["degraded_reason"] = degraded
             trust = d.get("trust", trust)
             degraded = d.get("degraded_reason", "") or degraded
+            final_answer = d.get("answer", "") or final_answer
+            usage = d.get("token_usage", usage) or usage
+            source_rows = d.get("sources", source_rows) or source_rows
         yield ev
     call_logs.record("boke", "stream", "demo", query=query)
     _record_chat(run_id, query, None, started, degraded,
                  tool_names=tool_names, source_count=source_count, trust=trust)
+    _finish_run(sid, run_id, query=query, answer=final_answer, tool_names=tool_names,
+                sources=source_rows, usage=usage, trust=trust, degraded=degraded,
+                started=started)
+
+
+def _stamp(ev: dict[str, Any], ids: dict[str, str]) -> None:
+    """把运行标识补进对外事件：只增字段，不改事件名与既有语义。"""
+    if ev.get("event") not in ("plan_start", "done"):
+        return
+    data = ev.setdefault("data", {})
+    if isinstance(data, dict):
+        for k, v in ids.items():
+            data.setdefault(k, v)
+
+
+# ---------- 会话与运行落库（P0）：失败只记 warning，绝不影响回答 ----------
+
+def _begin_run(query: str, scope: str, mode: str, skill: str,
+               session_id: str | None) -> tuple[str, str, str]:
+    """创建/复用会话并落运行起点；返回 (run_id, session_id, trace_id)。"""
+    run_id = uuid.uuid4().hex
+    trace_id = run_id
+    try:
+        sid = session_store.ensure_session(session_id, scope=scope, skill=skill,
+                                           title_hint=query)
+        session_store.start_run(run_id, trace_id, sid, query=query, scope=scope,
+                                skill=skill, mode=mode)
+        session_store.append_message(sid, "user", query, run_id=run_id)
+    except Exception as e:  # noqa: BLE001 落库失败不影响对话
+        logger.warning("会话落库失败，按临时会话继续：%s", e)
+        sid = (session_id or "").strip() or uuid.uuid4().hex
+    return run_id, sid, trace_id
+
+
+def _finish_run(session_id: str, run_id: str, *, query: str, answer: str,
+                tool_names: list[str], sources: list, usage: dict,
+                trust: str, degraded: str, started: float) -> None:
+    """落助手消息 + 运行结果。sources 允许是 SourceRef 或 dict。"""
+    try:
+        rows = [_src_row(s) for s in (sources or [])]
+        if answer:
+            session_store.append_message(session_id, "assistant", answer, run_id=run_id,
+                                         trust=trust, sources=rows or None)
+        session_store.finish_run(
+            run_id, status="degraded" if degraded else "ok", trust=trust,
+            degraded_reason=degraded, token_usage=usage, tool_calls=tool_names,
+            source_count=len(rows),
+            duration_ms=int((time.monotonic() - started) * 1000))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("运行记录落库失败：%s", e)
+
+
+def _src_row(src: Any) -> dict[str, Any]:
+    if isinstance(src, dict):
+        return src
+    dump = getattr(src, "model_dump", None)
+    return dump(mode="json") if dump else {}
 
 
 def _track(ev: dict[str, Any], tool_names: list[str]) -> None:

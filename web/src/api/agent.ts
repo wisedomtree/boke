@@ -8,6 +8,8 @@ export interface AskOpts {
   skill?: 'general_qa' | 'wiki_maintain' | 'summarize' | 'writing' | string
   /** 本轮能力开关（查库 / 联网 / 工具 / 工作流），后端据此收窄工具集 */
   capabilities?: { library?: boolean; web?: boolean; tools?: boolean; workflow?: boolean }
+  /** 服务端会话 id：为空则由后端新建，done 事件回传后由前端持久化 */
+  sessionId?: string
 }
 
 export interface AgentStatus {
@@ -16,17 +18,71 @@ export interface AgentStatus {
   embedder: { mode: 'remote' | 'hash'; model: string; dim: number }
 }
 
+export interface AgentSessionItem {
+  id: string
+  title: string
+  scope: string
+  skill: string
+  message_count: number
+  last_run_id: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AgentMessageRow {
+  id: string
+  session_id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  run_id?: string
+  trust?: string
+  sources: SourceRef[]
+  created_at: string
+}
+
+export interface AgentRunRow {
+  id: string
+  trace_id: string
+  session_id?: string
+  query?: string
+  scope?: string
+  skill?: string
+  mode?: string
+  status: string
+  trust?: string
+  degraded_reason?: string
+  token_usage: Record<string, number>
+  tool_calls: string[]
+  source_count: number
+  duration_ms?: number
+  created_at: string
+}
+
+export interface AgentSessionDetail {
+  session: AgentSessionItem
+  messages: AgentMessageRow[]
+  runs: AgentRunRow[]
+}
+
 export const agentApi = {
   status: () => http.get<AgentStatus>('/ai/status'),
 
   ask: (o: AskOpts) => http.post<AgentAnswer>('/agent/ask', {
     query: o.query, scope: o.scope || 'unified', mode: o.mode || 'balanced',
     skill: o.skill || undefined, stream: false, capabilities: o.capabilities,
+    session_id: o.sessionId || undefined,
   }),
 
   /** 确认/拒绝 confirm 策略下的写操作；拒绝不产生副作用 */
   approve: (p: { name: string; params: Record<string, unknown>; approve: boolean }) =>
     http.post<{ ok: boolean; applied?: boolean; message?: string }>('/agent/ask/approve', p),
+
+  // ---- 服务端会话（P0）：历史列表 / 详情 / 删除 ----
+  sessions: (limit = 20, offset = 0) =>
+    http.get<{ items: AgentSessionItem[]; total: number }>(
+      `/agent/sessions${http.qs({ limit, offset })}`),
+  session: (id: string) => http.get<AgentSessionDetail>(`/agent/sessions/${id}`),
+  deleteSession: (id: string) => http.del<{ removed: boolean }>(`/agent/sessions/${id}`),
 
   // SSE 流式：返回可取消流，逐事件回调
   askStream(o: AskOpts, onEvent: (ev: StreamEvent) => void, onDone: () => void, onErr: (e: Error) => void): () => void {
@@ -40,6 +96,7 @@ export const agentApi = {
           body: JSON.stringify({
             query: o.query, scope: o.scope || 'unified', mode: o.mode || 'balanced',
             skill: o.skill || undefined, stream: true, capabilities: o.capabilities,
+            session_id: o.sessionId || undefined,
           }),
           signal: ctrl.signal,
         })
@@ -71,20 +128,22 @@ export const agentApi = {
 }
 
 export type StreamEvent =
-  | { type: 'begin'; mode: string; degraded_reason?: string }
+  | { type: 'begin'; mode: string; degraded_reason?: string; run_id?: string; session_id?: string; trace_id?: string }
   | { type: 'tool_call'; name: string; params: Record<string, unknown>; result_summary: string; need_approval?: boolean }
   | { type: 'sources'; sources: SourceRef[] }
   | { type: 'delta'; text: string }
   | { type: 'done'; answer: string; sources: SourceRef[]; token_usage: Record<string, number>;
-      trust?: 'high' | 'medium' | 'low'; degraded_reason?: string }
+      trust?: 'high' | 'medium' | 'low'; degraded_reason?: string
+      run_id?: string; session_id?: string; trace_id?: string }
 
 // 后端事件形如 {event, data}（见 server/ai/agent_service.stream），归一化为扁平 StreamEvent。
 type RawStream = { event: string; data?: unknown }
 function normalizeStream(raw: RawStream): StreamEvent {
   switch (raw.event) {
     case 'plan_start': {
-      const d = (raw.data || {}) as { mode?: string; degraded_reason?: string }
-      return { type: 'begin', mode: d.mode || '', degraded_reason: d.degraded_reason }
+      const d = (raw.data || {}) as { mode?: string; degraded_reason?: string; run_id?: string; session_id?: string; trace_id?: string }
+      return { type: 'begin', mode: d.mode || '', degraded_reason: d.degraded_reason,
+        run_id: d.run_id, session_id: d.session_id, trace_id: d.trace_id }
     }
     case 'tool_call': {
       const d = (raw.data || {}) as {
@@ -101,9 +160,11 @@ function normalizeStream(raw: RawStream): StreamEvent {
       const d = (raw.data || {}) as {
         answer?: string; sources?: SourceRef[]; token_usage?: Record<string, number>
         trust?: 'high' | 'medium' | 'low'; degraded_reason?: string
+        run_id?: string; session_id?: string; trace_id?: string
       }
       return { type: 'done', answer: d.answer || '', sources: d.sources || [],
-        token_usage: d.token_usage || {}, trust: d.trust, degraded_reason: d.degraded_reason }
+        token_usage: d.token_usage || {}, trust: d.trust, degraded_reason: d.degraded_reason,
+        run_id: d.run_id, session_id: d.session_id, trace_id: d.trace_id }
     }
     default:
       return { type: 'begin', mode: '' }
