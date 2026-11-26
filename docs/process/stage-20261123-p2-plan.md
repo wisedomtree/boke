@@ -1,9 +1,9 @@
-# 阶段任务卡：P2 开发计划 v1.1
+# 阶段任务卡：P2 开发计划 v1.2
 
 > 依据：`requirements-boke-v2.0.md` §8 非功能需求、§10「P1 剩余待办 / P2 远期」；`docs/design/deployment-and-performance-roadmap_v1.0.md` §3/§5/§8；ADR-67（单机 SQLite + 单 worker + 零 schema_version）、ADR-68（需求基线 V2.0）、ADR-70（P0/P1 交付口径）。
 > 日期：2026-11-23 | 前置：P0 验收（`stage-20261123-p0-acceptance.md`）、P1 交付（`stage-20261123-p1-plan.md`）。
 > 状态：已确认（2026-11-23），**未启动**（2026-11-27 复核：仅 P2-2 的 `documents` 索引已预置，其余未见代码）。四项取舍见 §8，决策记录 ADR-71。
-> 2026-11-27 更新：P0 已落地会话/运行落库、`ModelRouter`、`PromptRegistry`、结构化输出与全入口护栏（`server/app/guardrails.py`）。**P2-4 的主体已完成**，后续只剩覆盖审计与补充用例；P2-1 与 P2-2 已实施（见 §3 基线），P2-3/5/6/7 未启动。
+> 2026-11-27 更新：**P2-1 ～ P2-7 全部实施**（P2-4 随 P0 落地、P2-7 只交付阶段 A）。P2-7 阶段 B（`sqlite_vec`）按触发条件未启用：当前 chunk 数与 P95 均未达阈值，且默认不引入依赖。
 
 ---
 
@@ -149,21 +149,21 @@ P2 按「先度量 → 再提速 → 后加固」推进：**性能基线与慢�
 
 ### 4.5 P2-5 后端并发治理
 
-- `llm_adapter`：客户端按 `(api_key, base_url)` 缓存，配置变化时重建；加 `threading.BoundedSemaphore`（默认 2，环境变量 `BOKE_LLM_MAX_CONCURRENCY`），30s 未取得则抛中文错误，交给现有 `with_retry`/熔断/回退链路。
-- 上传类路由审计：`upload.py` / `music.py` / `collect.py` / `account.py` 中无 `await` 的 `async def` 改同步 `def`，交给 FastAPI 线程池；改动前逐个确认无协程调用。
-- `db()` 连接复用**只在 P2-1 基准确认连接开销显著时再做**（线程本地连接 + 关停清理），否则不引入；避免无收益的架构改动。
+- `llm_adapter`：客户端按 `(api_key, base_url)` 缓存（上限 4，配置变化重建）；加 `threading.BoundedSemaphore`（默认 2，环境变量 `BOKE_LLM_MAX_CONCURRENCY`），30s 未取得抛 `LLMOverloaded`（中文提示），交给现有 `with_retry`/熔断/回退链路；流式生成器在迭代期间持有槽位。**已实施**。
+- 上传类路由审计：`upload.py` 的 `upload_image` 与 `music.py` 的 `upload_audio` 无协程调用，改为同步 `def`，交给 FastAPI 线程池。**已实施**（其余文件均有真实 `await file.read()`，保持 `async def`）。
+- `db()` 连接复用：P2-1 基准确认连接开销很小（health 约 1.2ms），**不引入**，避免无收益的架构改动。
 
 ### 4.6 P2-6 工作台例行简报（默认关闭）
 
-- 调度：`lifespan` 内 `asyncio.create_task`，按 `workbench_briefing_enabled`（默认 false）+ `workbench_briefing_time`（默认 08:30）计算下次执行；单飞锁，失败仅记日志。
-- 产物：`BOKE_DATA_ROOT/workbench/briefings/YYYY-MM-DD.json`（缓存，可删可重建，**不写 `kb/`、不进检索**）；内容 = 当日 Trending（语言可配）+ 每条描述 + 抓取时间。
-- 前端：`BlogWorkbench.vue` 左列表增「简报」页签，仅在开关开启时渲染；点选日期读取缓存，**查看时不触发 AI 调用**。
-- 关闭时：不建任务、不产生任何网络请求；与现有 10 分钟进程内缓存互不干扰。
+- 调度：`lifespan` 内 `asyncio.create_task`，按 `workbench_briefing_enabled`（默认 false）+ `workbench_briefing_time`（默认 08:30）计算下次执行；单飞锁，失败仅记日志。**已实施**（`next_briefing_delay` 纯函数便于测试；格式非法回退 08:30）。
+- 产物：`BOKE_DATA_ROOT/workbench/briefings/YYYY-MM-DD.json`（缓存，可删可重建，**不写 `kb/`、不进检索**）；内容 = 当日 Trending（语言可配）+ 每条描述 + 抓取时间；写入走临时文件原子替换，生成用非阻塞单飞锁。**已实施**。
+- 前端：新增「每日简报」面板 `BriefingPanel.vue`（应用类，可从面板库打开），按日期读取缓存，**查看时不触发 AI 调用**；关闭状态显示空状态。**已实施**（以面板承载，而非工作台左栏页签——工作台没有左栏列表，面板才是既有扩展点）。
+- 关闭时：不建任务、不产生任何网络请求；与现有 10 分钟进程内缓存互不干扰。**已实施**。
 
 ### 4.7 P2-7 向量加速（条件项）
 
-- 阶段 A（无条件先做）：进程内缓存 `(chunk_id, doc_id, kind, meta, vector)`，按 `chunks` 写操作（add/delete/clear）失效；查询时不再重复 `json.loads` + `struct.unpack`，直接批量余弦。消灭的是序列化与 SQL 开销，语义不变。
-- 阶段 B（量化触发）：`sqlite_vec` 适配器实现 `VectorStorage`；加载前探测 `enable_load_extension` 与 `sqlite_vec.load()`，任一不可用即回退并记一次 warning。
+- 阶段 A（无条件先做）：进程内缓存 `(chunk_id, doc_id, kind, meta, vector, norm)`，按 `chunks` 写操作（add/delete/delete_kind/superseded/clear）bump 代数失效；检索直接批量余弦，不再重复 `json.loads` + `struct.unpack`。语义不变。**已实施**（`vector_store._rows_snapshot`，双检锁 + 代数校验）。
+- 阶段 B（量化触发）：`sqlite_vec` 适配器实现 `VectorStorage`；加载前探测 `enable_load_extension` 与 `sqlite_vec.load()`，任一不可用即回退并记一次 warning。**未启用**：当前 chunk 数与 P95 均未达阈值（>5000 或 P95>300ms），且默认不引入依赖。
 - 触发条件：`chunks > 5000` 或检索 P95 > 300ms（以 P2-1 基线为准）。未触发则只交付阶段 A，并在验收记录写明「阶段 B 未启用及原因」。
 - 风险：`sqlite-vec` 要求固定维度，换 embedding 模型必须全量重嵌；Windows 标准 Python 可能未编译扩展加载能力——因此默认不装、探测回退。
 

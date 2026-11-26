@@ -99,6 +99,10 @@ class Settings:
     fs_external_allowed: bool = _env_bool("BOKE_FS_EXTERNAL", False)
     # P2-1 慢请求阈值（毫秒）：≥ 阈值时记一条 slow_request（只记方法/路径/状态/耗时，不含查询串）
     slow_request_ms: int = int(os.environ.get("BOKE_SLOW_REQUEST_MS", "500"))
+    # P2-6 工作台例行简报：默认关闭；开启后按本地时间每天生成一次 Trending 简报（只写缓存，不入知识库）
+    workbench_briefing_enabled: bool = _env_bool("BOKE_WORKBENCH_BRIEFING", False)
+    workbench_briefing_time: str = os.environ.get("BOKE_WORKBENCH_BRIEFING_TIME", "08:30")
+    workbench_briefing_language: str = os.environ.get("BOKE_WORKBENCH_BRIEFING_LANG", "")
 
     # 索引与版本管理（OKF 事实源 → 派生索引 一致性，kb-framework-okf-git M1）
     #   向量后端：bruteforce（现有全量余弦，零依赖默认）/ sqlite_vec（M4 引入）

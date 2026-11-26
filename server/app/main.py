@@ -1,9 +1,12 @@
 """FastAPI 入口：装配路由、中间件（CORS/安全头）、静态托管与生命周期。"""
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +26,34 @@ from .routers import (
 
 setup_logging()
 logger = logging.getLogger("boke.main")
+
+
+def next_briefing_delay(hhmm: str, now: datetime | None = None) -> float:
+    """距离下一次 HH:MM 的秒数（当日已过则顺延到明天）；格式非法回退 08:30。"""
+    now = now or datetime.now()
+    try:
+        hour, minute = (int(x) for x in hhmm.split(":"))
+        target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    except Exception:  # noqa: BLE001 配置写错不该影响进程
+        target = now.replace(hour=8, minute=30, second=0, microsecond=0)
+    if target <= now:
+        target += timedelta(days=1)
+    return (target - now).total_seconds()
+
+
+async def _briefing_loop() -> None:
+    """P2-6：每天按配置时间生成一次简报；关闭时此协程根本不会被创建。"""
+    while True:
+        await asyncio.sleep(next_briefing_delay(settings.workbench_briefing_time))
+        try:
+            from .knowledge import workbench_service
+            await asyncio.to_thread(workbench_service.generate_briefing, None,
+                                    language=settings.workbench_briefing_language)
+            logger.info("briefing_generated")
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 抓取失败只记日志，不影响服务
+            logger.warning("briefing_failed", exc_info=True)
 
 
 @asynccontextmanager
@@ -48,7 +79,14 @@ async def lifespan(app: FastAPI):
             rebuild.start_rebuild(full=False)
         except Exception:  # noqa: BLE001（重建失败不应阻止服务启动）
             logger.exception("startup_rebuild_failed")
+    briefing_task = None
+    if settings.workbench_briefing_enabled:
+        briefing_task = asyncio.create_task(_briefing_loop())
     yield
+    if briefing_task is not None:
+        briefing_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await briefing_task
 
 
 app = FastAPI(title="Boke API", version="0.1.0", lifespan=lifespan,

@@ -5,6 +5,9 @@
 from __future__ import annotations
 
 import logging
+import os
+import threading
+from contextlib import contextmanager
 from typing import Any, Iterator
 
 from ..config import settings
@@ -19,12 +22,44 @@ _llm_breaker = CircuitBreaker(fail_threshold=3, cooldown=30.0, name="llm_chat")
 _LLM_TIMEOUT = 60.0
 _RETRY_ATTEMPTS = 3
 
+# P2-5 并发闸：单进程限制同时在途的 LLM 请求，超限快速失败而非无限排队。
+# 默认 2，可调 `BOKE_LLM_MAX_CONCURRENCY`；等待 30s 仍拿不到槽位则明确报错。
+_MAX_CONCURRENCY = max(1, int(os.environ.get("BOKE_LLM_MAX_CONCURRENCY", "2")))
+_SEM_WAIT_S = 30.0
+_sem = threading.BoundedSemaphore(_MAX_CONCURRENCY)
+
+# P2-5 客户端按 (api_key, base_url) 缓存：每次调用新建 OpenAI 客户端会重复建连接池
+_CLIENT_CACHE: dict[tuple[str, str], Any] = {}
+_CLIENT_CACHE_MAX = 4
+
+
+class LLMOverloaded(RuntimeError):
+    """并发槽位耗尽：属于「可重试的拥塞」，不应被当成工具失败。"""
+
+
+@contextmanager
+def _slot():
+    if not _sem.acquire(timeout=_SEM_WAIT_S):
+        raise LLMOverloaded(
+            f"模型并发已达上限（{_MAX_CONCURRENCY}），请稍后重试")
+    try:
+        yield
+    finally:
+        _sem.release()
+
 
 def _client():
     from openai import OpenAI  # 延迟导入
     c = _resolve_llm()
-    return OpenAI(api_key=c["api_key"], base_url=c["base_url"],
-                  timeout=_LLM_TIMEOUT, max_retries=1)
+    key = (c["api_key"], c["base_url"])
+    cli = _CLIENT_CACHE.get(key)
+    if cli is None:
+        cli = OpenAI(api_key=c["api_key"], base_url=c["base_url"],
+                     timeout=_LLM_TIMEOUT, max_retries=1)
+        if len(_CLIENT_CACHE) >= _CLIENT_CACHE_MAX:
+            _CLIENT_CACHE.clear()  # 配置轮换很少，直接清空最省心
+        _CLIENT_CACHE[key] = cli
+    return cli
 
 
 def has_llm() -> bool:
@@ -70,13 +105,13 @@ def chat(messages: list[dict[str, Any]], tools: list[dict] | None = None,
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     if not stream:
-        return with_retry(
-            lambda: _chat_once(payload),
-            attempts=_RETRY_ATTEMPTS, breaker=_llm_breaker,
-            # CircuitOpenError 由 with_retry 内部拦截（熔断即快速失败，不再重试）
-            expect=(ConnectionError, TimeoutError, OSError),
-        )
-    _guard_breaker()
+        with _slot():
+            return with_retry(
+                lambda: _chat_once(payload),
+                attempts=_RETRY_ATTEMPTS, breaker=_llm_breaker,
+                # CircuitOpenError 由 with_retry 内部拦截（熔断即快速失败，不再重试）
+                expect=(ConnectionError, TimeoutError, OSError),
+            )
     return _stream_gen(_client(), payload)
 
 
@@ -91,14 +126,16 @@ def _guard_breaker() -> None:
 
 
 def _stream_gen(client, payload: dict) -> Iterator[str]:
-    _guard_breaker()
-    try:
-        stream = client.chat.completions.create(**payload)
-    except (ConnectionError, TimeoutError, OSError) as e:
-        _llm_breaker.record_failure()
-        raise
-    _llm_breaker.record_success()
-    for chunk in stream:
-        delta = chunk.choices[0].delta if chunk.choices else None
-        if delta and delta.content:
-            yield delta.content
+    # 槽位在迭代期间持有：生成器关闭/耗尽时释放（不能只包住建流那一步）
+    with _slot():
+        _guard_breaker()
+        try:
+            stream = client.chat.completions.create(**payload)
+        except (ConnectionError, TimeoutError, OSError) as e:
+            _llm_breaker.record_failure()
+            raise
+        _llm_breaker.record_success()
+        for chunk in stream:
+            delta = chunk.choices[0].delta if chunk.choices else None
+            if delta and delta.content:
+                yield delta.content

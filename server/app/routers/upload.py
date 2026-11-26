@@ -85,8 +85,12 @@ def _sanitize_svg(raw: bytes) -> bytes:
 
 
 @router.post("/image", response_model=ImageOut)
-async def upload_image(file: UploadFile = File(...)):
-    """编辑器图片上传：落 images/，返回 /api/images/<name> 供 Markdown 引用。"""
+def upload_image(file: UploadFile = File(...)):
+    """编辑器图片上传：落 images/，返回 /api/images/<name> 供 Markdown 引用。
+
+    纯同步实现（`file.file.read` + 写盘），用 `def` 交给 FastAPI 线程池，
+    避免大图上传期间阻塞事件循环（P2-5）。
+    """
     settings.ensure_dirs()
     name = (file.filename or "").lower()
     suffix = Path(name).suffix.lower()

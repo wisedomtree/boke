@@ -71,6 +71,21 @@ export interface DraftOut {
   path: string
 }
 
+/** 例行简报（P2-6）：后端缓存产物，查看不触发抓取与 AI 调用 */
+export interface Briefing {
+  date: string
+  language: string
+  generated_at: string
+  source_url: string
+  items: TrendingItem[]
+}
+
+export interface BriefingIndex {
+  items: { date: string }[]
+  enabled: boolean
+  time: string
+}
+
 export const workbenchApi = {
   trending: (language = '', since: 'daily' | 'weekly' | 'monthly' = 'daily', limit = 20) =>
     http.get<TrendingResp>(`/workbench/trending${http.qs({ language, since, limit })}`),
@@ -81,6 +96,9 @@ export const workbenchApi = {
     http.post<WorkAnswer>('/workbench/ask', { question, context }, { timeout: 60000 }),
   draft: (payload: { title: string; content: string; source_url?: string; fetched_at?: string }) =>
     http.post<DraftOut>('/workbench/draft', payload),
+  briefings: (limit = 14) => http.get<BriefingIndex>(`/workbench/briefings${http.qs({ limit })}`),
+  briefing: (day: string) => http.get<Briefing>(`/workbench/briefings/${day}`),
+  runBriefing: (day: string) => http.post<Briefing>(`/workbench/briefings/${day}/run`, {}),
 }
 
 /** 带 Authorization 下载 zip（浏览器原生 <a> 无法设置请求头）。 */

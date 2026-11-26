@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 import httpx
 
+from ..config import settings
 from ..models.schemas import DocUpsert
 from . import personal_service
 
@@ -397,3 +398,57 @@ def save_draft(title: str, content: str, source_url: str = "", fetched_at: str =
 
 def _now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+# ---------------- 例行简报（P2-6，默认关闭） ----------------
+# 产物只写 `BOKE_DATA_ROOT/workbench/briefings/YYYY-MM-DD.json`：可删可重建、不入知识库、不进检索。
+# 生成过程只抓 GitHub Trending，不调用 AI；失败由调度器记日志，不影响服务。
+
+_BRIEFING_LOCK = threading.Lock()
+
+
+def _briefing_dir():
+    d = settings.data_root / "workbench" / "briefings"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def generate_briefing(day: str | None = None, *, language: str = "",
+                      limit: int = 10) -> dict:
+    """生成并落盘某日简报；同进程内单飞，重复触发直接报错而不是排队。"""
+    import datetime as _dt
+
+    day = day or _dt.date.today().isoformat()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise WorkbenchError("日期格式应为 YYYY-MM-DD")
+    if not _BRIEFING_LOCK.acquire(blocking=False):
+        raise WorkbenchError("简报正在生成，请稍后")
+    try:
+        data = github_trending(language=language, since="daily", limit=limit)
+        payload = {"date": day, "language": language, "generated_at": _now_iso(),
+                   "source_url": data.get("source_url", ""), "items": data.get("items", [])}
+        path = _briefing_dir() / f"{day}.json"
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)  # 原子替换：读取方不会读到半截 JSON
+        return payload
+    finally:
+        _BRIEFING_LOCK.release()
+
+
+def read_briefing(day: str) -> dict | None:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+        return None
+    path = _briefing_dir() / f"{day}.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 缓存坏文件视为不存在
+        return None
+
+
+def list_briefings(limit: int = 14) -> list[dict]:
+    """已有简报按日期倒序（只看文件名，不读内容）。"""
+    paths = sorted(_briefing_dir().glob("????-??-??.json"), reverse=True)
+    return [{"date": p.stem} for p in paths[:max(1, min(int(limit), 60))]]

@@ -344,8 +344,11 @@ def delete_track(track_id: str, _author=Depends(require_author)):
 
 
 @router.post("/upload", response_model=UploadOut)
-async def upload_audio(file: UploadFile = File(...), _author=Depends(require_author)):
-    """音频上传：落 music_dir（重名自动加序号），返回文件名供 audio_path 引用。"""
+def upload_audio(file: UploadFile = File(...), _author=Depends(require_author)):
+    """音频上传：落 music_dir（重名自动加序号），返回文件名供 audio_path 引用。
+
+    纯同步读块 + 写盘，用 `def` 走线程池，避免 50MB 以内上传卡住事件循环（P2-5）。
+    """
     safe = _safe_audio_name(file.filename or "")
     parts: list[bytes] = []
     total = 0

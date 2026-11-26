@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from ..auth import require_author
+from ..config import settings
 from ..knowledge import workbench_service as svc
 
 router = APIRouter(prefix="/api/workbench", tags=["workbench"],
@@ -73,6 +74,31 @@ class DraftIn(BaseModel):
     content: str = Field(min_length=1)
     source_url: str = ""
     fetched_at: str = ""
+
+
+# ---- 例行简报（P2-6）：只读缓存产物；生成默认关闭，手动触发仅供作者调试 ----
+
+@router.get("/briefings")
+def briefings(limit: int = 14) -> dict:
+    return {"items": svc.list_briefings(limit=limit),
+            "enabled": bool(settings.workbench_briefing_enabled),
+            "time": settings.workbench_briefing_time}
+
+
+@router.get("/briefings/{day}")
+def briefing(day: str) -> dict:
+    data = svc.read_briefing(day)
+    if data is None:
+        raise HTTPException(404, "该日期暂无简报")
+    return data
+
+
+@router.post("/briefings/{day}/run")
+def run_briefing(day: str) -> dict:
+    try:
+        return svc.generate_briefing(day, language=settings.workbench_briefing_language)
+    except svc.WorkbenchError as e:
+        raise HTTPException(502, str(e)) from e
 
 
 @router.post("/draft")

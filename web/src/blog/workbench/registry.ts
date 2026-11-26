@@ -36,6 +36,20 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     order: 2,
   },
   {
+    id: 'briefing',
+    title: '每日简报',
+    desc: '按日浏览已生成的趋势简报（只读缓存，不触发抓取）',
+    kind: 'app',
+    icon: '🗞️',
+    component: defineAsyncComponent(() => import('./panels/BriefingPanel.vue')),
+    access: 'author',
+    trust: 'external',
+    defaultFlex: 0.45,
+    minWidth: 280,
+    maxInstances: 1,
+    order: 3,
+  },
+  {
     id: 'chat',
     title: '对话',
     desc: '工作台唯一的 AI 入口：问答、查库、联网均在这里',
@@ -47,7 +61,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     defaultFlex: 0.55,
     minWidth: 280,
     maxInstances: 1,
-    order: 3,
+    order: 4,
   },
   {
     id: 'draft',
@@ -61,7 +75,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     defaultFlex: 0.5,
     minWidth: 280,
     maxInstances: 1,
-    order: 4,
+    order: 5,
   },
 ]
 

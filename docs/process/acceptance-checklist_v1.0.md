@@ -3,6 +3,7 @@
 > 用途：上线 / 交付前逐项自查，迭代后可复用。
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
+> v1.4（2026-11-27）：P2 与工作台 M6 收尾——bench 基线/慢日志、列表 SQL 下推、检索热路径、LLM 并发闸、向量缓存、例行简报，以及趋势/网页/简报三面板；测试基线 **268 / 84**。
 > v1.3（2026-11-27）：Agent P0 已实施——会话三表与 `/api/agent/sessions*`、`run_id/session_id/trace_id`、模型路由、Prompt 注册表、结构化输出、全入口护栏；测试基线升至 **247 / 84**（新增 `tests/test_agent_p0.py` 8 项），vue-tsc 与 build 仍通过。
 > v1.2（2026-11-27）：按当前代码重判 C / D / F 组——README 与 `.env.example` 已补、索引已加、缓存已分级、部署手册已落地；测试基线更新为 239 / 84；P2 整体仍基本未启动。
 > v1.1（2026-11-24）：新增 **E. Agent 运维** 分组（权限 / 异常 / 可信度 / 记忆 / 上下文压缩 / 活动日志 / 管理任务 / 设置可见性），原 E–G 顺延为 F–H；要求基线见 `requirements-boke-v2.0.md` §A6.5–A6.10，设计见 `docs/design/5-backend/ai-agent-design_v1.0.md` §12。
@@ -66,7 +67,7 @@
 | C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表均有分页参数；博客为**内存分页**（全量加载后切片）[blog.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/blog.py#L30-L34) | ⚠️ |
 | C-7 | 软删除 | 删除可恢复、有关联处理 | 评论用 `status='deleted'` 保留线程占位；文档为**物理删除 + 同步删 Markdown**；无统一软删除策略 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py#L175-L184) | ⚠️ |
 | C-8 | 参数校验 / 错误码 / 统一返回 | Pydantic 校验、错误码语义清晰、响应结构统一 | 入参普遍有 Pydantic 约束；错误走 `HTTPException(status, detail)`；**无统一响应 envelope、无错误码表** | ⚠️ |
-| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **247 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏）等 | ✅ |
+| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **268 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏）、P2（列表/检索/并发/简报/向量缓存）等 | ✅ |
 | C-10 | 可复现演示脚本 | 有一键演示 / 种子数据 | 无 Makefile / 脚本；仅能靠 `pytest` 与手动启动复现 | ❌ |
 
 ---

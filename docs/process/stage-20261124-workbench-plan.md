@@ -1,6 +1,6 @@
 # 工作台与 Agent 运维开发计划 v2.0
 
-日期：2026-11-24 | 状态：v2.1（M0–M5 已实施；M6 暂缓；M7 回归通过）
+日期：2026-11-24 | 状态：v2.2（M0–M7 全部实施；M6 于 2026-11-27 完成）
 设计基线：[workbench-platform_v0.1.md](../design/4-frontend/workbench-platform_v0.1.md) v0.3、[ai-agent-design_v1.0.md](../design/5-backend/ai-agent-design_v1.0.md) §12（v1.3 运维层）
 需求基线：[requirements-boke-v2.0.md](../../requirements-boke-v2.0.md) §A6.5–A6.10、§A13
 验收基线：[acceptance-checklist_v1.0.md](./acceptance-checklist_v1.0.md) v1.1 E 组
@@ -154,9 +154,15 @@ WorkbenchShell ─── 记录便签（M1）
 
 **验收**：`collect_digest` 产出私有草稿且不自动发布；任务失败有部分结果与可读原因；活动日志可查；预算生效。
 
-### M6 趋势 / 网页（暂缓，不在本期）
+### M6 趋势 / 网页 / 简报（已完成 2026-11-27）
 
-保留注册与入口占位；M1–M5 完成后再排期。验收沿用设计稿：筛选不闪烁、详情不丢列表位置、外部页面不执行脚本、最多 2 实例。
+| 任务 | 交付 | 状态 |
+| :--- | :--- | :--- |
+| 趋势面板 | `TrendingPanel.vue`：语言筛选 + 今日/本周/本月；列表 → 仓库详情（README 纯文本）；「问 AI」经面板总线带入对话 | ✅ |
+| 网页面板 | `WebPanel.vue`：URL 抓取正文（纯文本只读展示，不渲染 HTML）、提问带入对话；支持 `params.url` 自动打开 | ✅ |
+| 简报面板 | `BriefingPanel.vue` + `/api/workbench/briefings*`：按日期浏览后端缓存产物，查看不触发抓取/AI；默认关闭 | ✅ |
+| 注册与入口 | `PANEL_IDS` 增 `briefing`（应用类）；趋势/网页/简报均可在面板库打开，最多 2 实例仍只对网页生效 | ✅ |
+| 验收 | 筛选不闪烁（加载态互斥）、详情返回不丢列表状态、外部页面不执行脚本（纯文本）、`vue-tsc` / `vitest` / `build` 通过 | ✅ |
 
 ### M7 验收与回归（已完成）
 
