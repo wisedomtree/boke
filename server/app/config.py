@@ -97,6 +97,8 @@ class Settings:
     xss_sanitize_html: bool = _env_bool("BOKE_XSS_SANITIZE", True)
     # 敏感文件系统端点（ingest-folder/open-folder）是否仅限回环客户端访问（默认严格）
     fs_external_allowed: bool = _env_bool("BOKE_FS_EXTERNAL", False)
+    # P2-1 慢请求阈值（毫秒）：≥ 阈值时记一条 slow_request（只记方法/路径/状态/耗时，不含查询串）
+    slow_request_ms: int = int(os.environ.get("BOKE_SLOW_REQUEST_MS", "500"))
 
     # 索引与版本管理（OKF 事实源 → 派生索引 一致性，kb-framework-okf-git M1）
     #   向量后端：bruteforce（现有全量余弦，零依赖默认）/ sqlite_vec（M4 引入）

@@ -12,7 +12,10 @@ P4 扩展（blueprint §6.2）：
 """
 from __future__ import annotations
 
+import json
 import re
+import time
+from collections import OrderedDict
 
 from .. import runtime_settings
 from ..config import settings
@@ -23,6 +26,12 @@ from .constants import KIND_COMPILED, KIND_RAW_CUT
 from .retriever import _bm25_score
 from .retriever.graph import neighbor_doc_ids
 from .retriever.rrf import rrf as _rrf
+
+# P2-3 查询向量 LRU：同一 query 在 10 分钟内复用，避免每轮重复调用 embedding。
+# key 含 embedding 模型与维度：换模型/换维度自然换 key；不引入第三方缓存库。
+_QVEC_MAX = 256
+_QVEC_TTL = 600.0
+_qvec_cache: "OrderedDict[tuple[str, int, str], tuple[float, list[float]]]" = OrderedDict()
 
 
 def _parse_scope(scope: str) -> tuple[str, str | None, str]:
@@ -65,20 +74,95 @@ def _fts_query(tokens: list[str]) -> str:
     return " ".join('"' + t.replace('"', '""') + '"' for t in tokens if t)
 
 
-def _bm25_personal(q_tokens: list[str]) -> list[tuple[str, float]]:
-    """对个人层做 FTS5/关键词评分，返回 [(id, score)]。"""
+def query_tokens(q: str) -> list[str]:
+    """查询分词（单一实现）：中文按单字、英文/数字按下划线串，供检索与列表下推共用。"""
+    return [t.lower() for t in re.findall(r"[\u4e00-\u9fa5]|[a-z0-9_]+", (q or "").lower())
+            if t.strip()]
+
+
+def fts_match(q: str) -> str:
+    """用户查询 → 安全 FTS5 MATCH 表达式（空查询返回空串）。"""
+    return _fts_query(query_tokens(q))
+
+
+def has_cjk(text: str) -> bool:
+    """是否含中日韩字符：unicode61 对整段中文只切一个 token，需必要时回退子串匹配。"""
+    return bool(re.search(r"[\u4e00-\u9fa5]", text or ""))
+
+
+def _query_vector(q: str) -> list[float]:
+    """查询向量（P2-3 LRU）：同 query 10 分钟内直接复用，模型/维度变化自动换 key。"""
+    key = (str(runtime_settings.get("embedding_model") or ""), int(settings.vector_dim), q)
+    now = time.time()
+    hit = _qvec_cache.get(key)
+    if hit and now - hit[0] < _QVEC_TTL:
+        _qvec_cache.move_to_end(key)
+        return hit[1]
+    vec = embedder.embed(q or "")
+    _qvec_cache[key] = (now, vec)
+    _qvec_cache.move_to_end(key)
+    while len(_qvec_cache) > _QVEC_MAX:
+        _qvec_cache.popitem(last=False)
+    return vec
+
+
+def _personal_meta(ids: list[str]) -> dict[str, dict]:
+    """批量取个人层元数据（P2-3）：一次 IN 查询替代逐条读盘解析 frontmatter。"""
+    uniq = [i for i in dict.fromkeys(ids or []) if i]
+    if not uniq:
+        return {}
+    marks = ",".join("?" * len(uniq))
+    with db.db() as con:
+        rows = con.execute(
+            f"SELECT id,kind,title,tags,category,domain,public,rel_path"
+            f" FROM documents WHERE id IN ({marks})", uniq).fetchall()
+    out: dict[str, dict] = {}
+    for r in rows:
+        try:
+            tags = json.loads(r["tags"] or "[]")
+        except Exception:  # noqa: BLE001 脏 tags 不应让检索失败
+            tags = []
+        out[r["id"]] = {"id": r["id"], "kind": r["kind"], "title": r["title"] or r["id"],
+                        "tags": tags, "category": r["category"], "domain": r["domain"],
+                        "public": bool(r["public"]), "rel_path": r["rel_path"] or ""}
+    return out
+
+
+def _bm25_personal(q_tokens: list[str], q: str = "") -> list[tuple[str, float, str]]:
+    """对个人层做 FTS5/关键词评分，返回 [(id, score, snippet)]。
+
+    snippet 直接来自 FTS5 `snippet()`（P2-3）：常规命中不再逐条读盘；
+    标题/标签精确加权命中的条目没有片段，调用方按需回退 get_doc。
+    中文分词限制：unicode61 把整段中文当一个 token，FTS 零命中时按子串回退，
+    与改造前的检索结果保持兼容（只在零命中时付出一次 LIKE 扫描）。
+    """
     scores: dict[str, float] = {}
+    snips: dict[str, str] = {}
+    covers: dict[str, str] = {}
     with db.db() as con:
         # FTS5 标题+正文打分（token 已安全包裹）
         match_expr = _fts_query(q_tokens)
         if match_expr:
             rows = con.execute(
-                "SELECT doc_id, bm25(fts5_docs) AS s FROM fts5_docs "
-                "WHERE fts5_docs MATCH ?", (match_expr,),
+                "SELECT doc_id, bm25(fts5_docs) AS s,"
+                " snippet(fts5_docs, -1, '', '', '…', 40) AS snip, body"
+                " FROM fts5_docs WHERE fts5_docs MATCH ?", (match_expr,),
             ).fetchall()
             for r in rows:
                 # bm25 结果越小越好，转成递减分数
                 scores[r["doc_id"]] = 1.0 / (1.0 + max(r["s"], 0.0))
+                snips[r["doc_id"]] = (r["snip"] or "").strip()
+                covers[r["doc_id"]] = r["body"] or ""
+        if not scores and q:
+            # 中文回退：整段匹配（含正文），避免 unicode61 分词导致「中文搜不到」
+            rows = con.execute(
+                "SELECT doc_id, body FROM fts5_docs WHERE body LIKE ? OR title LIKE ?",
+                (f"%{q}%", f"%{q}%")).fetchall()
+            for r in rows:
+                body = r["body"] or ""
+                s = float(sum(body.lower().count(t) for t in q_tokens)) or 1.0
+                scores[r["doc_id"]] = s
+                covers[r["doc_id"]] = body
         # 标题/标签精确命中加权
         for token in q_tokens:
             rows = con.execute(
@@ -88,7 +172,13 @@ def _bm25_personal(q_tokens: list[str]) -> list[tuple[str, float]]:
             for r in rows:
                 weights = 2.0 if token in r["title"] else 1.0
                 scores[r["id"]] = scores.get(r["id"], 0.0) + weights
-    return sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
+    out: list[tuple[str, float, str]] = []
+    for doc_id, s in sorted(scores.items(), key=lambda kv: kv[1], reverse=True):
+        snip = snips.get(doc_id, "")
+        if not snip and q and covers.get(doc_id):
+            snip = _snippet(covers[doc_id], q, 120)
+        out.append((doc_id, s, snip))
+    return out
 
 
 def _fts_llmwiki_raw(q_tokens: list[str], top_k: int) -> list[tuple[str, str, str, float]]:
@@ -138,8 +228,7 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
     allowed = _allowed_doc_ids(filt_kind, filt_val) if filt_kind else None
 
     import re
-    tokens = [t.lower() for t in re.findall(r"[\u4e00-\u9fa5]|[a-z0-9_]+", q.lower())
-              if t.strip()]
+    tokens = query_tokens(q)
     hits: list[SearchHit] = []
 
     # 个人层：走 FTS5(_bm25_personal) 快路径，命中后按 id 补载正文作来源片段
@@ -157,25 +246,32 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                 if len(hits) >= k:
                     break
         else:
-            for doc_id, s in _bm25_personal(tokens):
+            ranked = _bm25_personal(tokens, q)
+            metas = _personal_meta([doc_id for doc_id, _, _ in ranked])
+            for doc_id, s, snip in ranked:
                 if allowed is not None and doc_id not in allowed:
                     continue
-                doc = personal_service.get_doc(doc_id, include_body=True)
-                if not doc:
+                m = metas.get(doc_id)
+                if not m:
                     continue
-                body = doc.body or ""
-                snippet = _snippet(body, q, 120) if body else doc.to_list_item()["excerpt"]
+                snippet = snip
+                if not snippet:
+                    # 仅标题/标签加权命中没有 FTS 片段时才读盘（P2-3 回退路径）
+                    doc = personal_service.get_doc(doc_id, include_body=True)
+                    snippet = doc.to_list_item()["excerpt"] if doc else m["title"]
                 hits.append(SearchHit(
-                    doc_id=doc.id, title=doc.title, kind=doc.kind, snippet=snippet,
-                    tags=doc.tags, category=doc.category, domain=doc.domain,
-                    hit_via="keyword", public=doc.public,
-                    score=s, source=SourceRef(**{**doc.source_ref(), "score": s})))
+                    doc_id=doc_id, title=m["title"], kind=m["kind"], snippet=snippet,
+                    tags=m["tags"], category=m["category"], domain=m["domain"],
+                    hit_via="keyword", public=m["public"], score=s,
+                    source=SourceRef(source_type="personal", source_id=doc_id,
+                                     source_path=m["rel_path"], source_content=snippet[:220],
+                                     source_chunk_id="", kind=m["kind"], score=s)))
                 if len(hits) >= k:
                     break
 
     # LLMwiki（双类召回 + RRF 融合：compiled 优先，raw_cut 兜底；superseded 已被向量层剔除）
     if scope in ("unified", "llmwiki"):
-        qvec = embedder.embed(q or "")
+        qvec = _query_vector(q)
         vhits = vector_store.search(qvec, kind=[KIND_COMPILED, KIND_RAW_CUT], top_k=k)
         bm = _bm25_score.bm25_llmwiki(tokens, k) if tokens else []
         merged = _rrf([
@@ -184,13 +280,15 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
         ])
         seen: set[str] = set()
         cand: list[tuple[str, object, float]] = []  # (chunk_id, chunk, rrf_score)
-        for cid, s in sorted(merged.items(), key=lambda kv: kv[1], reverse=True):
+        ordered = sorted(merged.items(), key=lambda kv: kv[1], reverse=True)
+        fetched = _bm25_score.fetch_chunks([cid for cid, _ in ordered])
+        for cid, s in ordered:
             if cid in seen:
                 continue
             seen.add(cid)
             if min_score and s < min_score:
                 continue
-            m = _bm25_score.fetch_chunk(cid)
+            m = fetched.get(cid)
             if not m:
                 continue
             cand.append((cid, m, s))

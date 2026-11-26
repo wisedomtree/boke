@@ -118,6 +118,48 @@ def reset_password(username: str, new_password: str):
 
 
 @app.command()
+def bench(repeat: int = 5):
+    """性能基线（P2-1）：进程内直接调用热路径，输出中位数 / P95（毫秒）。
+
+    不启 HTTP，避免网络噪声；同一数据根连续跑 repeat 次。指标只用于前后对比，
+    不写成「感觉更快」式结论。
+    """
+    import statistics
+    import time
+
+    from ..knowledge import personal_service, search_service
+
+    def _health() -> None:
+        from ..db.database import db
+        with db() as con:
+            con.execute("SELECT 1").fetchone()
+
+    init_db()
+    cases = [
+        ("health(db)", _health),
+        ("list_docs(public+body)", lambda: personal_service.list_docs(public_only=True,
+                                                                     include_body=True)),
+        ("list_docs_page(public)", lambda: personal_service.list_docs_page(
+            public_only=True, page=1, page_size=6)),
+        ("list_docs(all)", personal_service.list_docs),
+        ("public_stats", personal_service.public_stats),
+        ("search(unified)", lambda: search_service.unified_search("检索 基线", scope="unified")),
+    ]
+    typer.echo(f"{'case':<26}{'median':>9}{'p95':>9}{'min':>9}{'max':>9}  (ms)")
+    for name, fn in cases:
+        fn()  # 预热：首跑含连接/缓存初始化，不计入样本
+        samples: list[float] = []
+        for _ in range(max(1, repeat)):
+            t0 = time.perf_counter()
+            fn()
+            samples.append((time.perf_counter() - t0) * 1000)
+        samples.sort()
+        p95 = samples[min(len(samples) - 1, int(round(0.95 * (len(samples) - 1))))]
+        typer.echo(f"{name:<26}{statistics.median(samples):>9.1f}{p95:>9.1f}"
+                   f"{samples[0]:>9.1f}{samples[-1]:>9.1f}")
+
+
+@app.command()
 def run(host: str = None, port: int = None):
     """启动 API 服务。"""
     import uvicorn

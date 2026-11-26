@@ -66,3 +66,22 @@ def fetch_chunk(chunk_id: str) -> "object | None":
     from types import SimpleNamespace
     return SimpleNamespace(doc_id=row["doc_id"], content=row["content"],
                            meta=json.loads(row["meta"] or "{}"))
+
+
+def fetch_chunks(chunk_ids: list[str]) -> dict[str, object]:
+    """批量取回 chunk（P2-3）：一次 `WHERE id IN (...)`，替代逐条 fetch_chunk 的 N 次查询。
+
+    返回 {chunk_id: SimpleNamespace(doc_id, content, meta)}；缺失的 id 不出现在结果里，
+    由调用方跳过（与逐条版本语义一致）。
+    """
+    ids = [c for c in dict.fromkeys(chunk_ids or []) if c]
+    if not ids:
+        return {}
+    from types import SimpleNamespace
+    marks = ",".join("?" * len(ids))
+    with db.db() as con:
+        rows = con.execute(
+            f"SELECT id,doc_id,content,meta FROM chunks WHERE id IN ({marks})", ids,
+        ).fetchall()
+    return {r["id"]: SimpleNamespace(doc_id=r["doc_id"], content=r["content"],
+                                     meta=json.loads(r["meta"] or "{}")) for r in rows}

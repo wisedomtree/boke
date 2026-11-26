@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends
@@ -83,6 +84,21 @@ async def security_headers(request, call_next):
     if settings.xss_sanitize_html:
         response.headers["Content-Security-Policy"] = \
             "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'"
+    return response
+
+
+# P2-1 慢请求日志：只记方法/路径/状态/耗时；**不记查询串与请求体**（搜索词属隐私）
+@app.middleware("http")
+async def slow_request_log(request, call_next):
+    started = time.perf_counter()
+    response = await call_next(request)
+    ms = int((time.perf_counter() - started) * 1000)
+    threshold = int(settings.slow_request_ms)
+    # 0 表示「记录所有请求」（基准/排查用）；负数关闭
+    if threshold >= 0 and ms >= threshold:
+        logger.warning("slow_request", extra={"extra": {
+            "method": request.method, "path": request.url.path,
+            "status": response.status_code, "ms": ms}})
     return response
 
 

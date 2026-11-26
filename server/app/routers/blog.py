@@ -15,22 +15,11 @@ def list_posts(content_type: str | None = None,
                tag: str | None = None,
                q: str | None = Query(None, description="标题/正文关键词"),
                page: int = 1, page_size: int = 6):
-    # include_body=True：摘要（excerpt）与关键词过滤都依赖正文；_load_file 本就整文件解析，
-    # 不额外增加 IO，只是不再把正文丢弃。
-    docs = personal_service.list_docs(public_only=True, include_body=True)
-    if content_type:
-        docs = [d for d in docs if d.content_type == content_type]
-    if category:
-        docs = [d for d in docs if d.category == category]
-    if tag:
-        docs = [d for d in docs if tag in d.tags]
-    if q:
-        low = q.lower()
-        docs = [d for d in docs if low in (d.title + d.body).lower()]
-    docs.sort(key=lambda d: d.updated_at, reverse=True)
-    total = len(docs)
-    start = (max(page, 1) - 1) * page_size
-    items = [d.to_list_item() for d in docs[start:start + page_size]]
+    # P2-2：过滤与分页下推 SQL（命中 idx_documents_public_updated），仅当页读盘补摘要与字数；
+    # 关键词走 FTS5，与 /api/search 同源。重建窗口由 service 内部回退扫盘。
+    items, total = personal_service.list_docs_page(
+        public_only=True, content_type=content_type, category=category,
+        tag=tag, q=q, page=page, page_size=page_size)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
@@ -61,20 +50,4 @@ def blog_stats():
 @router.get("/meta")
 def blog_meta():
     """博客侧栏聚合：分类/标签/最新/统计（提升前台加载，避免多次往返）。"""
-    docs = personal_service.list_docs(public_only=True, include_body=True)
-    cats: dict[str, int] = {}
-    tags: dict[str, int] = {}
-    types: dict[str, int] = {}
-    for d in docs:
-        cats[d.category or "未分类"] = cats.get(d.category or "未分类", 0) + 1
-        for t in d.tags:
-            tags[t] = tags.get(t, 0) + 1
-        types[d.content_type] = types.get(d.content_type, 0) + 1
-    recent = sorted(docs, key=lambda d: d.updated_at, reverse=True)[:6]
-    return {
-        "total": len(docs),
-        "categories": [dict(k=k, v=v) for k, v in sorted(cats.items(), key=lambda x: -x[1])],
-        "tags": [dict(k=k, v=v) for k, v in sorted(tags.items(), key=lambda x: -x[1])[:24]],
-        "content_types": types,
-        "recent": [d.to_list_item() for d in recent],
-    }
+    return personal_service.public_meta()

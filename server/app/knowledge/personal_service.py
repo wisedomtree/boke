@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 import uuid
@@ -22,6 +23,8 @@ from ..db import database as db
 from ..models.schemas import DocUpsert, ts
 from . import markdown_util
 
+logger = logging.getLogger("boke.kb.personal")
+
 _DOC_FIELDS = ("kind", "title", "content_type", "tags", "category", "public",
                "source", "version", "doc_meta",
                # 动态域（blueprint §5.3 事实源 B）：domain=主域、domains=从属域、related=双向链接
@@ -31,6 +34,9 @@ _DOC_FIELDS = ("kind", "title", "content_type", "tags", "category", "public",
 # 但首页每次加载都会请求，故 60s 内复用；写路径主动失效，避免「刚发布看不到」。
 _PUB_STATS_TTL = 60.0
 _pub_stats_cache: tuple[float, dict[str, Any]] | None = None
+# 博客侧栏聚合（分类/标签/最新）同源缓存：与 public_stats 一起失效，避免两个接口口径不一
+_PUB_META_TTL = 60.0
+_pub_meta_cache: tuple[float, dict[str, Any]] | None = None
 
 
 @dataclass
@@ -150,9 +156,10 @@ def find_doc_by_title(title: str, kind: str | None = None) -> PersonalDoc | None
 
 
 def invalidate_public_stats() -> None:
-    """写路径主动失效统计缓存（见 public_stats）。"""
-    global _pub_stats_cache
+    """写路径主动失效统计缓存（public_stats 与 public_meta 同源，必须一起清）。"""
+    global _pub_stats_cache, _pub_meta_cache
     _pub_stats_cache = None
+    _pub_meta_cache = None
 
 
 def create_doc(payload: DocUpsert) -> PersonalDoc:
@@ -291,6 +298,105 @@ def list_docs(kind: str | None = None, category: str | None = None,
     return out
 
 
+def list_docs_page(*, public_only: bool = False, kind: str | None = None,
+                   content_type: str | None = None, category: str | None = None,
+                   tag: str | None = None, q: str | None = None,
+                   domain: str | None = None, page: int = 1,
+                   page_size: int = 6) -> tuple[list[dict[str, Any]], int]:
+    """列表分页（P2-2）：过滤与分页全部下推 SQL，仅对当页读盘补 excerpt / words。
+
+    - `tag` 用 `json_each` 精确匹配，避免 LIKE 子串误伤；
+    - `q` 复用检索分词走 FTS5，语义与 `/api/search` 同源；
+    - 重建窗口（`documents` 被清空但磁盘仍有 Markdown）回退旧扫盘路径，
+      避免 `rebuild_index` 先删后写期间博客短暂 0 篇。
+    """
+    page = max(1, int(page))
+    page_size = max(1, min(int(page_size), 100))
+    where: list[str] = []
+    args: list[Any] = []
+    if public_only:
+        where.append("public = 1")
+    if kind:
+        where.append("kind = ?")
+        args.append(kind)
+    if content_type:
+        where.append("type = ?")
+        args.append(content_type)
+    if category:
+        where.append("category = ?")
+        args.append(category)
+    if domain is not None:
+        where.append("COALESCE(domain, '') = ?")
+        args.append(domain)
+    if tag:
+        where.append("EXISTS (SELECT 1 FROM json_each(documents.tags)"
+                     " WHERE json_each.value = ?)")
+        args.append(tag)
+    expr = ""
+    if q:
+        from .search_service import fts_match, has_cjk  # 局部导入：避免循环依赖
+        expr = fts_match(q)
+        if expr:
+            where.append("id IN (SELECT doc_id FROM fts5_docs WHERE fts5_docs MATCH ?)")
+            args.append(expr)
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+
+    with db.db() as con:
+        total = int(con.execute(
+            f"SELECT count(*) n FROM documents{clause}", args).fetchone()["n"])
+        if total == 0 and expr and q and has_cjk(q):
+            # 中文分词限制：unicode61 把整段中文当一个 token → MATCH 零命中。
+            # 仅在零命中时回退子串匹配，保持与改造前「中文关键词可搜」的兼容。
+            like_clause = ("id IN (SELECT doc_id FROM fts5_docs"
+                           " WHERE body LIKE ? OR title LIKE ?)")
+            where[-1] = like_clause
+            args[-1:] = [f"%{q}%", f"%{q}%"]
+            clause = " WHERE " + " AND ".join(where)
+            total = int(con.execute(
+                f"SELECT count(*) n FROM documents{clause}", args).fetchone()["n"])
+        db_empty = False
+        if total == 0 and not expr:
+            # 只在「无关键词且整表为空」时判为重建窗口，避免正常空结果每次都扫盘
+            db_empty = con.execute("SELECT 1 FROM documents LIMIT 1").fetchone() is None
+        rows = [] if db_empty else con.execute(
+            f"SELECT rel_path FROM documents{clause}"
+            " ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+            [*args, page_size, (page - 1) * page_size]).fetchall()
+
+    if db_empty and next(settings.kb_dir.rglob("*.md"), None) is not None:
+        return _list_page_fallback(public_only=public_only, kind=kind,
+                                   content_type=content_type, category=category,
+                                   tag=tag, domain=domain, page=page, page_size=page_size)
+
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        rel = str(row["rel_path"] or "")
+        if not rel:
+            continue
+        try:
+            doc = _load_file(settings.kb_dir / rel, include_body=True)
+        except FileNotFoundError:
+            logger.warning("列表行缺少文件，已跳过：%s", rel)
+            continue
+        except Exception:  # noqa: BLE001 单行脏数据不应让整页 500
+            logger.warning("列表行解析失败，已跳过：%s", rel)
+            continue
+        items.append(doc.to_list_item())
+    return items, total
+
+
+def _list_page_fallback(**kw: Any) -> tuple[list[dict[str, Any]], int]:
+    """索引不可用时的旧扫盘路径（仅重建窗口触发），保证列表不返回空。"""
+    page = int(kw.pop("page", 1))
+    page_size = int(kw.pop("page_size", 6))
+    content_type = kw.pop("content_type", None)
+    docs = list_docs(include_body=True, **kw)
+    if content_type:
+        docs = [d for d in docs if d.content_type == content_type]
+    start = (page - 1) * page_size
+    return [d.to_list_item() for d in docs[start:start + page_size]], len(docs)
+
+
 def _bump(bucket: dict[str, dict[str, int]], key: str, words: int) -> None:
     row = bucket.setdefault(key, {"posts": 0, "words": 0})
     row["posts"] += 1
@@ -369,6 +475,38 @@ def public_stats() -> dict[str, Any]:
         "site_days": site_days,
     }
     _pub_stats_cache = (now, data)
+    return data
+
+
+def public_meta() -> dict[str, Any]:
+    """博客侧栏聚合（分类 / 标签 / 最新 / 总数）：60s 进程内缓存，写路径统一失效。
+
+    与 `public_stats` 同源（同一趟 `list_docs(public_only=True, include_body=True)`），
+    保证 `/api/blog/meta` 与 `/api/blog/stats` 的总数、分类口径一致。
+    """
+    global _pub_meta_cache
+    now = time.time()
+    if _pub_meta_cache and now - _pub_meta_cache[0] < _PUB_META_TTL:
+        return _pub_meta_cache[1]
+
+    docs = list_docs(public_only=True, include_body=True)
+    cats: dict[str, int] = {}
+    tags: dict[str, int] = {}
+    types: dict[str, int] = {}
+    for d in docs:
+        cats[d.category or "未分类"] = cats.get(d.category or "未分类", 0) + 1
+        for t in d.tags:
+            tags[t] = tags.get(t, 0) + 1
+        types[d.content_type] = types.get(d.content_type, 0) + 1
+    recent = sorted(docs, key=lambda d: d.updated_at, reverse=True)[:6]
+    data = {
+        "total": len(docs),
+        "categories": [dict(k=k, v=v) for k, v in sorted(cats.items(), key=lambda x: -x[1])],
+        "tags": [dict(k=k, v=v) for k, v in sorted(tags.items(), key=lambda x: -x[1])[:24]],
+        "content_types": types,
+        "recent": [d.to_list_item() for d in recent],
+    }
+    _pub_meta_cache = (now, data)
     return data
 
 

@@ -1,9 +1,9 @@
-# 阶段任务卡：P2 开发计划 v1.0
+# 阶段任务卡：P2 开发计划 v1.1
 
 > 依据：`requirements-boke-v2.0.md` §8 非功能需求、§10「P1 剩余待办 / P2 远期」；`docs/design/deployment-and-performance-roadmap_v1.0.md` §3/§5/§8；ADR-67（单机 SQLite + 单 worker + 零 schema_version）、ADR-68（需求基线 V2.0）、ADR-70（P0/P1 交付口径）。
 > 日期：2026-11-23 | 前置：P0 验收（`stage-20261123-p0-acceptance.md`）、P1 交付（`stage-20261123-p1-plan.md`）。
 > 状态：已确认（2026-11-23），**未启动**（2026-11-27 复核：仅 P2-2 的 `documents` 索引已预置，其余未见代码）。四项取舍见 §8，决策记录 ADR-71。
-> 2026-11-27 更新：P0 已落地会话/运行落库、`ModelRouter`、`PromptRegistry`、结构化输出与全入口护栏（`server/app/guardrails.py`）。**P2-4 的主体已完成**，后续只剩覆盖审计与补充用例；其余 P2-1/2/3/5/6/7 仍未启动。
+> 2026-11-27 更新：P0 已落地会话/运行落库、`ModelRouter`、`PromptRegistry`、结构化输出与全入口护栏（`server/app/guardrails.py`）。**P2-4 的主体已完成**，后续只剩覆盖审计与补充用例；P2-1 与 P2-2 已实施（见 §3 基线），P2-3/5/6/7 未启动。
 
 ---
 
@@ -92,19 +92,28 @@ P2 按「先度量 → 再提速 → 后加固」推进：**性能基线与慢�
 | 注入隔离 | 仅工作台外部资料块 | `workbench_service.build_untrusted_block` L338–L345 |
 | Python 依赖 | `requirements.txt` 无 numpy；可选依赖均以注释列出 | `server/requirements.txt` |
 
-> 基线数值（`bench` 首跑后回填，单位 ms）：列表 `—` / 检索 `—` / 元信息 `—` / 健康检查 `—`。**未测不得写结论。**
+> 基线数值（2026-11-27 首跑，真实数据根，`bench --repeat 5`，单位 ms；括号内为 P95）：
+> `health(db)` 1.5（1.7）/ `list_docs(public+body)` 3.4（3.9）/ `list_docs(all)` 3.5（3.5）/
+> `public_stats` 0.0（0.0，缓存命中）/ `search(unified)` 13.9（21.2）。
+> 复跑：`cd server && .\.venv\Scripts\python.exe -m app.cli.main bench --repeat 5`。
+>
+> P2-1/2/3 后复测（2026-11-27，同一数据根，单位 ms，括号 P95）：
+> `health(db)` 1.2（1.3）/ `list_docs_page(public)` 2.6（3.2）/ `list_docs(public+body)` 3.2（4.0）/
+> `list_docs(all)` 3.6（3.8）/ `public_stats` 0.0 / `search(unified)` 15.3（15.9）。
+> 当前数据量很小，绝对耗时差异不显著；结构性收益在于**分页不再随篇数线性增长**、
+> **检索常规命中不再逐条读盘**、**同 query 不再重复 embedding**。数据量增大后须用同一命令复测再下结论。
 
 ## 4. 实现要点
 
 ### 4.1 P2-1 性能基线与慢日志
 
-- `app/cli/main.py` 增 `bench` 命令（Typer，不新建目录）：进程内直接调用 `list_docs_page` / `unified_search` / `public_meta` / `public_stats` / health 探测，各跑 `--repeat` 次（默认 5），输出表格（中位数 / P95）；不启 HTTP，避免网络噪声。
-- `main.py` 增耗时中间件：`time.perf_counter()` 包裹 `call_next`，≥ `slow_request_ms`（默认 500，环境变量可调）时 `logger.warning("slow_request", extra=...)`；字段只含 `method / path / status / ms`，**不记 query string 与请求体**（搜索词属隐私）。
+- `app/cli/main.py` 增 `bench` 命令（Typer，不新建目录）：进程内直接调用 `list_docs_page` / `unified_search` / `public_meta` / `public_stats` / health 探测，各跑 `--repeat` 次（默认 5），输出表格（中位数 / P95）；不启 HTTP，避免网络噪声。**已实施（2026-11-27）**。
+- `main.py` 增耗时中间件：`time.perf_counter()` 包裹 `call_next`，≥ `slow_request_ms`（默认 500，环境变量 `BOKE_SLOW_REQUEST_MS` 可调；0 = 全记录，负数关闭）时 `logger.warning("slow_request", extra=...)`；字段只含 `method / path / status / ms`，**不记 query string 与请求体**（搜索词属隐私）。**已实施**。
 - 验收：基线表写入 `stage-20261123-p2-acceptance.md`；P2-2/3/7 的收益均与这张表对照，不用「感觉更快」作结论。
 
 ### 4.2 P2-2 列表 SQL 下推
 
-- 新增 `personal_service.list_docs_page(*, public_only, content_type, category, tag, q, page, page_size) -> (items, total)`：
+- 新增 `personal_service.list_docs_page(*, public_only, content_type, category, tag, q, page, page_size) -> (items, total)`：**已实施**（2026-11-27）。
   - 过滤与分页全部在 SQL；`tag` 用 `json_each(documents.tags)` 精确匹配，避免 `LIKE` 子串误伤。
   - `q` 复用 `search_service` 的 FTS 分词构造（提取为公共函数），`id IN (SELECT doc_id FROM fts5_docs WHERE fts5_docs MATCH ?)`。
   - 取回当页 ≤ `page_size` 行后，**只对这几十个 `rel_path` 读文件**补 `excerpt / words`；文件缺失时该行跳过并记 warning。
@@ -117,9 +126,9 @@ P2 按「先度量 → 再提速 → 后加固」推进：**性能基线与慢�
 
 ### 4.3 P2-3 检索热路径
 
-- `_bm25_personal` 改为：FTS5 查询直接取 `snippet(fts5_docs, 2, '', '', '…', 40)` 作为片段 + `documents` 批量取元数据，**不再逐条读盘**；仅当 FTS 行缺失时回退 `get_doc`。
-- 新增 `fetch_chunks(ids: list[str])`：一次 `WHERE id IN (...)`，替换 `search_service` L193 的循环；返回顺序由调用方排序。
-- 查询向量 LRU：`OrderedDict`，key = `(embedding_model, vector_dim, query)`，容量 256、TTL 600s，命中直接复用；模型/维度变更自然换 key。不引入第三方缓存库。
+- `_bm25_personal` 改为：FTS5 查询直接取 `snippet(fts5_docs, -1, '', '', '…', 40)` 作为片段 + `documents` 批量取元数据，**不再逐条读盘**；仅当 FTS 行缺失时回退 `get_doc`。**已实施**；补充：中文 `unicode61` 把整段当一个 token，MATCH 零命中时回退一次 `body LIKE` 子串匹配，保证「中文关键词可搜」不回归。**已实施**。
+- 新增 `fetch_chunks(ids: list[str])`：一次 `WHERE id IN (...)`，替换 `search_service` L193 的循环；返回顺序由调用方排序。**已实施**。
+- 查询向量 LRU：`OrderedDict`，key = `(embedding_model, vector_dim, query)`，容量 256、TTL 600s，命中直接复用；模型/维度变更自然换 key。不引入第三方缓存库。**已实施**。
 - 契约：`unified_search` 返回字段与 `hit_via` 语义不变；`quality/balanced/fast` 档位不改。
 
 ### 4.4 P2-4 全入口防提示注入
