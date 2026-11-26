@@ -1,7 +1,7 @@
 # 阶段任务卡：P0 上线可用开发计划 v1.0
 
 > 依据：`AGENTS.md` 项目记忆协议 + 正式项目 / 迭代模式。
-> 输入：`docs/process/acceptance-checklist_v1.0.md`、`docs/design/deployment-and-performance-roadmap_v1.0.md`、`docs/design/performance-high-low-frequency_v0.1.md`、`docs/design/2-architecture/current-architecture_v1.0.md`。
+> 输入：`docs/process/acceptance-checklist_v1.0.md`、`docs/design/2-architecture/deployment-and-performance-roadmap_v1.0.md`；已删除的旧现状快照与性能优化稿以 `docs/design/2-architecture/system-architecture_v2.0.md` 为准。
 > 定位：本卡只做「施工拆解 + 验收口径 + 待确认项」，设计结论以既有设计文档与代码注释为准。
 > 日期：2026-11-23
 

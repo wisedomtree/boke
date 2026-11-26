@@ -3,7 +3,7 @@ title: 知识库设计 · v1.2
 type: 设计文档
 status: 生效
 date: 2026-11-19
-related: [knowledge-base-redesign_v1.0.md, page-structure-and-effects_v1.0.md, ai-agent-design_v1.0.md]
+related: [page-structure-and-effects_v1.0.md, ai-agent-design_v1.0.md]
 ---
 
 # 知识库设计（v1.2）
@@ -11,7 +11,7 @@ related: [knowledge-base-redesign_v1.0.md, page-structure-and-effects_v1.0.md, a
 > 本文是知识库的**设计基线**：讲清「它是什么、为什么这样分层、Agent 在其中承担什么」。
 > v1.0 是审计稿，v1.1 起改为设计文档——不再罗列待你回答的问题，而是给出已定方案与待演进项。
 > v1.2（2026-11-19）：校正收集归一化（原始文件 + `collect_md/` 派生 Markdown 双产物），新增 §10「系统框架全景」。
-> 实现细节以源码与 `knowledge-base-redesign_v1.0.md` 为准。
+> 实现细节以源码与 `docs/design/2-architecture/system-architecture_v2.0.md` §3.3 为准。
 
 ---
 

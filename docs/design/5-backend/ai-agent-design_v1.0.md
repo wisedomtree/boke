@@ -5,7 +5,7 @@
 变更（V1.2）：新增 §10「现状全景」，以当前代码为准补齐入口、编排、工具/技能、模型配置、API、前端与安全边界，并纠正 §6 中「ledger＝费用账本」的旧表述；同时修复 `langgraph_agent` 缺失 `settings` 导入导致的写回技能 NameError。
 变更（V1.1，保留）：按实际落地修正 Tools 清单（补 `wiki_search`）、Skills 结构（`SKILL_TOOLS/WRITABLE/WRITE_TOOLS` + `resolve_skill`）、组装参数（`langchain.agents.create_agent`）、SSE 事件映射（`on_chat_model_end` 兜底与 token 统计）、写回门与整理日志（新增 `ledger.py`/`wiki_ops.py`）。V1.0 保留在下方「§0 版本历史」。
 
-定位：承接 `docs/design/2-architecture/system-architecture_v1.0.md` §5/§11 与 M4「AI 助手 + RAG」，把「Boke Agent（维护 LLMwiki 的本项目智能体）」从"单步检索→生成"升级为**真 LangGraph 工具调用智能体**，并把检索/整理能力沉淀为可复用、可追溯的 skill / tool / function 三层。
+定位：承接 `docs/design/2-architecture/system-architecture_v2.0.md` §3.4/§4.4/§6.2 与 M4「AI 助手 + RAG」，把「Boke Agent（维护 LLMwiki 的本项目智能体）」从"单步检索→生成"升级为**真 LangGraph 工具调用智能体**，并把检索/整理能力沉淀为可复用、可追溯的 skill / tool / function 三层。
 
 > 设计原则（对齐用户核心诉求）：
 > 1. **效果优先**：真实 LangGraph 编排，支持多轮工具调用；无依赖或无 key 时优雅回退离线 demo，绝不因缺依赖瘫痪。

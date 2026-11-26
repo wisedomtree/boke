@@ -56,7 +56,7 @@
 
 | 编号 | 检查项 | 判定标准 | 现状与证据 | 结论 |
 | :--- | :--- | :--- | :--- | :--: |
-| C-1 | 目录 / 分层 / 命名 | 分层清晰、命名一致 | 前端按 `api/blog/components/kb/router/stores/...`，后端按 `ai/cli/db/knowledge/models/routers`；有 [architecture.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/architecture.md) | ✅ |
+| C-1 | 目录 / 分层 / 命名 | 分层清晰、命名一致 | 前端按 `api/blog/components/kb/router/stores/...`，后端按 `ai/cli/db/knowledge/models/routers`；有 [system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v2.0.md) | ✅ |
 | C-2 | README | 有启动方式、架构说明、目录导览 | **根目录无 README**（仅有 AGENTS.md / 架构快照 / 设计文档） | ❌ |
 | C-3 | 配置与密钥分离 | 不硬编码 Key，提供 `.env.example` | 全部走环境变量（`BOKE_*`），`.gitignore` 已就绪；**无 `.env` / `.env.example`**，无 `python-dotenv` [config.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/config.py#L59-L93) | ⚠️ |
 | C-4 | Key 不回显前端 | 前端只拿掩码，不拿明文 | `GET /api/settings/ai` 返回 `llm_keys[].key` **明文**（仅作者可访问）[settings.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/settings.py#L94-L122) | ⚠️ 建议掩码 + 单独改密 |

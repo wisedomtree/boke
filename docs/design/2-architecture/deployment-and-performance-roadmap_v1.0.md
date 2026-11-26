@@ -1,7 +1,7 @@
 # 部署与性能改进路线图 v1.0
 
 > ⚠️ **历史路线图（部分已实施）**：缓存分级、`set_many()` 单次落盘、`/api/health` 扩展、nginx/systemd/备份脚本均已落地。
-> 现行部署拓扑与约束以 [2-architecture/system-architecture_v2.0.md](2-architecture/system-architecture_v2.0.md) §5 为准；本文仅保留性能演进思路。
+> 现行部署拓扑与约束以 [system-architecture_v2.0.md](system-architecture_v2.0.md) §5 为准；本文仅保留性能演进思路。
 
 > 状态：历史（草稿，部分已实施）　适用版本：boke 0.1　编写日期：2026-09-12
 > 定位：面向「从本地单机 → 公网服务器」的部署形态与性能演进路线。
@@ -270,8 +270,6 @@ nginx  ──┬── /            → 静态文件 $BOKE_DATA_ROOT/web_dist（
 
 ## 10. 关联文档
 
-- [system-architecture_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v1.0.md)
-- [current-architecture_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/current-architecture_v1.0.md)
+- [system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v2.0.md)（现行架构与部署拓扑）
 - [kb-framework-okf-git_v0.1.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/kb-framework-okf-git_v0.1.md)（M4 sqlite-vec 计划出处）
-- [settings-center-redesign_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/settings-center-redesign_v1.0.md)（后台管理入口所在的设置中心）
 - 项目记忆：[INDEX.md](file:///g:/.A-progect-File/traecode/project/boke0.1/project-memory/INDEX.md)

@@ -1,7 +1,7 @@
 # 个性化系统设计与功能梳理 v1.0
 
 > 日期：2026-09-07　性质：系统设计（**待用户确认后实施**）　范围：`web/` 个性化全部功能（BlogPanel / SettingsPanel personal tab / 全局 CSS 变量链）
-> 前置文档：`docs/design/personalization-design_v1.0.md`（视觉令牌扩展，已实施）、`docs/design/settings-center-redesign_v1.0.md`（设置中心总体设计）
+> 前置文档：原 `personalization-design_v1.0.md`、`settings-center-redesign_v1.0.md` 已落地并删除；外观令牌以 `web/src/theme/appearance.ts` 为唯一入口，设置页签以 `web/src/components/Ui/settingsTabs.ts` 为准。
 > 本文目标：① 以代码验证为准，盘点个性化全部配置项的**真实生效状态**；② 给出分层模型与信息架构定案；③ 逐项给出修复方案与优先级。
 > 所有「生效/失效」结论均经本轮代码逐行验证（引用行号），非推测。
 

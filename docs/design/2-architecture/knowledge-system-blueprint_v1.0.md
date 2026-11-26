@@ -2,7 +2,7 @@
 
 > 状态：**评审稿**（含「实现方案两方案对比」与「动态域技术选型矩阵」，**待你拍板方向后再实施**，本文不含代码改动）。
 > 覆盖本轮 5 项诉求：①动态域管理 ②知识库框架前沿化 ③评价体系完善并融入框架 ④综合设计文档（架构/理念/技术/两方案/框架/演进/性能/安全）⑤创新且脚踏实地。
-> 关联分册：`2-architecture/knowledge-base-ia-design_v0.2.md`（信息架构细节）、`2-architecture/kb-framework-okf-git_v0.1.md`（事实源/一致性/框架抽象）、`2-architecture/knowledge-dual-track-pipeline_v0.1.md`（精选摄入）、`performance-high-low-frequency_v0.1.md`（性能）、`deployment-and-performance-roadmap_v1.0.md`。
+> 关联分册：`2-architecture/knowledge-base-ia-design_v0.2.md`（信息架构细节）、`2-architecture/kb-framework-okf-git_v0.1.md`（事实源/一致性/框架抽象）、`../../archive/design/knowledge-dual-track-pipeline_v0.1.md`（精选摄入，已归档）、`deployment-and-performance-roadmap_v1.0.md`（部署与性能）。性能取舍以 `system-architecture_v2.0.md` §7 为准。
 >
 > **修订记录 r1（2026-10-12 评审后）**：新增 §15「事实源边界：用户意图 vs 机器推断」、§16「落地清单与验收」；修正 ——①域实体须有文件事实源 ②域与 `category` 目录解耦 ③条目归属改 chunk 级投票 ④域代际匹配与「id 不变量」 ⑤域发现与 rebuild 解耦、不进启动路径 ⑥冷启动门槛 ⑦中文分词与新依赖 ⑧检索过滤含从属域及档位交互 ⑨链接按标题解析（改名不改文） ⑩血缘只由 `superseded` 派生 ⑪域可见性 ⑫D4 弱监督的诚实标注 ⑬评估自省加冷却防振荡。
 >
@@ -444,7 +444,7 @@ class GraphStore(Protocol):
 
 ## 9. 性能优化方向
 
-（详单见 `performance-high-low-frequency_v0.1.md`【复用】；此处补知识库相关。）
+（性能基线与取舍见 `system-architecture_v2.0.md` §7；此处只补知识库相关。）
 
 | 方向 | 具体 | 分层 |
 | :--- | :--- | :--- |

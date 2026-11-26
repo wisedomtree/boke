@@ -2,7 +2,7 @@
 
 > 版本：V1.3（2026-08-29，V1.2 细化：项目页改为「展示」Showcase；设置中心内容清单；API Key 列表；AI 能力（LangChain）置后）
 > 范围：四大页面的功能、布局、交互与数据流设计
-> 配套：`docs/design/2-architecture/system-architecture_v1.0.md`、`docs/process/req-alignment-2026-08-28-kb-blog.md`
+> 配套：`docs/design/2-architecture/system-architecture_v2.0.md`；早期需求对齐已归档至 `docs/process/archive/req-alignment-2026-08-28-kb-blog.md`
 
 ---
 

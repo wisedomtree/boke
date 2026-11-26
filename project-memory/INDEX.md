@@ -16,9 +16,9 @@
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第86轮 | ADR-81 | **docs 目录整理**：删除 12 项过期/重复/生成物（旧架构、旧快照、已落地设计稿、archify 2.7MB、审计 HTML）；历史 change/review/阶段报告移入 `docs/process/archive/`，已落地设计稿移入 `docs/archive/design/`；部署路线图归入 2-architecture、showcase 归入 4-frontend、导览归入 guide；重写 `docs/process/INDEX.md` 并修正引用 |
 | 第85轮 | ADR-80 | **架构文档合并为 v2.0 + 技术栈实测审计**：新建 `system-architecture_v2.0.md` 为唯一权威（分层/职责边界/数据流/部署/技术栈实测），旧两份标历史停更；纠正未用 LanceDB/TipTap（实际 SQLite 暴力余弦 + HashEmbedder、Milkdown 默认/Vditor 回退，30 实体表 + 2 FTS5）；结论「方向匹配、版本滞后」，仅纳入前端工具链分四阶段升级（Vite8/TS7/Pinia4/Router5），每阶段独立回归与回滚 |
 | 第84轮 | ADR-79 | **Agent 运维 M1–M5 落地**：活动日志独立表 `agent_activity_log`（每 200 条自动清理）；上下文压缩只在会话层（`useAiChat.compact`）；管理任务产物固定私有；默认能力查库+工具开、联网/工作流关；`confirm` 写操作排队去重 + `/api/agent/ask/approve` 显式执行；`DraftPanel` 便签自动保存、`AgentOpsZone` 六区块、`AiPanel`/`ChatPanel` 共用 `useAiChat`+`AiChatCore`；SSE 裸请求补 `authHeaders()`（实机 401 回归已修）。验证 pytest 239 / vitest 84 / vue-tsc 0 错 / build 成功；浏览器实机走查通过（记录自动保存落库、设置六区块、管理任务、活动日志、工作台对话「管理任务」下拉、知识库侧栏对话正常回答）；新增预算/降级/管理任务部分结果/能力收窄 pytest 用例 |
-| 第83轮 | ADR-78 | **Agent 运维层**：权限（作者守卫+作用域+工具收窄+`blocked/confirm/auto` 写策略+服务端复核）、异常五分类与可见降级、可信度四级来源（只读不可关）、记忆三层与审批、上下文压缩；**活动日志**新表 `agent_activity_log`（一次运行一条人类可读，技术明细留 `ai_call_logs`）；**管理任务** `collect_digest`/`kb_inventory`/`wiki_curate`（产物固定私有）；设置新增「Agent 运维」页签六区块；设计 v1.3 §12、需求 V2.1 §A6.5–A6.10、验收 v1.1 E 组、计划重写 v2.0（M0–M7） |
 
 > 完整列表与状态见 `03-决策记录.md`。
 
@@ -30,7 +30,7 @@
 - 需求基线：[requirements-boke-v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/requirements-boke-v2.0.md)（V2.1 现行：V2.0 以实现为准 + §A6.5–A6.10 Agent 运维；V1.0 与 req-alignment 已归档）
 - 前端依赖：[web/package.json](file:///g:/.A-progect-File/traecode/project/boke0.1/web/package.json)
 - 架构权威：[system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v2.0.md)（V2.0 现行：分层/职责边界/数据流/部署/技术栈实测 + 前端升级计划）
-- 历史架构（勿作实现依据）：[system-architecture_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v1.0.md)、[current-architecture_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/current-architecture_v1.0.md)、[project-architecture-snapshot_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/project-architecture-snapshot_v1.0.md)
+- 历史架构：旧版 v1.0 选型稿、2026-09 现状快照、项目快照已于 2026-11-27 删除（见 Git 历史）；结论以 `03-决策记录.md` 为准
 - 跨系统理解框架：[project-comprehension-framework_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/project-comprehension-framework_v1.0.md)（知识库 / AI / 工作台 / 组件 / 个性化 + 设置横切；先读这份再定位模块）
 - 动效与间距规范：[motion-design.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/motion-design.md)（v2.0：两大曲线 + 四档时长 + 全量动画清单 + 三栏进入分工 + `.mid-face` / `.mid-body` 铁律 + 自查清单）
 - 设置面板与导航：[SettingsNav.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsNav.vue) → 子页签唯一来源 [settingsTabs.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/settingsTabs.ts) + 顶栏 [SettingsTopBar.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsTopBar.vue)
@@ -42,7 +42,7 @@
 ## 未纳入记忆（不编造）
 
 - `BOKE_DATA_ROOT` 真实数据根与生产/沙箱切换细节 —— 见 `docs/process/work-log.md`
-- 编辑器迁移（Milkdown）尚未实施 —— 见 `docs/design/4-frontend/editor-milkdown-migration_v0.9.md`
+- 编辑器：Milkdown 已默认，Vditor 仅回退（见 `02-代码结构.md`）
 - 展示页全景快照（2026-09-13）位于 `.boke-data-dev/showcase/html/bcf3d0ea.html`，已随代码演进过期，需刷新后再引用
 
 ## 梳理记录
@@ -51,3 +51,4 @@
 | :--- | :--- | :--- | :--- |
 | 第73轮 | 2026-11-23 | 协议升 v1.1（体量上限 / 只记当前状态 / 每 10 轮梳理 / 不确定必问）；记忆总体 212KB → 130KB；INDEX 31.5KB → 6.3KB；02 代码结构 65.9KB → 9.2KB（改为当前状态目录映射）；删 11 份过期文档并修 3 处引用 | 01 功能设计的 §5.8 音乐特效（19KB）与 §5.10 知识库导航（8KB）仍为轮次流水，下一轮梳理压缩 |
 | 第85轮 | 2026-11-27 | 架构文档去重：新建 `system-architecture_v2.0.md` 单一权威；v1.0 选型稿 / current 快照 / 项目快照 / 部署路线图 / kb-framework 分别加「已归档 / 历史 / 部分实施 / sqlite_vec 未落地」标注；`docs/process/INDEX.md` 与 02/03/INDEX 指针同步；压缩 01 功能设计 §5.8/§5.10 轮次流水（80.8KB → 39.0KB），记忆总量 165.2KB → 123.3KB | 无 |
+| 第86轮 | 2026-11-27 | docs 目录整理：删除 12 项过期/重复/生成物；11 份历史过程记录移入 `docs/process/archive/`；3 份已落地设计稿移入 `docs/archive/`；部署路线图、showcase、导览按分层归位；重写 `docs/process/INDEX.md` 并修正现行文档引用 | `work-log.md` 保留旧路径（历史日志，不回改） |
