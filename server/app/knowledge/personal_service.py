@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +20,17 @@ import frontmatter as fm
 from ..config import settings
 from ..db import database as db
 from ..models.schemas import DocUpsert, ts
+from . import markdown_util
 
 _DOC_FIELDS = ("kind", "title", "content_type", "tags", "category", "public",
-               "source", "version", "doc_meta")
+               "source", "version", "doc_meta",
+               # 动态域（blueprint §5.3 事实源 B）：domain=主域、domains=从属域、related=双向链接
+               "domain", "domains", "related")
+
+# 公开文章统计的进程内缓存：一次遍历全部 Markdown 才能拿到真实字数，
+# 但首页每次加载都会请求，故 60s 内复用；写路径主动失效，避免「刚发布看不到」。
+_PUB_STATS_TTL = 60.0
+_pub_stats_cache: tuple[float, dict[str, Any]] | None = None
 
 
 @dataclass
@@ -40,6 +49,10 @@ class PersonalDoc:
     created_at: str
     updated_at: str
     doc_meta: dict[str, Any]
+    # 域归属与链接（用户意图：落 frontmatter，重建不覆盖）
+    domain: str = ""
+    domains: list[str] = field(default_factory=list)
+    related: list[str] = field(default_factory=list)
 
     @property
     def abs_path(self) -> Path:
@@ -59,13 +72,16 @@ class PersonalDoc:
             "content_type": self.content_type, "tags": self.tags,
             "category": self.category, "public": self.public, "source": self.source,
             "created_at": self.created_at, "updated_at": self.updated_at,
-            "excerpt": _excerpt(self.body, 140), "folder": self.folder,
+            "excerpt": _excerpt(self.body, 140),
+            "words": markdown_util.word_count(self.body) if self.body else 0,
+            "folder": self.folder,
             "cover": self.cover,
+            "domain": self.domain, "domains": self.domains,
         }
 
     def to_full(self) -> dict[str, Any]:
         return {**self.to_list_item(), "content": self.body, "version": self.version,
-                "doc_meta": self.doc_meta}
+                "related": self.related, "doc_meta": self.doc_meta}
 
     def source_ref(self) -> dict[str, Any]:
         return {
@@ -96,8 +112,18 @@ def _write_markdown(doc: PersonalDoc) -> None:
         "content_type": doc.content_type,
         "tags": doc.tags or [], "category": doc.category or "",
         "date": doc.created_at.split("T")[0], "public": bool(doc.public),
+        # created_at / updated_at 必须落盘：否则每次重建索引都会把「读取时刻」当成创建时间，
+        # 建站天数、按月字数等时间口径会全部漂移到今天。
+        "created_at": doc.created_at, "updated_at": doc.updated_at,
         "source": doc.source, "version": doc.version, "synced": False,
     }
+    # 域归属与链接（用户意图，随条目落盘）：空值不写入，保持 frontmatter 精简
+    if doc.domain:
+        meta["domain"] = doc.domain
+    if doc.domains:
+        meta["domains"] = list(doc.domains)
+    if doc.related:
+        meta["related"] = list(doc.related)
     if doc.doc_meta:
         meta["doc_meta"] = doc.doc_meta
     total = body.strip()
@@ -123,6 +149,12 @@ def find_doc_by_title(title: str, kind: str | None = None) -> PersonalDoc | None
     return get_doc(row["id"]) if row is not None else None
 
 
+def invalidate_public_stats() -> None:
+    """写路径主动失效统计缓存（见 public_stats）。"""
+    global _pub_stats_cache
+    _pub_stats_cache = None
+
+
 def create_doc(payload: DocUpsert) -> PersonalDoc:
     settings.ensure_dirs()
     now = ts()
@@ -142,9 +174,13 @@ def create_doc(payload: DocUpsert) -> PersonalDoc:
         created_at=now,
         updated_at=now,
         doc_meta={**(payload.doc_meta or {}), "folder": (payload.folder or "").strip()},
+        domain=(payload.domain or "").strip(),
+        domains=list(dict.fromkeys(payload.domains or [])),
+        related=list(dict.fromkeys(payload.related or [])),
     )
     _write_markdown(doc)
     _index_doc(doc)
+    invalidate_public_stats()
     return doc
 
 
@@ -163,6 +199,9 @@ def update_doc(doc_id: str, payload: DocUpsert) -> PersonalDoc | None:
     doc.source = payload.source or doc.source
     doc.version = (doc.version or 1) + 1
     doc.body = payload.content
+    doc.domain = (payload.domain or "").strip()
+    doc.domains = list(dict.fromkeys(payload.domains or []))
+    doc.related = list(dict.fromkeys(payload.related or []))
     doc.doc_meta = {**(payload.doc_meta or {}), "folder": (payload.folder or "").strip()}
     doc.updated_at = ts()
     doc.rel_path = str(_category_dir(doc.category) / old_path.name)
@@ -170,6 +209,7 @@ def update_doc(doc_id: str, payload: DocUpsert) -> PersonalDoc | None:
     if doc.abs_path != old_path and old_path.exists() and old_path != doc.abs_path:
         old_path.unlink()
     _index_doc(doc)
+    invalidate_public_stats()
     return doc
 
 
@@ -182,6 +222,18 @@ def delete_doc(doc_id: str) -> bool:
     with db.db() as con:
         con.execute("DELETE FROM documents WHERE id=?", (doc_id,))
         con.execute("DELETE FROM fts5_docs WHERE doc_id=?", (doc_id,))
+        # 派生行收尾：域归属（manual+auto）/标签映射/链接（文档删除后均为悬空，须清）
+        con.execute("DELETE FROM domain_members WHERE doc_id=?", (doc_id,))
+        con.execute("DELETE FROM entry_tags WHERE doc_id=?", (doc_id,))
+        con.execute("DELETE FROM links WHERE from_doc=?", (doc_id,))
+        con.execute("UPDATE links SET to_doc=NULL WHERE to_doc=?", (doc_id,))
+    # 软引用的生命周期收尾：文章删除时清理其评论与点赞（局部导入避免循环依赖）
+    try:
+        from .interaction_service import purge_post
+        purge_post(doc_id)
+    except Exception:  # noqa: BLE001 清理失败不影响删除主流程
+        pass
+    invalidate_public_stats()
     return True
 
 
@@ -192,7 +244,8 @@ def get_doc(doc_id: str, include_body: bool = True) -> PersonalDoc | None:
     with db.db() as con:
         row = con.execute(
             "SELECT rel_path,title,kind,type AS content_type,tags,category,public,source,"
-            "version,created_at,updated_at,doc_meta,id FROM documents WHERE id=?",
+            "version,created_at,updated_at,doc_meta,id,domain,domains,related "
+            "FROM documents WHERE id=?",
             (doc_id,),
         ).fetchone()
     if row is not None:
@@ -211,7 +264,9 @@ def get_doc(doc_id: str, include_body: bool = True) -> PersonalDoc | None:
 
 def list_docs(kind: str | None = None, category: str | None = None,
               tag: str | None = None, q: str | None = None,
-              public_only: bool = False, include_body: bool = False) -> list[PersonalDoc]:
+              public_only: bool = False, include_body: bool = False,
+              domain: str | None = None) -> list[PersonalDoc]:
+    """列出条目。`domain` 语义：None=不过滤；""=仅未归类；其他=仅主域等于该名称。"""
     settings.ensure_dirs()
     out: list[PersonalDoc] = []
     for f in settings.kb_dir.rglob("*.md"):
@@ -227,11 +282,111 @@ def list_docs(kind: str | None = None, category: str | None = None,
             continue
         if tag and tag not in d.tags:
             continue
+        if domain is not None and (d.domain or "") != domain:
+            continue
         if q and q.lower() not in (d.title + d.body).lower():
             continue
         out.append(d)
     out.sort(key=lambda d: d.updated_at, reverse=True)
     return out
+
+
+def _bump(bucket: dict[str, dict[str, int]], key: str, words: int) -> None:
+    row = bucket.setdefault(key, {"posts": 0, "words": 0})
+    row["posts"] += 1
+    row["words"] += words
+
+
+def _rows(bucket: dict[str, dict[str, int]]) -> list[dict[str, Any]]:
+    """按文章数降序输出 {k, posts, words}；同数按字数降序，保证结果稳定。"""
+    return [{"k": k, **v} for k, v in
+            sorted(bucket.items(), key=lambda kv: (-kv[1]["posts"], -kv[1]["words"], kv[0]))]
+
+
+def public_stats() -> dict[str, Any]:
+    """公开文章统计（博客侧栏 Stats / 访客建站天数的唯一数据源）。
+
+    为什么放在这里：文章数与字数的唯一事实源是 Markdown 的 public 子集，
+    必须和 /api/blog/meta 走同一趟 list_docs，否则两个接口会给出不同总数。
+    字数只认 markdown_util.word_count，禁止前端用摘要长度估算。
+    """
+    global _pub_stats_cache
+    now = time.time()
+    if _pub_stats_cache and now - _pub_stats_cache[0] < _PUB_STATS_TTL:
+        return _pub_stats_cache[1]
+
+    docs = list_docs(public_only=True, include_body=True)
+    cats: dict[str, dict[str, int]] = {}
+    tags: dict[str, dict[str, int]] = {}
+    types: dict[str, dict[str, int]] = {}
+    monthly: dict[str, dict[str, int]] = {}
+    total_words = 0
+    first_at = ""
+    last_at = ""
+    for d in docs:
+        words = markdown_util.word_count(d.body)
+        total_words += words
+        _bump(cats, d.category or "未分类", words)
+        _bump(types, d.content_type or "article", words)
+        for t in d.tags:
+            _bump(tags, t, words)
+        if len(d.created_at) >= 7:          # 只按创建月统计「哪个月写了多少」
+            _bump(monthly, d.created_at[:7], words)
+        if d.created_at and (not first_at or d.created_at < first_at):
+            first_at = d.created_at
+        if d.updated_at and d.updated_at > last_at:
+            last_at = d.updated_at
+
+    # 近 12 个月补零：前端不再自己拼月份，也避免「没有文章的月份」被悄悄跳过
+    today = date.today()
+    months = []
+    for i in range(11, -1, -1):
+        y = today.year + (today.month - i - 1) // 12
+        m = (today.month - i - 1) % 12 + 1
+        months.append(f"{y:04d}-{m:02d}")
+    monthly_rows = [{"month": mo, "posts": monthly.get(mo, {}).get("posts", 0),
+                     "words": monthly.get(mo, {}).get("words", 0)} for mo in months]
+
+    site_days = 0
+    if first_at:
+        try:
+            site_days = max(0, (today - date.fromisoformat(first_at[:10])).days)
+        except ValueError:                   # 脏数据不阻塞统计，按 0 天处理
+            site_days = 0
+
+    total_posts = len(docs)
+    data = {
+        "total_posts": total_posts,
+        "total_words": total_words,
+        "avg_words": round(total_words / total_posts) if total_posts else 0,
+        "read_minutes": round(total_words / 300) if total_words else 0,
+        "categories": _rows(cats),
+        "tags": _rows(tags),
+        "types": _rows(types),
+        "monthly": monthly_rows,
+        "first_published_at": first_at,
+        "last_updated_at": last_at,
+        "site_days": site_days,
+    }
+    _pub_stats_cache = (now, data)
+    return data
+
+
+def set_doc_domains(doc_id: str, domain: str, domains: list[str]) -> PersonalDoc | None:
+    """仅更新条目的域归属并写回 frontmatter（用户动作 → manual 归属，优先于 auto）。
+
+    与 update_doc 分离：归属调整不应触发「版本 +1 / 分类迁移」等正文编辑语义。
+    """
+    doc = get_doc(doc_id)
+    if doc is None:
+        return None
+    doc.domain = (domain or "").strip()
+    doc.domains = list(dict.fromkeys(domains or []))
+    doc.updated_at = ts()
+    _write_markdown(doc)
+    _index_doc(doc)
+    invalidate_public_stats()
+    return doc
 
 
 def _from_row(row, include_body: bool) -> PersonalDoc:
@@ -242,6 +397,9 @@ def _from_row(row, include_body: bool) -> PersonalDoc:
         public=bool(row["public"]), source=row["source"], version=row["version"],
         body="", created_at=row["created_at"], updated_at=row["updated_at"],
         doc_meta=json.loads(row["doc_meta"] or "{}"),
+        domain=row["domain"] or "",
+        domains=json.loads(row["domains"] or "[]"),
+        related=json.loads(row["related"] or "[]"),
     )
     if include_body:
         p = doc.abs_path
@@ -250,9 +408,20 @@ def _from_row(row, include_body: bool) -> PersonalDoc:
     return doc
 
 
+def _iso(v: Any) -> str:
+    """frontmatter 的日期会被 YAML 解析成 date/datetime 对象，统一回 ISO 字符串。"""
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
+    return str(v).strip()
+
+
 def _load_file(path: Path, include_body: bool = True) -> PersonalDoc:
     post = fm.load(path)
     m: dict[str, Any] = post.metadata or {}
+    # 旧文件只写了 date（日粒度）：created_at/updated_at 退化为该日，而不是「读取时刻」。
+    # 新写入的文件带完整时间戳（见 _write_markdown），下次保存即升级精度。
+    created_at = _iso(m.get("created_at") or m.get("date") or ts())
+    updated_at = _iso(m.get("updated_at") or m.get("date") or created_at)
     doc = PersonalDoc(
         id=str(m.get("id") or uuid.uuid5(uuid.NAMESPACE_URL, str(path))),
         rel_path=str(path.relative_to(settings.kb_dir)),
@@ -265,9 +434,12 @@ def _load_file(path: Path, include_body: bool = True) -> PersonalDoc:
         source=str(m.get("source") or "human"),
         version=int(m.get("version") or 1),
         body=post.content or "",
-        created_at=str(m.get("created_at") or ts()),
-        updated_at=str(m.get("updated_at") or ts()),
+        created_at=created_at,
+        updated_at=updated_at,
         doc_meta=dict(m.get("doc_meta") or {}),
+        domain=str(m.get("domain") or ""),
+        domains=[str(x) for x in (m.get("domains") or []) if str(x).strip()],
+        related=[str(x) for x in (m.get("related") or []) if str(x).strip()],
     )
     if not include_body:
         doc.body = ""
@@ -284,22 +456,42 @@ def _index_doc(doc: PersonalDoc) -> None:
     with db.db() as con:
         con.execute(
             """INSERT INTO documents(id,kind,title,type,tags,category,rel_path,public,source,
-                                    version,created_at,updated_at,body_hash,doc_meta)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                    version,created_at,updated_at,body_hash,doc_meta,
+                                    domain,domains,related)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,title=excluded.title,
                    type=excluded.type,tags=excluded.tags,category=excluded.category,
                    rel_path=excluded.rel_path,public=excluded.public,source=excluded.source,
-                   version=excluded.version,updated_at=excluded.updated_at,
-                   body_hash=excluded.body_hash,doc_meta=excluded.doc_meta""",
+                   version=excluded.version,created_at=excluded.created_at,
+                   updated_at=excluded.updated_at,
+                   body_hash=excluded.body_hash,doc_meta=excluded.doc_meta,
+                   domain=excluded.domain,domains=excluded.domains,related=excluded.related""",
             (doc.id, doc.kind, doc.title, doc.content_type,
              json.dumps(doc.tags, ensure_ascii=False), doc.category, doc.rel_path,
              1 if doc.public else 0, doc.source, doc.version,
              doc.created_at, doc.updated_at, _hash(doc.body),
-             json.dumps(doc.doc_meta, ensure_ascii=False)),
+             json.dumps(doc.doc_meta, ensure_ascii=False),
+             doc.domain, json.dumps(doc.domains, ensure_ascii=False),
+             json.dumps(doc.related, ensure_ascii=False)),
         )
         con.execute("DELETE FROM fts5_docs WHERE doc_id=?", (doc.id,))
         con.execute("INSERT INTO fts5_docs(doc_id,title,body) VALUES(?,?,?)",
                     (doc.id, doc.title, doc.body))
+    # 域归属 / 标签 / 链接的派生同步（失败不影响主索引写入）
+    _sync_derived(doc)
+
+
+def _sync_derived(doc: PersonalDoc) -> None:
+    """条目落盘后同步派生行（manual 归属镜像 / entry_tags / links）。
+
+    放在独立模块并 try 包裹：派生同步是「尽力而为」，任一失败不得回滚事实源写入。
+    """
+    try:
+        from . import domain_index
+        domain_index.sync_doc(doc)
+    except Exception:  # noqa: BLE001 派生同步失败不影响主流程（下次重建可修复）
+        import logging
+        logging.getLogger("boke.personal").exception("sync_derived_failed")
 
 
 def _hash(s: str) -> str:
@@ -317,4 +509,5 @@ def rebuild_index() -> int:
     docs = list_docs(include_body=True)
     for d in docs:
         _index_doc(d)
+    invalidate_public_stats()
     return len(docs)

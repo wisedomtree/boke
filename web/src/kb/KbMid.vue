@@ -1,19 +1,24 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useKbStore } from '@/stores/kb'
 import { useUiStore } from '@/stores/ui'
 import { renderMarkdown, parseToc, wordCount } from '@/utils/markdown'
-import DOMPurify from 'dompurify'
 import Icon from '@/components/Ui/Icon'
 import SettingsPanel from '@/components/Ui/SettingsPanel.vue'
+import SettingsTopBar from '@/components/Ui/SettingsTopBar.vue'
 import DualTrack from '@/components/Ui/DualTrack.vue'
 import ConfirmDialog from '@/components/Ui/ConfirmDialog.vue'
-import { collectApi, type CollectPreview } from '@/api/collect'
+import CollectPreview from './CollectPreview.vue'
+import KbExplorer from './KbExplorer.vue'
+import KbTopBar from './KbTopBar.vue'
+import KbDetailBar from './KbDetailBar.vue'
+import { collectApi } from '@/api/collect'
 import { http } from '@/api/client'
-import { wikiApi, type WikiDetail } from '@/api/llmwiki'
+import { wikiApi, type WikiDetail, type WikiLineage } from '@/api/llmwiki'
 import { graphApi, type GraphOut } from '@/api/graph'
-import KnowledgeMap from '@/kb/KnowledgeMap.vue'
-import type { CollectFile, WikiDoc } from '@/api/types'
+import type { CollectFile } from '@/api/types'
+// 知识地图按需加载（路由懒加载思想）：仅在首次打开「知识地图」页时才拉取组件与图谱数据
+const KnowledgeMap = defineAsyncComponent(() => import('@/kb/KnowledgeMap.vue'))
 
 // 编辑器引擎开关（D-5）：milkdown 为默认，'vditor' 一行回退（迁移期双依赖共存，P3 后移除 vditor）
 const EDITOR_ENGINE = 'milkdown' as const
@@ -32,8 +37,8 @@ const isNew = computed(() => kb.current && !kb.current.id)
 const rendered = computed(() => (kb.current ? renderMarkdown(kb.current.content || '') : ''))
 const wc = computed(() => (kb.current ? wordCount(kb.current.content || '') : 0))
 const rm = computed(() => Math.max(1, Math.round(wc.value / 300)))
-const chunkTotal = computed(() => kb.wikiDocs.reduce((s, w) => s + (w.chunk_count || 0), 0))
-const selWiki = computed(() => kb.wikiDocs.find((w) => w.name === kb.wikiSel) || null)
+// 词条选择以 id 为键：真实子目录下同名文件可能出现在不同文件夹，name 不再唯一
+const selWiki = computed(() => kb.wikiDocs.find((w) => w.id === kb.wikiSel) || null)
 // 整理后词条：按 wiki_title 匹配真实正文（后端 /llmwiki/wiki 返回 title+content）
 const selEntry = computed(() => {
   if (!selWiki.value) return null
@@ -51,7 +56,8 @@ async function onWikiUpload(ev: Event) {
   if (!f) return
   wikiBusy.value = 'import'
   try {
-    const r = await wikiApi.ingest(f)
+    // 导入落到当前打开的 LLMwiki 文件夹（未归类=raw 根目录）
+    const r = await wikiApi.ingest(f, 'auto', kb.wikiFolder || '')
     await Promise.all([kb.loadWiki(), kb.loadWikiEntries()])
     const n = (r && (r as { accepted?: number }).accepted) || 0
     ui.toast(n > 0 ? `已导入 LLMwiki：${n} 个文件` : '没有可导入的文件（支持 md/txt/pdf）')
@@ -124,22 +130,61 @@ function confirmDeleteCurrent() {
     run: async () => { await kb.removeCurrent(); ui.toast('记录已删除') },
   }
 }
+// 二级页 → 返回文件夹浏览器：有未保存修改时先确认，避免静默丢失
+function backRec() {
+  if (!kb.current) return
+  if (kb.dirty) {
+    cnf.value = {
+      t: '放弃未保存的修改',
+      m: '返回文件夹会丢弃当前未保存的修改。',
+      danger: true,
+      run: async () => { kb.closeDoc() },
+    }
+    return
+  }
+  kb.closeDoc()
+}
 
-// ---- 知识地图：中栏「阅读 · 知识地图」子导航（内联 SVG，数据足够才渲染入口）----
+// ---- 顶栏「新建」：落到当前打开的记录文件夹（总览/未归类 = 根目录）----
+function newRecDoc() {
+  kb.createDraft(kb.recFolderId)
+}
+
+// ---- LLMwiki 子视图：阅读 / 知识地图 ----
+// 第58轮删除「时间线」：它只是把阅读列表按日重排，不产生新信息（用户判定无用），
+// 站内也不再加「日志」（用户明确不需要）。
+const wikiTab = ref<'read' | 'map'>('read')
+const graphMode = ref<'entry' | 'domain'>('entry')
 const mapData = ref<GraphOut | null>(null)
-const mapTab = ref(false)
 const mapBusy = ref(false)
-const graphReady = computed(() => !!mapData.value && mapData.value.nodes.length >= 3 && mapData.value.edges.length >= 2)
-async function loadGraph() {
-  try { mapData.value = await graphApi.get() } catch { mapData.value = null }
+// 入口可见性：只要还有词条或活跃域，就给「知识地图」页签（用户第58轮明确要图谱能力）。
+// 数据不足时在页内给「重建图谱」引导——把页签藏起来等于告诉用户「没有这个功能」。
+const hasDomains = computed(() => kb.domains.length > 0)
+const mapAvailable = computed(() => kb.wikiDocs.length > 0 || hasDomains.value)
+async function loadGraph(mode = graphMode.value) {
+  try { mapData.value = mode === 'domain' ? await graphApi.domains() : await graphApi.get() }
+  catch { mapData.value = null }
 }
 async function refreshGraph() {
   mapBusy.value = true
-  try { mapData.value = await graphApi.rebuild() } catch { /* 保持现状 */ }
+  // 域视图为派生投影，随域/成员变化自动反映，无需重建
+  try { mapData.value = graphMode.value === 'domain' ? await graphApi.domains() : await graphApi.rebuild() }
+  catch { /* 保持现状 */ }
   mapBusy.value = false
 }
-watch(g, (v) => { if (v === 'wiki') void loadGraph() })
-watch(mapTab, (v) => { if (v && !mapData.value) void loadGraph() })
+watch(graphMode, (m) => { void loadGraph(m) })
+watch(wikiTab, (v) => { if (v === 'map' && !mapData.value) void loadGraph() })
+watch(g, (v) => { if (v === 'wiki') wikiTab.value = 'read' })
+
+// ---- 血缘（P5）：来源类型 + Raw→Wiki 阶段轨迹（随选中词条加载，只读派生）----
+const lineage = ref<WikiLineage | null>(null)
+const lineageBusy = ref(false)
+async function loadLineage(id: string) {
+  lineageBusy.value = true
+  try { lineage.value = await wikiApi.lineage(id) } catch { lineage.value = null }
+  lineageBusy.value = false
+}
+const originLabel: Record<string, string> = { record: '我的记录', collect: '收集文件', upload: '本地上传' }
 
 // ---- 词条详情面板：原始依据 + 关联知识 + 置信度（编译轨数据） ----
 const detail = ref<WikiDetail | null>(null)
@@ -148,7 +193,11 @@ const detailOpen = ref(false)
 watch(selWiki, async (w) => {
   detail.value = null
   detailOpen.value = false
-  if (!w || w.status !== 'ready') return
+  lineage.value = null
+  if (!w) return
+  // 血缘为派生投影（来源类型 + Raw→Wiki 阶段），与 status 无关，始终尝试加载
+  void loadLineage(w.id)
+  if (w.status !== 'ready') return
   detailBusy.value = true
   try { detail.value = await wikiApi.detail(w.id) } catch { detail.value = null }
   detailBusy.value = false
@@ -156,7 +205,7 @@ watch(selWiki, async (w) => {
 function toggleDetail() { detailOpen.value = !detailOpen.value }
 function pickRelated(docId: string) {
   const w = kb.wikiDocs.find((x) => x.id === docId)
-  if (w) kb.selectWiki(w.name)
+  if (w) kb.selectWiki(w.id)
 }
 
 // 标签输入（本地缓冲，失焦/回车写回）
@@ -176,9 +225,6 @@ function commitTags() {
 // 非“我写的”时退出编辑态，避免误改
 watch(g, (v) => { if (v !== 'mine') kb.editing = false })
 
-// 摄入中文件集（驱动卡片/预览「摄入中」状态流转）
-const ingesting = computed<Set<string>>(() => new Set(kb.collectIngesting))
-
 // 格式图标统一为品牌色系（与 KbLeft 同表，沿品牌紫→蓝→青铺开，随主题切换）
 const fmtDot: Record<string, string> = {
   pdf: 'var(--brand)',
@@ -189,7 +235,6 @@ const fmtDot: Record<string, string> = {
   xls: 'color-mix(in srgb, var(--brand-3) 55%, var(--brand-2))',
   web: 'var(--teal)',
 }
-function fmtGrad(w: WikiDoc) { return fmtDot[w.format] || 'var(--brand-2)' }
 function statusLabel(s: string) {
   return { pending: '待索引', indexing: '索引中', ready: '就绪', failed: '失败' }[s] || s
 }
@@ -226,6 +271,23 @@ async function publishAndCompile() {
   }
 }
 
+// ---- 记录也是 LLMwiki 的原料：阅读页直接摄入，与收集共用同一条管线 ----
+// 发布联动编译仍保留（发布即入库）；这个入口让「先攒原料、稍后统一入库」成立。
+const recIngestBusy = ref(false)
+async function ingestRecord() {
+  if (!kb.current) return
+  recIngestBusy.value = true
+  try {
+    const r = await wikiApi.ingestSource('record', kb.current.id, '')
+    await kb.loadWiki()
+    ui.toast(r.chunk_count ? `已摄入 LLMwiki（${r.chunk_count} 分块）` : '已摄入 LLMwiki')
+  } catch {
+    ui.toast('摄入失败，请稍后重试')
+  } finally {
+    recIngestBusy.value = false
+  }
+}
+
 // ---- N21：Markdown 语法速查（弹出窗口）----
 const mdHelp = ref(false)
 const MD_SNIPPETS: { title: string; code: string; desc: string }[] = [
@@ -235,6 +297,9 @@ const MD_SNIPPETS: { title: string; code: string; desc: string }[] = [
   { title: '任务清单', code: '- [x] 已完成\n- [ ] 待办', desc: '勾选清单' },
   { title: '引用', code: '> 这是一段引用', desc: '引用他人的话' },
   { title: '行内代码', code: '`const a = 1`', desc: '行内代码片段' },
+  { title: '高亮', code: '==重点句==', desc: '荧光底色标记' },
+  { title: '文字颜色', code: '{rose|红字} {blue|蓝字} {green|绿字} {amber|橙字} {gray|灰字}',
+    desc: '五色可选：rose / blue / green / amber / gray' },
   { title: '代码块', code: '```python\nprint("hi")\n```', desc: '支持多种语言高亮' },
   { title: '链接', code: '[文字](boke://doc/ID)', desc: '支持知识库内部跳转' },
   { title: '图片', code: '![描述](https://…/a.png)', desc: '插入图片' },
@@ -255,20 +320,50 @@ function onDocKeyEsc(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onDocKeyEsc))
 onBeforeUnmount(() => window.removeEventListener('keydown', onDocKeyEsc))
 
-// ---- 收集：选中 / 上传 / 转存 / 摄入 / 预览 ----
+// ---- 收集：选中 / 上传 / 转存 / 摄入（内容预览由 CollectPreview 组件自持） ----
 // 选中收藏文件挂在 store（左栏/中栏共用），这里以计算属性驱动预览
 const selCollect = computed(() => kb.selectedCollect)
 const collectBusy = ref('')
 const uploadInput = ref<HTMLInputElement | null>(null)
-const collectPreview = ref<CollectPreview | null>(null)
-const collectPreviewBusy = ref(false)
-watch(selCollect, async (c) => {
-  if (!c) { collectPreview.value = null; return }
-  collectPreviewBusy.value = true
-  try { collectPreview.value = await collectApi.content(c.path) }
-  catch { collectPreview.value = null }
-  collectPreviewBusy.value = false
-})
+
+// ---- 归一化：原始文件 → LLM 可读 Markdown（首次打开详情时懒转换）----
+// 收集的价值不在「存了文件」，而在「转成可被 RAG/图谱消费的 md」，
+// 所以详情页把两种产物并列：原始预览保真，Markdown 页签给出模型实际读到的内容。
+const cfTab = ref<'raw' | 'md'>('raw')
+const cfMd = ref('')
+const cfMdState = ref('')
+const cfMdReason = ref('')
+const cfMdBusy = ref(false)
+const MD_TEXT: Record<string, string> = {
+  native: '原文即 Markdown，无需转换',
+  ready: '已生成 Markdown',
+  missing: '尚未转换',
+  unsupported: '该格式不转换',
+  error: '转换失败',
+}
+async function loadCollectMd(force = false) {
+  const c = selCollect.value
+  if (!c || cfMdBusy.value) return
+  cfMdBusy.value = true
+  try {
+    const r = await collectApi.normalize(c.path, force)
+    cfMdState.value = r.status
+    cfMdReason.value = r.reason
+    cfMd.value = r.text || ''
+  } catch (e) {
+    cfMdState.value = 'error'
+    cfMdReason.value = (e as Error)?.message || '转换失败'
+  } finally {
+    cfMdBusy.value = false
+  }
+}
+watch(() => selCollect.value?.path, (p) => {
+  cfTab.value = 'raw'
+  cfMd.value = ''
+  cfMdState.value = ''
+  cfMdReason.value = ''
+  if (p) void loadCollectMd()
+}, { immediate: true })
 
 function onPickUpload() { uploadInput.value?.click() }
 const uploadBusy = ref(false)
@@ -279,7 +374,8 @@ async function onUploadChange(ev: Event) {
   if (!files.length) return
   uploadBusy.value = true
   try {
-    const r = await kb.uploadCollectFiles(files)
+    // 上传落到当前打开的收集文件夹（未归类=collect 根目录）
+    const r = await kb.uploadCollectFiles(files, kb.collectFolder || '')
     ui.toast(r.fail.length
       ? `上传 ${r.ok.length} 成功 / ${r.fail.length} 失败（${r.fail[0]}）`
       : `已上传 ${r.ok.length} 个文件到收集`)
@@ -390,9 +486,13 @@ function clearCover() {
 </script>
 
 <template>
-  <div class="kb-main">
+  <!-- mid-body：知识库中栏是「统一中区」的内容层，只负责显隐；
+       矩形（宽 + 高）由 .k-mid.mid-face 上的 useMidMorph 补间（见 KbView / app.css） -->
+  <div class="kb-main mid-body">
     <!-- 设置：中栏显示配置表单（v-if 强互斥：任一时刻中栏仅存在一个视图，彻底消除阅读区残留） -->
     <div v-if="g === 'settings'" class="kb-view">
+      <!-- 子页签上移到中栏顶栏（不再在内容区另起一块 + sticky），与知识库浏览器共用同一条功能顶栏 -->
+      <SettingsTopBar />
       <SettingsPanel />
     </div>
 
@@ -400,26 +500,30 @@ function clearCover() {
     <div v-else-if="g === 'mine'" class="kb-view">
       <!-- 编辑器仅在「记录」分组激活时渲染，避免与设置视图并存（Vditor 全屏/图片预览等 fixed 层不会残留在设置页上） -->
       <template v-if="g === 'mine' && kb.current && kb.editing">
-        <div class="kb-ed-head">
-          <div class="crumbs">
-            <span>我写的</span><span>/</span>
-            <b>{{ isNew ? '新建文档' : kb.current.title || '未命名' }}</b>
-          </div>
-          <div style="flex:1"></div>
-          <span class="k-st" :class="kb.current.public ? 'on' : 'off'">
-            <span class="dot-pub" v-if="kb.current.public"></span>{{ kb.current.public ? '已发布' : '草稿' }}
-          </span>
-          <button class="btn btn-ghost" @click="confirmPublicToggle">
-            <Icon :name="iconOf(kb.current.public)" :size="14" />
-            {{ kb.current.public ? '转为私密' : '发布到博客' }}
-          </button>
-          <button class="btn btn-primary" :disabled="publishBusy || kb.saving" @click="confirmPublishCompile" title="公开到博客并编译进 LLMwiki">
-            <Icon name="kb" :size="14" />{{ publishBusy ? '编译中…' : '发布并编译' }}
-          </button>
-          <button class="btn btn-ghost" :disabled="kb.saving || !kb.dirty" @click="kb.save()">
-            <Icon name="check" :size="14" />{{ kb.saving ? '保存中…' : '保存' }}
-          </button>
-        </div>
+        <KbDetailBar
+          :title="isNew ? '新建文档' : kb.current.title || '未命名'"
+          :subtitle="kb.current.category || '未分类'"
+          back-title="返回文件夹列表"
+          @back="backRec">
+          <!-- 命令顺序按使用频率：保存最左，其次发布并编译，最后才是状态切换 -->
+          <template #actions>
+            <button class="btn btn-ghost" :disabled="kb.saving || !kb.dirty" @click="kb.save()">
+              <Icon name="check" :size="14" />{{ kb.saving ? '保存中…' : '保存' }}
+            </button>
+            <button class="btn btn-primary" :disabled="publishBusy || kb.saving" @click="confirmPublishCompile" title="公开到博客并编译进 LLMwiki">
+              <Icon name="kb" :size="14" />{{ publishBusy ? '编译中…' : '发布并编译' }}
+            </button>
+            <button class="btn btn-ghost" @click="confirmPublicToggle">
+              <Icon :name="iconOf(kb.current.public)" :size="14" />
+              {{ kb.current.public ? '转为私密' : '发布到博客' }}
+            </button>
+          </template>
+          <template #meta>
+            <span class="k-st" :class="kb.current.public ? 'on' : 'off'">
+              <span class="dot-pub" v-if="kb.current.public"></span>{{ kb.current.public ? '已发布' : '草稿' }}
+            </span>
+          </template>
+        </KbDetailBar>
         <div class="ed-tool">
           <span class="ft-chip">{{ kb.current.content_type }}</span>
           <input v-model="kb.current.title" class="ed-mini" placeholder="标题" @input="kb.markDirty()" />
@@ -466,44 +570,49 @@ function clearCover() {
 
       <template v-else-if="kb.current">
         <div class="reader">
-          <div class="reader-top">
-            <div class="reader-ic" :style="{ background: 'linear-gradient(135deg,var(--brand),color-mix(in srgb, var(--brand) 70%, var(--brand-2)))' }">
-              <Icon :name="iconOf(kb.current.public)" :size="20" />
-            </div>
-            <div style="flex:1;min-width:0">
-              <div class="reader-ttl">{{ kb.current.title || '未命名' }}</div>
-              <div class="reader-met">{{ kb.current.category || '未分类' }} · {{ wc }} 字 · {{ rm }} 分钟</div>
-            </div>
-            <span class="pill" :class="kb.current.public ? 'pill-green' : 'pill-gray'">
-              {{ kb.current.public ? '公开' : '私密' }}
-            </span>
-            <button class="icon-btn" title="编辑" @click="kb.setEditing(true)"><Icon name="pencil" :size="16" /></button>
-            <button class="icon-btn del" title="删除记录" @click="confirmDeleteCurrent"><Icon name="close" :size="16" /></button>
-          </div>
+          <KbDetailBar
+            :title="kb.current.title || '未命名'"
+            :subtitle="`${kb.current.category || '未分类'} · ${wc} 字 · ${rm} 分钟`"
+            back-title="返回文件夹列表"
+            @back="backRec">
+            <template #lead>
+              <div class="reader-ic" :style="{ background: 'linear-gradient(135deg,var(--brand),color-mix(in srgb, var(--brand) 70%, var(--brand-2)))' }">
+                <Icon :name="iconOf(kb.current.public)" :size="16" />
+              </div>
+            </template>
+            <template #actions>
+              <button class="btn btn-ghost" @click="kb.setEditing(true)"><Icon name="pencil" :size="14" />编辑</button>
+              <button class="btn btn-ghost" :disabled="recIngestBusy" @click="ingestRecord">
+                <Icon name="kb" :size="14" />{{ recIngestBusy ? '摄入中…' : '摄入 LLMwiki' }}
+              </button>
+            </template>
+            <template #meta>
+              <span class="pill" :class="kb.current.public ? 'pill-green' : 'pill-gray'">
+                {{ kb.current.public ? '公开' : '私密' }}
+              </span>
+              <div class="rd-ops">
+                <button class="icon-btn del" title="删除记录" @click="confirmDeleteCurrent"><Icon name="close" :size="15" /></button>
+              </div>
+            </template>
+          </KbDetailBar>
           <div class="reader-pages"><div class="md-doc" v-html="rendered"></div></div>
         </div>
       </template>
+      <!-- 浏览器：左栏选中文件夹后，中栏列出该文件夹下的记录（顶栏工具 + 列表/网格） -->
+      <template v-else-if="kb.recFolder !== null">
+        <KbTopBar group="mine" @new="newRecDoc" />
+        <KbExplorer group="mine" />
+      </template>
       <div v-else class="kb-view-empty">
-        <div class="empty"><div class="big">📄</div>从左侧选择或新建一篇文档</div>
+        <div class="empty"><div class="big">📁</div>从左侧选择文件夹，查看其中的文档</div>
       </div>
     </div>
 
     <!-- 收集：不是我写的 -->
     <div v-else-if="g === 'other'" class="kb-view" @dragover.prevent @drop="onDropUpload">
-      <div class="reader-top">
-        <div class="reader-ic" style="background:linear-gradient(135deg,var(--brand-2),color-mix(in srgb, var(--brand-2) 68%, var(--brand-3)))"><Icon name="folder" :size="20" /></div>
-        <div style="flex:1;min-width:0">
-          <div class="reader-ttl">收集 · 不是我写的</div>
-          <div class="reader-met">外部来源统一入口：Word / PDF / PPT / Excel / 网页</div>
-        </div>
-        <button class="btn btn-ghost" :disabled="!!collectBusy || uploadBusy" @click="toggleWebInput" title="收藏网页链接（web 类型）">
-          <Icon name="link" :size="14" />收藏 URL
-        </button>
-        <button class="btn btn-ghost" :disabled="!!collectBusy || uploadBusy" @click="onPickUpload" title="支持多选与拖拽">
-          <Icon name="plus" :size="14" />{{ uploadBusy || collectBusy === 'upload' ? '上传中…' : '上传' }}
-        </button>
-        <input ref="uploadInput" type="file" multiple style="display:none" @change="onUploadChange" />
-      </div>
+      <!-- 选中文件后进入预览二级页：浏览顶栏让位给统一的 52px 详情栏 -->
+      <KbTopBar v-if="!selCollect" group="other" @web="toggleWebInput" @upload="onPickUpload" />
+      <input ref="uploadInput" type="file" multiple style="display:none" @change="onUploadChange" />
 
       <div v-if="showWebInput" class="web-input">
         <div class="web-head">
@@ -520,118 +629,113 @@ function clearCover() {
         <div class="web-hint">仅保存链接与元信息（不抓取全文），离线或目标不可达时自动用主机名兜底。</div>
       </div>
 
-      <div v-if="selCollect" class="cf-detail">
-        <div class="cf-detail-head">
+      <!-- 预览二级页：文件身份、返回与操作全部收进同一条 52px 详情栏（不再自建两行头） -->
+      <KbDetailBar v-if="selCollect"
+        :title="selCollect.name"
+        :subtitle="`${selCollect.path}${selCollect.size > 0 ? ' · ' + Math.max(1, Math.round(selCollect.size / 1024)) + ' KB' : ''}`"
+        back-title="返回文件列表"
+        @back="kb.selectCollect(null)">
+        <template #lead>
           <span class="cf-ic" :style="{ background: fmtDot[selCollect.format] || '#5A5C6E' }">{{ selCollect.format.slice(0, 3).toUpperCase() }}</span>
-          <div style="flex:1;min-width:0">
-            <div class="cf-nm">{{ selCollect.name }}</div>
-            <div class="cf-mt">{{ selCollect.path }} · {{ selCollect.size > 0 ? Math.max(1, Math.round(selCollect.size / 1024)) + ' KB' : '' }}</div>
-          </div>
-          <button class="icon-btn" @click="kb.selectCollect(null)"><Icon name="close" :size="14" /></button>
-        </div>
-        <div class="cf-detail-ops">
+        </template>
+        <template #actions>
           <template v-if="selCollect.format === 'web'">
             <button class="btn btn-primary" @click="openWebLink(selCollect)">
               <Icon name="link" :size="14" />打开链接
             </button>
           </template>
           <template v-else>
-            <button class="btn btn-ghost" :disabled="!!collectBusy" @click="importToKb">
+            <button class="btn btn-ghost" :disabled="!!collectBusy || selCollect.md_status === 'unsupported'"
+              :title="selCollect.md_status === 'unsupported' ? '该格式不支持转换，无法转存' : ''" @click="importToKb">
               <Icon name="note" :size="14" />{{ collectBusy === 'kb' ? '转存中…' : '转存为记录' }}
             </button>
-            <button class="btn btn-primary" :disabled="!!collectBusy" @click="importToWiki">
+            <button class="btn btn-primary" :disabled="!!collectBusy || selCollect.md_status === 'unsupported'"
+              :title="selCollect.md_status === 'unsupported' ? '该格式不支持转换，无法摄入' : ''" @click="importToWiki">
               <Icon name="kb" :size="14" />{{ collectBusy === 'wiki' ? '摄入中…' : '摄入 LLMwiki' }}
             </button>
           </template>
+        </template>
+      </KbDetailBar>
+
+      <!-- 两种产物并列：原始保真 vs 归一化 Markdown（模型实际读到的内容）。
+           转换在首次打开时自动进行，这里只负责切换与状态提示。 -->
+      <div v-if="selCollect" class="cf-tabsbar">
+        <div class="cf-tabs">
+          <button :class="{ on: cfTab === 'raw' }" @click="cfTab = 'raw'">原始预览</button>
+          <button :class="{ on: cfTab === 'md' }" @click="cfTab = 'md'">
+            Markdown
+            <span v-if="cfMdBusy" class="spin cf-tab-spin"></span>
+          </button>
         </div>
+        <span class="cf-md-state" :class="cfMdState">
+          {{ MD_TEXT[cfMdState] || (cfMdBusy ? '正在转换…' : '') }}
+        </span>
       </div>
 
-      <!-- 选中文件的内容预览（真实文本渲染；二进制格式给提示） -->
-      <div v-if="selCollect" class="cf-preview">
-        <div class="cf-pv-head">预览 · {{ selCollect.name }}
-          <span v-if="collectPreviewBusy" class="cf-pv-busy">加载中…</span>
+      <!-- 选中文件的内容预览：原始按类型分派渲染；Markdown 展示归一化后的模型可读文本 -->
+      <CollectPreview v-if="selCollect && cfTab === 'raw'" :file="selCollect" />
+      <div v-else-if="selCollect" class="cf-mdpane">
+        <div v-if="cfMdBusy" class="cf-md-empty"><span class="spin"></span>正在转换为 Markdown…</div>
+        <div v-else-if="cfMdState === 'unsupported' || cfMdState === 'error'" class="cf-md-empty">
+          {{ cfMdReason || MD_TEXT[cfMdState] || '无法转换' }}
         </div>
-        <div v-if="collectPreview && collectPreview.preview" class="cf-pv-body">
-          <div v-if="collectPreview.format === 'html' || collectPreview.format === 'htm'" class="md-doc"
-              v-html="DOMPurify.sanitize(collectPreview.text, { USE_PROFILES: { html: true }, FORBID_TAGS: ['style','script','iframe','form','input','button'], FORBID_ATTR: ['style','onerror','onload','onclick','srcdoc'] })"></div>
-          <div v-else class="md-doc" v-html="renderMarkdown(collectPreview.text || '')"></div>
-        </div>
-        <div v-else-if="collectPreview && !collectPreview.preview" class="cf-pv-na">
-          <div class="big">📎</div>
-          <b>.{{ (collectPreview.format || selCollect.format).toUpperCase() }}</b> 为二进制 / 富文本格式，暂不支持在线预览，
-          <br />可「转存为记录」或「摄入 LLMwiki」后在知识库中查看内容。
-        </div>
-        <div v-else-if="!collectPreviewBusy" class="cf-pv-na">
-          <div class="big">📄</div>文件为空或无法读取。
-        </div>
+        <div v-else-if="!cfMd" class="cf-md-empty">暂无 Markdown 内容</div>
+        <div v-else class="md-doc cf-md" v-html="renderMarkdown(cfMd)"></div>
       </div>
 
-      <div class="collect-grid">
-        <div v-for="c in kb.collects" :key="c.path" class="cfile"
-          :class="{ active: selCollect?.path === c.path, ingesting: ingesting.has(c.path) }"
-          :title="ingesting.has(c.path) ? '正在摄入 LLMwiki…' : ''" @click="kb.selectCollect(c)">
-          <span class="cf-ic" :style="{ background: fmtDot[c.format] || '#5A5C6E' }">{{ c.format.slice(0, 3).toUpperCase() }}</span>
-          <div class="cf-bd">
-            <div class="cf-nm">{{ c.name }}</div>
-            <div class="cf-mt">{{ c.format.toUpperCase() }} · {{ c.size > 0 ? Math.max(1, Math.round(c.size / 1024)) + ' KB' : '本地文件' }}</div>
-            <DualTrack v-if="!ingesting.has(c.path)" :indexed="!!c.in_wiki" :compiled="!!c.compiled" />
-            <span v-else class="cf-ing"><span class="spin"></span>摄入中 · 解析/分块/向量化</span>
-          </div>
-          <span class="cf-go"><Icon name="arrow-r" :size="14" /></span>
-        </div>
-      </div>
+      <!-- 浏览器：左栏文件夹 → 中栏文件列表（搜索 / 排序 / 列表-网格），点文件再进预览 -->
+      <KbExplorer v-if="!selCollect" group="other" />
     </div>
 
     <!-- LLMwiki：词条列表在左栏，中栏为阅读区（全宽），展示真实整理正文 -->
     <div v-else-if="g === 'wiki'" class="kb-view">
+      <!-- 顶栏收拢所有功能性内容：页签（阅读/知识地图）+ 面包屑/搜索/排序/视图 + 导入。
+           browsable 只表示「是否在二级阅读页」：地图模式也保留面包屑，
+           否则页签会因面包屑消失而整组左移（工具是否显示由 wikiTab==='map' 单独排除）。 -->
+      <KbTopBar group="wiki" :wiki-tab="wikiTab" :browsable="!selWiki" :detail="!!selWiki"
+        :map-available="mapAvailable" :map-nodes="mapData && graphMode === 'entry' ? mapData.nodes.length : undefined"
+        @update:wiki-tab="wikiTab = $event" @import="wikiUploadInput?.click()" @back="kb.selectWiki('')" />
+      <input ref="wikiUploadInput" type="file" style="display:none" @change="onWikiUpload" />
       <div class="wiki">
-        <div class="wiki-top">
-          <div style="display:flex;align-items:center;gap:10px">
-            <span class="reader-ic" style="width:34px;height:34px;background:linear-gradient(135deg,var(--brand-3),color-mix(in srgb, var(--brand-3) 70%, var(--brand-2)))"><Icon name="kb" :size="17" /></span>
-            <b style="font-size:14px">LLMwiki</b>
-          </div>
-          <div class="wiki-stats">
-            <div class="ws"><div class="n">{{ kb.wikiDocs.length }}</div><div class="l">文档</div></div>
-            <div class="ws"><div class="n">{{ chunkTotal }}</div><div class="l">分块</div></div>
-          </div>
-          <div style="flex:1"></div>
-          <button class="btn btn-primary" style="padding:6px 14px;flex:none" :disabled="!!wikiBusy" @click="wikiUploadInput?.click()">
-            <Icon name="plus" :size="13" />{{ wikiBusy === 'import' ? '导入中…' : '导入' }}
-          </button>
-          <input ref="wikiUploadInput" type="file" style="display:none" @change="onWikiUpload" />
-        </div>
-        <div class="wiki-sub">
-          <button class="wiki-sub-btn" :class="{ active: !mapTab }" @click="mapTab = false">
-            <Icon name="note" :size="12" />阅读
-          </button>
-          <button v-if="graphReady" class="wiki-sub-btn" :class="{ active: mapTab }" @click="mapTab = true">
-            <Icon name="kb" :size="12" />知识地图
-            <span v-if="mapData" class="ws-map">{{ mapData.nodes.length }} 节点</span>
-          </button>
-        </div>
         <div class="wiki-read">
-          <template v-if="mapTab && mapData">
+          <template v-if="wikiTab === 'map'">
             <div class="kmap-wrap">
-              <KnowledgeMap :graph="mapData" />
+              <!-- 域折叠：先聚合成域节点（规模可控），再展开条目级图谱 -->
+              <div v-if="hasDomains" class="map-mode">
+                <button class="mm-btn" :class="{ on: graphMode === 'entry' }" @click="graphMode = 'entry'">条目</button>
+                <button class="mm-btn" :class="{ on: graphMode === 'domain' }" @click="graphMode = 'domain'">域</button>
+              </div>
+              <KnowledgeMap v-if="mapData" :graph="mapData" />
+              <!-- 图谱数据为空时不再退回阅读列表（那会让用户以为页签点坏了），改为空态 + 重建引导 -->
+              <div v-else class="kb-view-empty">
+                <div class="empty">
+                  <div class="big">🕸️</div>
+                  {{ mapBusy ? '正在读取图谱…' : '暂无图谱数据：词条与关联积累后会在这里连成网络' }}
+                  <button class="btn btn-ghost" style="margin-top:10px" :disabled="mapBusy" @click="refreshGraph">
+                    <Icon name="undo" :size="13" />{{ mapBusy ? '处理中…' : '重建图谱' }}
+                  </button>
+                </div>
+              </div>
               <button class="btn btn-ghost kmap-rebuild" :disabled="mapBusy" @click="refreshGraph">
-                <Icon name="undo" :size="13" />{{ mapBusy ? '重建中…' : '重建图谱' }}
+                <Icon name="undo" :size="13" />{{ mapBusy ? '处理中…' : (graphMode === 'domain' ? '刷新' : '重建图谱') }}
               </button>
             </div>
           </template>
           <template v-else>
-          <div v-if="selWiki" class="wr-head">
-            <div style="flex:1;min-width:0">
-              <div class="t">{{ selWiki.wiki_title || selWiki.name }}</div>
-              <div class="s">{{ selWiki.format.toUpperCase() }} · {{ selWiki.chunk_count }} 个分块 · 来源 {{ selWiki.name }}</div>
-            </div>
-            <span class="pill" :class="selWiki.status === 'ready' ? 'pill-green' : 'pill-gray'">{{ statusLabel(selWiki.status) }}</span>
-            <DualTrack :status="selWiki.status" :compiled="selWiki.compiled" />
-            <button v-if="selWiki.status === 'ready'" class="icon-btn" :class="{ on: detailOpen }" title="详情"
-              @click="toggleDetail"><Icon :name="detailOpen ? 'close' : 'doc'" :size="15" /></button>
-            <button class="icon-btn" title="重新摄入" :disabled="!!wikiBusy" @click="reingestNow"><Icon name="undo" :size="15" /></button>
-            <button class="icon-btn" title="删除词条" :disabled="!!wikiBusy" @click="removeWikiNow"><Icon name="close" :size="15" /></button>
-          </div>
-          <div v-else class="wr-head"><div class="t">词条阅读</div><div class="s">从左侧词条列表选择一篇，这里会展示整理后的正文内容</div></div>
+          <KbDetailBar v-if="selWiki" hide-back
+            :title="selWiki.wiki_title || selWiki.name"
+            :subtitle="`${selWiki.format.toUpperCase()} · ${selWiki.chunk_count} 个分块 · 来源 ${selWiki.name}`">
+            <template #meta>
+              <span class="pill" :class="selWiki.status === 'ready' ? 'pill-green' : 'pill-gray'">{{ statusLabel(selWiki.status) }}</span>
+              <DualTrack :status="selWiki.status" :compiled="selWiki.compiled" />
+              <div class="wr-ops">
+                <button v-if="selWiki.status === 'ready'" class="icon-btn" :class="{ on: detailOpen }" title="详情"
+                  @click="toggleDetail"><Icon :name="detailOpen ? 'close' : 'doc'" :size="15" /></button>
+                <button class="icon-btn" title="重新摄入" :disabled="!!wikiBusy" @click="reingestNow"><Icon name="undo" :size="15" /></button>
+                <button class="icon-btn del-wiki" title="删除词条" :disabled="!!wikiBusy" @click="removeWikiNow"><Icon name="close" :size="15" /></button>
+              </div>
+            </template>
+          </KbDetailBar>
 
           <!-- 词条详情抽屉：置信度 + 原始依据(chunks) + 关联知识 -->
           <div v-if="selWiki && detailOpen" class="wr-detail">
@@ -670,6 +774,28 @@ function clearCover() {
                 </div>
               </div>
 
+              <!-- 血缘（P5）：来源类型 + Raw→Wiki 阶段轨迹（由 superseded 派生，只读） -->
+              <div v-if="lineage" class="wr-det-sec">
+                <span class="wr-det-t"><Icon name="link" :size="12" />血缘</span>
+                <div class="lin">
+                  <div class="lin-origin">
+                    <span class="lin-badge">{{ originLabel[lineage.origin] || lineage.origin }}</span>
+                    <span class="lin-ref" :title="lineage.source_path">{{ lineage.origin_ref || lineage.source_path || '—' }}</span>
+                  </div>
+                  <div class="lin-flow">
+                    <span class="lin-node">原文 <em>{{ lineage.stages.raw }}</em></span>
+                    <span class="lin-arrow">→</span>
+                    <span class="lin-node" :class="{ dim: lineage.stages.raw_superseded > 0 }">直切 <em>{{ lineage.stages.raw_superseded > 0 ? '已取代' : '有效' }}</em></span>
+                    <span class="lin-arrow">→</span>
+                    <span class="lin-node" :class="{ on: lineage.stages.compiled > 0, dim: !lineage.stages.compiled }">编译 <em>{{ lineage.stages.compiled }}</em></span>
+                  </div>
+                  <div class="lin-time">
+                    <span v-if="lineage.created_at">录入 {{ fmtTime(lineage.created_at) }}</span>
+                    <span v-if="lineage.compiled_at">· 编译 {{ fmtTime(lineage.compiled_at) }}</span>
+                  </div>
+                </div>
+              </div>
+
               <div v-if="detail && detail.compiled_at" class="wr-det-foot">
                 <Icon name="note" :size="11" />📝 更新记录：{{ fmtTime(detail.compiled_at) }} 由 AI 自动编译
               </div>
@@ -693,9 +819,8 @@ function clearCover() {
               </button>
             </div>
           </div>
-          <div v-else class="kb-view-empty">
-            <div class="empty"><div class="big">🧩</div>选择词条以阅读整理结果</div>
-          </div>
+          <!-- 浏览器：左栏文件夹 → 中栏词条原文列表，点词条再进阅读二级页 -->
+          <KbExplorer v-else-if="wikiTab === 'read'" group="wiki" />
           </template>
         </div>
       </div>
@@ -716,14 +841,14 @@ function clearCover() {
 .ed-hint{font-size:11px;color:var(--ink-3);white-space:nowrap}
 /* MD 速查面板（N21） */
 .mdhelp-btn{flex:none;height:24px;padding:0 9px;display:inline-flex;align-items:center;gap:4px;border-radius:8px;
-  border:1px solid var(--line);background:var(--paper);color:var(--ink-2);font-size:11px;font-weight:700;cursor:pointer;transition:all var(--dur-fast)}
+  border:1px solid var(--line);background:var(--surface-3);color:var(--ink-2);font-size:11px;font-weight:700;cursor:pointer;transition:all var(--dur-fast)}
 .mdhelp-btn:hover{color:var(--brand);border-color:var(--brand)}
 .mdhelp-btn.on{color:#fff;border-color:transparent;background:var(--brand)}
 .mdhelp-btn svg{width:12px;height:12px}
 /* 文章封面控件：无封面=图标按钮，有封面=缩略图 + 移除 */
 .cover-box{flex:none;position:relative;display:inline-flex;align-items:center}
 .cover-btn{flex:none;height:24px;padding:0 9px;display:inline-flex;align-items:center;gap:4px;border-radius:8px;
-  border:1px solid var(--line);background:var(--paper);color:var(--ink-2);font-size:11px;font-weight:700;cursor:pointer;transition:all var(--dur-fast)}
+  border:1px solid var(--line);background:var(--surface-3);color:var(--ink-2);font-size:11px;font-weight:700;cursor:pointer;transition:all var(--dur-fast)}
 .cover-btn:hover{color:var(--brand);border-color:var(--brand)}
 .cover-btn:disabled{opacity:.6;cursor:default}
 .cover-btn svg{width:12px;height:12px}
@@ -736,14 +861,14 @@ function clearCover() {
 .mdh-mask{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;
   background:rgba(14,16,28,.4);backdrop-filter:blur(6px)}
 .mdh-panel{width:min(680px,92vw);max-height:82vh;display:flex;flex-direction:column;border:1px solid var(--line);
-  border-radius:16px;background:var(--paper);box-shadow:0 26px 70px -18px rgba(20,22,40,.5);overflow:hidden}
+  border-radius:16px;background:color-mix(in srgb,var(--paper) calc(var(--l4-a,1) * 100%),transparent);box-shadow:0 26px 70px -18px rgba(20,22,40,.5);overflow:hidden}
 .mdh-head{flex:none;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-size:13px;
   color:var(--ink);border-bottom:1px solid var(--line)}
 .mdh-head b{display:inline-flex;align-items:center;gap:6px}
 .mdh-head svg{width:13px;height:13px;color:var(--brand)}
 .mdh-grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;padding:12px 14px}
 .mdh-item{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;
-  background:var(--paper);cursor:pointer;transition:border-color var(--dur-fast),transform var(--dur-fast)}
+  background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent);cursor:pointer;transition:border-color var(--dur-fast),transform var(--dur-fast)}
 .mdh-item:hover{border-color:var(--brand);transform:translateY(-1px)}
 .mdh-item b{font-size:11.5px;color:var(--ink)}
 .mdh-item pre{margin:0;padding:6px 8px;border-radius:7px;background:rgba(30,32,50,.05);
@@ -757,54 +882,88 @@ function clearCover() {
 .mdh-leave-to .mdh-panel{transform:translateY(8px) scale(.99)}
 .ed-tool input.ed-mini{color:var(--ink)}
 .kb-view-empty{flex:1;min-height:0;display:grid;place-items:center}
-.reader-top .icon-btn.del{opacity:.6}
-.reader-top .icon-btn.del:hover:not(:disabled){opacity:1;color:#FF375F;background:rgba(255,55,95,.1)}
+.rd-ops{display:flex;align-items:center;gap:4px}
+.rd-ops .icon-btn.del{opacity:.6}
+.rd-ops .icon-btn.del:hover:not(:disabled){opacity:1;color:#FF375F;background:rgba(255,55,95,.1)}
 .collect-grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:16px;align-content:start}
-.cfile{display:flex;align-items:center;gap:9px;padding:11px 12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-card);cursor:pointer;transition:transform var(--dur-fast),box-shadow var(--dur-fast)}
+.cfile{display:flex;align-items:center;gap:9px;padding:11px 12px;background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-card);cursor:pointer;transition:transform var(--dur-fast),box-shadow var(--dur-fast)}
 .cfile:hover{transform:translateY(-2px)}
 .cf-ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:8px;font-weight:800;flex-shrink:0}
 .cf-bd{flex:1;min-width:0}
-.cf-nm{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cf-mt{font-size:10px;color:var(--ink-3);margin-top:2px}
 .cf-go{color:var(--ink-3);display:grid;place-items:center}
 .cf-go svg{width:14px;height:14px}
 .cfile.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.14)}
 .cfile.ingesting{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.14);opacity:.92}
 .cf-ing{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--brand);margin-top:3px}
 .cf-ing .spin{width:10px;height:10px;border:2px solid rgba(94,92,230,.25);border-top-color:var(--brand);border-radius:50%;animation:spin .7s linear infinite}
-.cf-detail{flex-shrink:0;border-bottom:1px solid var(--line);background:var(--paper);padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.cf-detail-head{display:flex;align-items:center;gap:10px}
-.cf-detail-ops{display:flex;gap:8px}
+
+/* 归一化双页签：原始保真 / Markdown 可读，右侧常驻状态让用户知道是否已转换 */
+.cf-tabsbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;
+  border-bottom:1px solid var(--line);flex-shrink:0}
+.cf-tabs{display:flex;gap:2px;padding:2px;border-radius:8px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.cf-tabs button{border:none;background:none;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:700;
+  color:var(--ink-3);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:background var(--dur-fast),color var(--dur-fast)}
+.cf-tabs button:hover{color:var(--ink)}
+.cf-tabs button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.cf-md-state{font-size:10px;font-weight:600;color:var(--ink-3);white-space:nowrap}
+.cf-md-state.ready,.cf-md-state.native{color:color-mix(in srgb,var(--mint) 62%,var(--ink))}
+.cf-md-state.unsupported,.cf-md-state.error{color:color-mix(in srgb,var(--warm) 62%,var(--ink))}
+.cf-mdpane{flex:1;min-height:0;overflow-y:auto;padding:18px 22px}
+.cf-md{max-width:820px;margin:0 auto}
+.cf-md-empty{display:grid;place-items:center;gap:8px;min-height:180px;color:var(--ink-3);font-size:12px}
+.cf-tab-spin{width:10px;height:10px;border:2px solid color-mix(in srgb,var(--brand) 25%,transparent);
+  border-top-color:var(--brand);border-radius:50%;animation:spin .7s linear infinite}
+
 /* URL 收藏输入 */
-.web-input{flex-shrink:0;border-bottom:1px solid var(--line);background:var(--paper);padding:12px 16px;display:flex;flex-direction:column;gap:9px}
+.web-input{flex-shrink:0;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent);padding:12px 16px;display:flex;flex-direction:column;gap:9px}
 .web-head{display:flex;align-items:center;justify-content:space-between}
 .web-t{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink)}
 .web-row{display:flex;gap:8px;align-items:center}
 .web-url{flex:1.4;min-width:0}
 .web-row .ed-mini{flex:none}
 .web-hint{font-size:11px;color:var(--ink-3)}
-/* 收集内容预览 */
-.cf-preview{flex-shrink:0;max-height:40vh;display:flex;flex-direction:column;border-bottom:1px solid var(--line);background:var(--paper)}
-.cf-pv-head{display:flex;align-items:center;gap:8px;padding:9px 16px;font-size:11px;font-weight:700;color:var(--ink-2);border-bottom:1px solid var(--line)}
-.cf-pv-busy{font-size:10px;color:var(--ink-3);font-weight:500}
-.cf-pv-body{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 22px}
-.cf-pv-body .md-doc{max-width:none;width:100%}
-.cf-pv-na{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px 18px;text-align:center;font-size:12px;color:var(--ink-2);line-height:1.7}
-.cf-pv-na .big{font-size:28px}
-.cf-pv-na b{color:var(--brand)}
-.wr-head .icon-btn{opacity:.7}
-.wr-head .icon-btn:hover:not(:disabled){opacity:1;color:var(--brand)}
-.wr-head .icon-btn[title="删除词条"]:hover:not(:disabled){color:#FF375F}
+.wr-ops{display:flex;align-items:center;gap:4px;flex:none}
+.wr-ops .icon-btn{opacity:.7}
+.wr-ops .icon-btn:hover:not(:disabled){opacity:1;color:var(--brand)}
+.wr-ops .icon-btn.del-wiki:hover:not(:disabled){color:#FF375F}
 .wfic{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:#fff;font-size:8px;font-weight:800;flex-shrink:0;margin-right:4px}
-/* 词条区子导航：阅读 · 知识地图 */
-.wiki-sub{flex:none;display:flex;gap:4px;align-items:center;padding:8px 16px 0}
-.wiki-sub-btn{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:600;color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast)}
-.wiki-sub-btn:hover{background:rgba(30,32,50,.06);color:var(--ink)}
-.wiki-sub-btn.active{background:var(--brand);color:#fff}
-.wiki-sub-btn svg{width:12px;height:12px}
-.ws-map{font-size:10px;opacity:.85;font-weight:600}
 .kmap-wrap{flex:1;min-height:0;position:relative;padding:14px 20px 4px}
 .kmap-rebuild{position:absolute;right:20px;top:16px;z-index:3}
+/* 地图投影切换：条目级 / 域折叠 */
+.map-mode{position:absolute;left:20px;top:16px;z-index:3;display:flex;gap:2px;padding:2px;border-radius:9px;
+  border:1px solid var(--line);background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent)}
+.mm-btn{padding:4px 12px;border-radius:7px;font-size:11.5px;font-weight:600;color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast)}
+.mm-btn:hover{color:var(--ink)}
+.mm-btn.on{background:var(--brand);color:#fff}
+/* 时间线：按日分组、倒序 */
+.tl-wrap{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 28px}
+.tl-group{margin-bottom:14px}
+.tl-day{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:8px}
+.tl-dot{width:7px;height:7px;border-radius:50%;background:var(--brand);flex:none}
+.tl-items{display:flex;flex-direction:column;gap:6px;padding-left:15px;border-left:1px solid var(--line)}
+.tl-item{display:flex;align-items:center;gap:9px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;
+  background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent);cursor:pointer;text-align:left;transition:all var(--dur-fast)}
+.tl-item:hover{border-color:var(--brand);transform:translateX(2px)}
+.tl-item.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.14)}
+.tl-st{width:7px;height:7px;border-radius:50%;flex:none;background:var(--ink-3)}
+.tl-st.ready{background:#30D158}
+.tl-st.indexing,.tl-st.pending_compile{background:#FF9F0A}
+.tl-st.failed{background:#FF375F}
+.tl-nm{flex:1;min-width:0;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-mt{font-size:10.5px;color:var(--ink-3);white-space:nowrap}
+/* 血缘：来源类型 + Raw→Wiki 阶段轨迹 */
+.lin{display:flex;flex-direction:column;gap:9px}
+.lin-origin{display:flex;align-items:center;gap:8px;min-width:0}
+.lin-badge{flex:none;padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:700;color:#fff;background:var(--brand)}
+.lin-ref{font-size:11px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lin-flow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.lin-node{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:8px;font-size:11px;
+  color:var(--ink-2);background:rgba(30,32,50,.05);border:1px solid var(--line)}
+.lin-node em{font-style:normal;font-weight:800;color:var(--ink)}
+.lin-node.on{border-color:color-mix(in srgb, var(--brand) 45%, var(--line));color:var(--ink)}
+.lin-node.dim{opacity:.5}
+.lin-arrow{color:var(--ink-3);font-size:11px}
+.lin-time{font-size:10.5px;color:var(--ink-3);display:flex;gap:5px}
 .wr-det-foot{margin:4px 16px 0;padding:9px 12px;border-top:1px dashed var(--line);font-size:11px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
 .wr-det-foot svg{width:11px;height:11px}
 </style>

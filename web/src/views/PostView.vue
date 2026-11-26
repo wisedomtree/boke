@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { blogApi } from '@/api/blog'
@@ -38,7 +38,7 @@ function short(s: string) { return (s || '').slice(0, 10) }
       </aside>
 
       <div class="post-card">
-        <button class="btn btn-ghost back" @click="router.push('/')"><Icon name="arrow-back" :size="15" />返回花园</button>
+        <button class="btn btn-primary back" @click="router.push('/')"><Icon name="arrow-back" :size="15" />返回</button>
         <div v-if="loading" class="empty"><div class="spin"></div></div>
         <template v-else-if="post">
           <div class="pc-head">
@@ -67,7 +67,7 @@ function short(s: string) { return (s || '').slice(0, 10) }
 .pp-wrap{max-width:1280px;margin:0 auto;display:flex;gap:24px;justify-content:center;align-items:flex-start}
 .pp-toc{width:220px;flex-shrink:0;position:sticky;top:48px;align-self:flex-start}
 .back{margin-bottom:20px}
-.post-card{max-width:720px;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--paper-shadow);padding:44px 52px}
+.post-card{max-width:720px;width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;box-shadow:var(--paper-shadow);padding:44px 52px}
 .pc-head{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:24px}
 .post-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .pc-head h1{font-size:30px;font-weight:800;letter-spacing:-.6px;line-height:1.3;margin-bottom:14px;color:var(--ink)}

@@ -11,6 +11,17 @@ import TocWidget from './TocWidget.vue'
 import VisitWidget from './VisitWidget.vue'
 import MusicWidget from './MusicWidget.vue'
 
+export type DetailLayout = 'dashboard' | 'split' | 'list'
+
+// 详情态元数据（设计 §11.2.1）：只描述外壳，不描述内容。
+export interface WidgetDetailSpec {
+  layout: DetailLayout
+  defaultSize?: { w: number; h: number }
+  minSize?: { w: number; h: number }
+  // 仅用于徽标/文案预判；真正的鉴权仍在后端
+  access?: 'public' | 'author'
+}
+
 export interface WidgetDef {
   id: string
   type: 'system' | 'plugin'
@@ -20,9 +31,45 @@ export interface WidgetDef {
   desc: string
   // 可配置项：各组件差异化的默认 config（作者层可在设置面板编辑）
   defaultConfig?: Record<string, unknown>
+  // 详情态（放大）的栅格与尺寸基线；缺省时沿用旧版 880×620 单列
+  detail?: WidgetDetailSpec
   // 第29轮 n3：组件实现（统一接口 props { wid: WidgetItem }）。WidgetBox 按 registry 动态挂载，
   // 新增组件 = 新建 .vue + 在此注册一行，视图层（WidgetBox/弹窗）零改动。
   component?: Component
+}
+
+// 每种 layout 的基线（§11.2.1）：决定外壳栅格与默认/最小尺寸，不决定内容。
+export const DETAIL_LAYOUTS: Record<DetailLayout, { size: { w: number; h: number }; min: { w: number; h: number } }> = {
+  dashboard: { size: { w: 1000, h: 700 }, min: { w: 640, h: 440 } },
+  split: { size: { w: 1080, h: 680 }, min: { w: 720, h: 440 } },
+  list: { size: { w: 760, h: 760 }, min: { w: 420, h: 420 } },
+}
+
+// 未声明 detail 的组件（P1 尚未逐个迁移）沿用旧基线，保证观感不回退
+const LEGACY_DETAIL: WidgetDetailSpec = {
+  layout: 'list',
+  defaultSize: { w: 880, h: 620 },
+  minSize: { w: 380, h: 320 },
+  access: 'public',
+}
+
+export interface ResolvedDetail {
+  layout: DetailLayout
+  defaultSize: { w: number; h: number }
+  minSize: { w: number; h: number }
+  access: 'public' | 'author'
+}
+
+// 把注册表里的可选项补全成外壳可直接消费的完整描述（layout 基线兜底）
+export function resolveDetail(id: string | undefined): ResolvedDetail {
+  const spec = (id ? widgetDef(id)?.detail : undefined) ?? LEGACY_DETAIL
+  const base = DETAIL_LAYOUTS[spec.layout]
+  return {
+    layout: spec.layout,
+    defaultSize: spec.defaultSize ?? base.size,
+    minSize: spec.minSize ?? base.min,
+    access: spec.access ?? 'public',
+  }
 }
 
 // 内容形态的默认类型清单（存组件 config，可编辑）
@@ -34,13 +81,20 @@ export const DEFAULT_TYPES: TypeOption[] = [
 
 // 系统组件：数据高度依赖本系统（分类/标签均由公开文章真实聚合，不写死）
 export const SYSTEM_WIDGETS: WidgetDef[] = [
-  { id: 'cats', type: 'system', title: '分类', slot: 'left', defaultEnabled: true, desc: '按公开文章的分类真实聚合，点击筛选', defaultConfig: { max: 12, showCount: true }, component: CatsWidget },
-  { id: 'tags', type: 'system', title: '标签', slot: 'left', defaultEnabled: true, desc: '标签云（真实文章标签聚合），点击筛选', defaultConfig: { max: 24, showCount: true }, component: TagsWidget },
-  { id: 'types', type: 'system', title: '内容形态', slot: 'left', defaultEnabled: true, desc: '文章/项目/视频/音乐/链接形态筛选，形态清单可编辑', defaultConfig: { types: DEFAULT_TYPES }, component: TypesWidget },
-  { id: 'stats', type: 'system', title: '文章统计', slot: 'right', defaultEnabled: true, desc: '文章数 / 总字数 / 分类数', component: StatsWidget },
-  { id: 'recent', type: 'system', title: '最新发表', slot: 'right', defaultEnabled: true, desc: '最近发布的文章列表', defaultConfig: { max: 8 }, component: RecentWidget },
-  { id: 'activity', type: 'system', title: '每月活跃度', slot: 'right', defaultEnabled: true, desc: 'GitHub 式贡献热力图，颜色深浅表当日发文量', component: ActivityWidget },
-  { id: 'visit', type: 'system', title: '访问统计', slot: 'right', defaultEnabled: true, desc: '访问次数 / 运行时长 / 全站浏览 / 近期活动', component: VisitWidget },
+  { id: 'cats', type: 'system', title: '分类', slot: 'left', defaultEnabled: true, desc: '按公开文章的分类真实聚合，点击筛选', defaultConfig: { max: 12, showCount: true },
+    detail: { layout: 'split', access: 'public' }, component: CatsWidget },
+  { id: 'tags', type: 'system', title: '标签', slot: 'left', defaultEnabled: true, desc: '标签云（真实文章标签聚合），点击筛选', defaultConfig: { max: 24, showCount: true },
+    detail: { layout: 'split', access: 'public' }, component: TagsWidget },
+  { id: 'types', type: 'system', title: '内容形态', slot: 'left', defaultEnabled: true, desc: '文章/项目/视频/音乐/链接形态筛选，形态清单可编辑', defaultConfig: { types: DEFAULT_TYPES },
+    detail: { layout: 'split', access: 'public' }, component: TypesWidget },
+  { id: 'stats', type: 'system', title: '文章统计', slot: 'right', defaultEnabled: true, desc: '文章数 / 总字数 / 分类数',
+    detail: { layout: 'dashboard', access: 'public' }, component: StatsWidget },
+  { id: 'recent', type: 'system', title: '最新发表', slot: 'right', defaultEnabled: true, desc: '最近发布的文章列表', defaultConfig: { max: 8 },
+    detail: { layout: 'split', access: 'public' }, component: RecentWidget },
+  { id: 'activity', type: 'system', title: '每月活跃度', slot: 'right', defaultEnabled: true, desc: 'GitHub 式贡献热力图，颜色深浅表当日发文量',
+    detail: { layout: 'dashboard', access: 'author' }, component: ActivityWidget },
+  { id: 'visit', type: 'system', title: '访问统计', slot: 'right', defaultEnabled: true, desc: '访问次数 / 运行时长 / 全站浏览 / 近期活动',
+    detail: { layout: 'dashboard', access: 'public' }, component: VisitWidget },
   { id: 'toc', type: 'system', title: '目录', slot: 'right', defaultEnabled: true, desc: '显示当前打开文章的目录，点击标题定位到对应章节', component: TocWidget },
   { id: 'music', type: 'plugin', title: '音乐播放器', slot: 'right', defaultEnabled: false, desc: '星系音乐播放器', component: MusicWidget },
 ]

@@ -89,7 +89,8 @@ const pageWidgets = computed(() => ui.widgetsOf(renderPage.value))
 /* mask 压在顶栏(z6)之下：面板打开时顶栏按钮（主题/字号/后端状态）仍可点，不锁交互 */
 .bp-mask{position:fixed;inset:0;z-index:5;display:none}
 .bp-mask.show{display:block;cursor:pointer}
-.blog-panel{position:fixed;top:66px;right:14px;width:282px;background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 18px 48px -14px rgba(20,22,40,.4);z-index:43;padding:16px 18px 18px;opacity:0;transform:translateY(-8px) scale(.98);pointer-events:none;transition:all var(--dur-mid) var(--ease-soft)}
+/* 图层3（弹出的下拉面板）：随 --l3-a 通透 */
+.blog-panel{position:fixed;top:66px;right:14px;width:282px;background:color-mix(in srgb,var(--glass-bg) calc(var(--l3-a,1) * 100%),transparent);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 18px 48px -14px rgba(20,22,40,.4);z-index:43;padding:16px 18px 18px;opacity:0;transform:translateY(-8px) scale(.98);pointer-events:none;transition:all var(--dur-mid) var(--ease-soft)}
 .blog-panel.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
 .bp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .bp-head b{font-size:14px}

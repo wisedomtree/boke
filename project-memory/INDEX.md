@@ -1,25 +1,53 @@
-# 项目记忆索引
+﻿﻿# 项目记忆索引
 
-> 依据 AGENTS.md「项目记忆协议 v1.0」。常规任务只读本摘要；结构级任务按需读对应文档章节。
+> 依据 `AGENTS.md`「项目记忆协议 v1.1」。常规任务只读本摘要；结构级任务按需读对应文档章节。
 > 记忆库位置：`project-memory/`（区别于 `docs/process/` 过程文档、`docs/design/` 设计文档）。
+> 体量约束：四份合计 ≤ 150KB（行数仅作参考），本文件 ≤ 150 行；每满 10 轮做一次全局梳理（§7）。
 
-| 文档 | 类型 | 核心摘要 | 状态 |
-| :--- | :--- | :--- | :--- |
-| 01-功能设计.md | 功能 | 本地优先个人知识博客：前台公开博客（Hero 初始页/博客首页/三栏 widget）+ 后台知识库（记录/收集/LLM Wiki/设置）；MD 文件为事实源，SQLite(boke.db) 为可重建派生索引；检索走混合检索 + RAG + LangGraph Agent；**§5 五大核心子系统设计**（知识库可替换 RAG 管线/widget 组件系统/Agent 三层/评测闭环/博客个性化）+ §6 模块化与标准化规范 | 草稿 |
-| 02-代码结构.md | 结构 | 前后端分离：web/（Vue3+Pinia+Vite，106 文件/939KB）+ server/（FastAPI+SQLite，81 文件/336KB）+ electron/ 壳；前端按 api/blog/components/composables/kb/router/stores/styles/theme/utils/views 分层；后端按 ai/cli/db/knowledge/models/routers 分层；knowledge/ 含 protocols.py 可替换契约 + evaluator 评测模块 | 草稿 |
-| 03-决策记录.md | 决策 | 已记录 22 条关键决策：事实源=MD 文件、单桌面+就地切换、注册表 widget、三桶偏好、音画联动、混合检索+RRF、两阶段 LLM Wiki、LangGraph 门面、编辑器 Milkdown、音乐库外链音源适配、设计体系化、知识库可替换框架、UI 体系收敛、初始页底色独立通透 + 视图切换分区编排、玻璃模糊收窄、初始页透明度独立维度、ADR-18 全站玻璃去 blur；ADR-19 Hero 退场分段编排 + 首页↔展示同时过渡；ADR-20 退场提速三段式 + 银河疏密分层；ADR-21 视图切换 enter/leave 时长对齐 900ms（根治「切断+闪烁」）+ 首页↔展示纯位移（去 opacity）+ Hero 退场去白屏（银河可见至整层淡出、粒子不消隐）与文字/播放器去渐隐；**最新 ADR-22：视图切换改「两段式严格顺序」（退出段 .4s + 进入段 .9s，入场 transition 延迟 .4s；左栏/展示左区统一「左入左出」，中区淡出→淡入）+ 彻底移除 .bh-band 光斑图层 + 顶栏层级修复（heroOn 复位延后至 Hero 卸载）+ 地球→银河变形 1.1s 与银河旋转 ~8s/圈 + 退场总时长 1.6s** | 草稿 |
+## 文档摘要
+
+| 文档 | 类型 | 摘要 | 何时细读 | 状态 |
+| :--- | :--- | :--- | :--- | :--- |
+| 01-功能设计.md | 功能 | 本地优先个人知识博客：前台公开博客（Hero 初始页 / 博客首页 / 三栏 widget）+ 后台知识库（记录 / 收集 / LLM Wiki / 设置）。MD 为事实源、SQLite(`boke.db`) 为可重建派生索引；混合检索 + RAG + LangGraph Agent。含六大子系统（可替换 RAG 管线 / widget 组件系统 / Agent 三层 / 评测闭环 / 博客个性化 / 互动与统计）、动态域（ADR-34/35，P0–P5 已落地）、音乐视觉特效（ADR-36–43 已落地）、收集双产物（ADR-60）、评测基线 + 记忆 v1（ADR-61）、知识库 UI 规格（ADR-51–59）、侧栏详情态（ADR-62–66）、工作台与目录级导出（ADR-69/70）、Agent 运维层（ADR-78/79，M1–M5 已实施） | 改功能行为、改交互规格、确认「这个功能到底怎么定义的」 | 现行 |
+| 02-代码结构.md | 结构 | 前端 `web/`：api / blog / components（ai·对话内核 / composables·fx / widgets / kb / Ui）/ kb / router / stores / styles / theme / utils / views；后端 `server/`：ai（含 `activity_log` / `maintenance`）/ cli / db / knowledge / models / routers；`deploy/` 生产部署。关键入口：`theme/appearance.ts`（外观令牌唯一计算）、`composables/useMidMorph.ts`、`components/ai/useAiChat.ts`（对话共享内核）、`routers/admin.py` + `db/table_registry.py`（数据后台）、`knowledge/workbench_service.py`、`memory_service.py`、`office_preview.py`、`fs_folders.py`、`evaluator/` | 定位模块、判断新文件归属、改动跨层链路 | 现行 |
+| 03-决策记录.md | 决策 | 79 条 ADR 摘要表（编号 / 主题 / 一句话结论 / 轮次 / 状态）+ 现行硬约束 35 条。新增决策加在表格顶部；推翻旧决策只改「状态」列、不删旧行；正文背景与验收数据见 `docs/process/work-log.md`，代码注释为最终事实源 | 动手前查「这件事以前定过吗」、判断是否与历史决策冲突 | 现行 |
+
+## 最近 3 轮
+
+| 轮次 | ADR | 结论 |
+| :--- | :--- | :--- |
+| 第85轮 | ADR-80 | **架构文档合并为 v2.0 + 技术栈实测审计**：新建 `system-architecture_v2.0.md` 为唯一权威（分层/职责边界/数据流/部署/技术栈实测），旧两份标历史停更；纠正未用 LanceDB/TipTap（实际 SQLite 暴力余弦 + HashEmbedder、Milkdown 默认/Vditor 回退，30 实体表 + 2 FTS5）；结论「方向匹配、版本滞后」，仅纳入前端工具链分四阶段升级（Vite8/TS7/Pinia4/Router5），每阶段独立回归与回滚 |
+| 第84轮 | ADR-79 | **Agent 运维 M1–M5 落地**：活动日志独立表 `agent_activity_log`（每 200 条自动清理）；上下文压缩只在会话层（`useAiChat.compact`）；管理任务产物固定私有；默认能力查库+工具开、联网/工作流关；`confirm` 写操作排队去重 + `/api/agent/ask/approve` 显式执行；`DraftPanel` 便签自动保存、`AgentOpsZone` 六区块、`AiPanel`/`ChatPanel` 共用 `useAiChat`+`AiChatCore`；SSE 裸请求补 `authHeaders()`（实机 401 回归已修）。验证 pytest 239 / vitest 84 / vue-tsc 0 错 / build 成功；浏览器实机走查通过（记录自动保存落库、设置六区块、管理任务、活动日志、工作台对话「管理任务」下拉、知识库侧栏对话正常回答）；新增预算/降级/管理任务部分结果/能力收窄 pytest 用例 |
+| 第83轮 | ADR-78 | **Agent 运维层**：权限（作者守卫+作用域+工具收窄+`blocked/confirm/auto` 写策略+服务端复核）、异常五分类与可见降级、可信度四级来源（只读不可关）、记忆三层与审批、上下文压缩；**活动日志**新表 `agent_activity_log`（一次运行一条人类可读，技术明细留 `ai_call_logs`）；**管理任务** `collect_digest`/`kb_inventory`/`wiki_curate`（产物固定私有）；设置新增「Agent 运维」页签六区块；设计 v1.3 §12、需求 V2.1 §A6.5–A6.10、验收 v1.1 E 组、计划重写 v2.0（M0–M7） |
+
+> 完整列表与状态见 `03-决策记录.md`。
 
 ## 关键入口速查
 
-- 前端入口：[web/src/main.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/main.ts)、[web/index.html](file:///g:/.A-progect-File/traecode/project/boke0.1/web/index.html)（仅 12 行 Vite 入口）
+- 前端入口：[web/src/main.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/main.ts)、[web/index.html](file:///g:/.A-progect-File/traecode/project/boke0.1/web/index.html)
 - 后端入口：[server/app/main.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/main.py)
 - 全局配置：[server/app/config.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/config.py)（`BOKE_DATA_ROOT` 覆盖数据根）
+- 需求基线：[requirements-boke-v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/requirements-boke-v2.0.md)（V2.1 现行：V2.0 以实现为准 + §A6.5–A6.10 Agent 运维；V1.0 与 req-alignment 已归档）
 - 前端依赖：[web/package.json](file:///g:/.A-progect-File/traecode/project/boke0.1/web/package.json)
-- 架构总览：[project-architecture-snapshot_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/project-architecture-snapshot_v1.0.md)（根目录，2026-09-09 生成）
-- 设计参考模板：[cankao.md](file:///g:/.A-progect-File/traecode/project/boke0.1/cankao.md)
-- 动效与间距规范：[motion-design.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/motion-design.md)（v1.2：两大曲线 + 三档时长 + 页级过渡清单 + 间距 token 表 + 主区间距 `--mgap` 0.4~1.9 + 视图切换分区编排）
+- 架构权威：[system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v2.0.md)（V2.0 现行：分层/职责边界/数据流/部署/技术栈实测 + 前端升级计划）
+- 历史架构（勿作实现依据）：[system-architecture_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v1.0.md)、[current-architecture_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/current-architecture_v1.0.md)、[project-architecture-snapshot_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/project-architecture-snapshot_v1.0.md)
+- 跨系统理解框架：[project-comprehension-framework_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/project-comprehension-framework_v1.0.md)（知识库 / AI / 工作台 / 组件 / 个性化 + 设置横切；先读这份再定位模块）
+- 动效与间距规范：[motion-design.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/motion-design.md)（v2.0：两大曲线 + 四档时长 + 全量动画清单 + 三栏进入分工 + `.mid-face` / `.mid-body` 铁律 + 自查清单）
+- 设置面板与导航：[SettingsNav.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsNav.vue) → 子页签唯一来源 [settingsTabs.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/settingsTabs.ts) + 顶栏 [SettingsTopBar.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsTopBar.vue)
+- 数据后台：[admin.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/admin.py) + [table_registry.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/table_registry.py)（新增可管表只改注册表）+ [SettingsAdmin.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsAdmin.vue)
+- 部署与性能：[deployment-and-performance-roadmap_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/deployment-and-performance-roadmap_v1.0.md)、[stage-20261123-p0-launch-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-launch-plan.md)（P0 施工口径）、[stage-20261123-p0-acceptance.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-acceptance.md)（P0 验收）、[stage-20261123-p1-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p1-plan.md)（P1 计划与实施）、[stage-20261123-p2-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p2-plan.md)（P2 计划，待确认 4 项取舍）
+- 知识库设计：[knowledge-base-design_v1.1.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/knowledge-base-design_v1.1.md)（定位 / 信息架构 / 三条流水线 / Agent 能力矩阵 / P0–P2 路线）
+- 验收口径：[acceptance-checklist_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/acceptance-checklist_v1.0.md)（v1.1：A–E 五组，E 为 Agent 运维 12 项；当前基线 pytest 239 / vitest 84）
 
 ## 未纳入记忆（不编造）
 
-- BOKE_DATA_ROOT 真实数据根（生产/沙箱切换细节）— 见 docs/process/work-log
-- 编辑器迁移（Milkdown）尚未实施 — 见 docs/design/4-frontend/editor-milkdown-migration_v0.9.md
+- `BOKE_DATA_ROOT` 真实数据根与生产/沙箱切换细节 —— 见 `docs/process/work-log.md`
+- 编辑器迁移（Milkdown）尚未实施 —— 见 `docs/design/4-frontend/editor-milkdown-migration_v0.9.md`
+- 展示页全景快照（2026-09-13）位于 `.boke-data-dev/showcase/html/bcf3d0ea.html`，已随代码演进过期，需刷新后再引用
+
+## 梳理记录
+
+| 轮次 | 日期 | 处理项 | 遗留项 |
+| :--- | :--- | :--- | :--- |
+| 第73轮 | 2026-11-23 | 协议升 v1.1（体量上限 / 只记当前状态 / 每 10 轮梳理 / 不确定必问）；记忆总体 212KB → 130KB；INDEX 31.5KB → 6.3KB；02 代码结构 65.9KB → 9.2KB（改为当前状态目录映射）；删 11 份过期文档并修 3 处引用 | 01 功能设计的 §5.8 音乐特效（19KB）与 §5.10 知识库导航（8KB）仍为轮次流水，下一轮梳理压缩 |
+| 第85轮 | 2026-11-27 | 架构文档去重：新建 `system-architecture_v2.0.md` 单一权威；v1.0 选型稿 / current 快照 / 项目快照 / 部署路线图 / kb-framework 分别加「已归档 / 历史 / 部分实施 / sqlite_vec 未落地」标注；`docs/process/INDEX.md` 与 02/03/INDEX 指针同步；压缩 01 功能设计 §5.8/§5.10 轮次流水（80.8KB → 39.0KB），记忆总量 165.2KB → 123.3KB | 无 |

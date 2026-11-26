@@ -15,7 +15,9 @@ def list_posts(content_type: str | None = None,
                tag: str | None = None,
                q: str | None = Query(None, description="标题/正文关键词"),
                page: int = 1, page_size: int = 6):
-    docs = personal_service.list_docs(public_only=True)
+    # include_body=True：摘要（excerpt）与关键词过滤都依赖正文；_load_file 本就整文件解析，
+    # 不额外增加 IO，只是不再把正文丢弃。
+    docs = personal_service.list_docs(public_only=True, include_body=True)
     if content_type:
         docs = [d for d in docs if d.content_type == content_type]
     if category:
@@ -46,10 +48,20 @@ def get_post(doc_id: str):
         toc=markdown_util.toc(body), source=d.source_ref())
 
 
+@router.get("/stats")
+def blog_stats():
+    """公开文章统计（侧栏 Stats 组件 / 访客建站天数）。
+
+    与 /meta 同源（同一趟 list_docs + 同一 word_count），只是口径更完整：
+    分类/标签/形态全量（不截断）、近 12 月补零、真实字数。60s 进程内缓存。
+    """
+    return personal_service.public_stats()
+
+
 @router.get("/meta")
 def blog_meta():
     """博客侧栏聚合：分类/标签/最新/统计（提升前台加载，避免多次往返）。"""
-    docs = personal_service.list_docs(public_only=True)
+    docs = personal_service.list_docs(public_only=True, include_body=True)
     cats: dict[str, int] = {}
     tags: dict[str, int] = {}
     types: dict[str, int] = {}

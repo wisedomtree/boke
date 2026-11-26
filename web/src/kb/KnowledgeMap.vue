@@ -1,9 +1,11 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 // 知识地图：内联 SVG 力导向图谱（复用 /api/graph，不引 D3/ECharts）。
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import type { GraphEdge, GraphNode } from '@/api/graph'
 
 const props = defineProps<{ graph: { nodes: GraphNode[]; edges: GraphEdge[] } }>()
+// 域折叠视图下追加「域」图例（普通条目级图谱不显示）
+const hasDomain = computed(() => props.graph.nodes.some((n) => n.kind === 'domain'))
 
 const W = 760
 const H = 520
@@ -14,6 +16,7 @@ const KIND_COLOR: Record<string, string> = {
   tag: '#30D158',
   topic: '#5E5CE6',
   concept: '#FF9F0A',
+  domain: '#C77BFF',   // 域节点（P5 域折叠视图）
   default: '#5A5C6E',
 }
 const kindColor = (k: string) => KIND_COLOR[k] || KIND_COLOR.default
@@ -106,8 +109,11 @@ watch(() => props.graph, () => {
 })
 onMounted(() => { placed.value = runLayout(props.graph) })
 
-// 节点尺寸随度数（topic/高权重略大）
-function radius(nd: PNode) { return Math.min(18, 6 + nd.deg * 1.1) }
+// 节点尺寸：域节点随域规模(weight)放大，普通节点随度数放大
+function radius(nd: PNode) {
+  const r = nd.kind === 'domain' ? 8 + Math.min(10, nd.weight * 0.9) : 6 + nd.deg * 1.1
+  return Math.min(20, r)
+}
 </script>
 
 <template>
@@ -131,8 +137,8 @@ function radius(nd: PNode) { return Math.min(18, 6 + nd.deg * 1.1) }
         <g v-for="nd in placed.nodes" :key="nd.id" class="km-node"
           :transform="`translate(${nd.x}, ${nd.y})`">
           <circle :r="radius(nd)" :fill="kindColor(nd.kind)" fill-opacity="0.92" stroke="#1a1c2e" stroke-opacity="0.12" />
-          <text v-if="nd.deg > 0 || nd.kind === 'topic'" class="km-txt" dy="3.5"
-            :style="{ fontSize: nd.deg > 1 ? '11px' : '10px' }" :fill="kindColor(nd.kind)">{{ nd.label }}</text>
+          <text v-if="nd.deg > 0 || nd.kind === 'topic' || nd.kind === 'domain'" class="km-txt" dy="3.5"
+            :style="{ fontSize: nd.deg > 1 || nd.kind === 'domain' ? '11px' : '10px' }" :fill="kindColor(nd.kind)">{{ nd.label }}</text>
         </g>
       </g>
     </svg>
@@ -141,6 +147,7 @@ function radius(nd: PNode) { return Math.min(18, 6 + nd.deg * 1.1) }
       <span><i style="background:#30D158"></i>标签</span>
       <span><i style="background:#5E5CE6"></i>词条</span>
       <span><i style="background:#FF9F0A"></i>概念</span>
+      <span v-if="hasDomain"><i style="background:#C77BFF"></i>域</span>
     </div>
   </div>
 </template>
@@ -155,7 +162,7 @@ function radius(nd: PNode) { return Math.min(18, 6 + nd.deg * 1.1) }
 .km-node circle{stroke-width:1.2;stroke:#fff}
 .km-txt{text-anchor:middle;font-weight:700;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:2.6}
 .kmap-legend{position:absolute;left:14px;bottom:10px;display:flex;gap:14px;font-size:11px;color:var(--ink-2);
-  background:var(--paper);border:1px solid var(--line);border-radius:99px;padding:5px 12px}
+  background:var(--surface-3);border:1px solid var(--line);border-radius:99px;padding:5px 12px}
 .kmap-legend span{display:inline-flex;align-items:center;gap:5px}
 .kmap-legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
 </style>

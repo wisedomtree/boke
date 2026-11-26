@@ -225,10 +225,20 @@ export interface DrawOpts {
   moonParts?: BinaryEarthPart[]   // 月球粒子（由 0/1 组成的小星球）；缺省则绘制传统色块月球
   debug?: boolean      // 建模调试：显示世界坐标轴 + 引力场膜线框 + 透视辅助线（默认 false，最终效果隐藏）
   zoom?: number        // 整体等比缩放（等效相机拉远/拉近）；地球、月球、引力场、01 文字与坐标系同步缩放，默认 1
-  beat?: number        // T24b 音乐律动 0..1（播放器每帧写入低频能量）：月球 0/1 随节奏微微跳动，默认 0
+  beat?: number        // 【已弃用，保留兼容】历史音乐律动入参；初始页自 T39 起不再消费音乐，调用方恒传 0
   gridFade?: number    // 引力场淡出系数 1=完整（默认）→0=完全隐藏；供 Hero 退场编排「引力场先消失」使用
   galaxyBurst?: number // 银河炸开系数 0=聚拢成型 →1=粒子沿半径向外炸开并消隐；退场二阶段「短暂炸开」用
   galaxyRot?: number   // 银河整体自转倍率（1=基准 ≈157s/圈）；初始页退场取 ~20 → 约 8s/圈，让旋臂旋转肉眼可辨
+
+  // ===== T39 初始页 3D 交互（默认全部保持旧行为：yaw/pitch=0、dist=1 与旧实现逐位等价）=====
+  camYaw?: number      // 相机偏航角（度，建议 ±25）：绕 Y 轴旋转世界（星球/月球/引力场同步），银河为屏幕空间绘制不受影响
+  camPitch?: number    // 相机俯仰偏移（度，建议 ±25）：叠加在基准仰角 22° 之上（正=相机升高更俯视）
+  camDist?: number     // 相机距离倍率（0.7~1.6）：>1 拉远、<1 拉近（等效 dolly，内部映射为整体等比缩放）
+  fieldShape?: 'circle' | 'square'  // 引力场形状：'square'=旧方形网格（默认）、'circle'=同心环 + 辐射线
+  fieldEdgeFade?: boolean           // 引力场边缘渐隐：半径 0.75Rg 起 alpha 递减到 0（默认 false=旧行为）
+  // ===== T39 01 自生律动（与音乐无关；0=完全静止，默认 0 保持旧观感）=====
+  heroPulse?: number   // 律动强度 0~2：整体呼吸 + 沿经度流光 + 高亮粒子快闪 三重叠加
+  pulseSimple?: boolean // 低质量档：只保留整体呼吸，省去逐粒子三角函数（流光/闪烁）开销
 }
 
 // 在逻辑坐标系绘制（调用方需已 setTransform(dpr...) 并 clearRect）。hero∈[0,1]：
@@ -255,11 +265,16 @@ export function drawBinaryEarth(
   const col = paletteColors(palette, accent, accent2)
   const drawMoon = !!opts.moon
   const debug = !!opts.debug
+  const pulse = Math.max(0, Math.min(2, opts.heroPulse ?? 0))   // T39 01 自生律动强度
+  const pulseSimple = opts.pulseSimple === true                 // 低质量档：仅整体呼吸
 
   // 第22轮·需求②：整体「拉远」等比缩放（等效相机后移）——
   // 地球、月球、引力场膜、01 文字与坐标系统一缩放至 zoom，维持比例一致；
   // 仅作用于绘制（交互/命中不变）。默认 1（缩略卡等不传时保持原尺寸）。
-  const zoom = opts.zoom ?? 1
+  // T39：camDist 复用同一路径实现 dolly —— 距离越远整体越小（zoom 与 camDist 互为倒数），
+  // 避免另建一套投影缩放导致「星球缩了、引力场没缩」的比例错位。
+  const camDist = Math.max(0.5, Math.min(2, opts.camDist ?? 1))
+  const zoom = (opts.zoom ?? 1) / camDist
   ctx.save()
   ctx.translate(cx, cy)
   ctx.scale(zoom, zoom)
@@ -288,16 +303,25 @@ export function drawBinaryEarth(
 
   // T24 低角度斜视相机（仰角 22°，参考「时空弯曲膜」经典构图）：
   // 膜面大幅向地平线收敛、星球悬浮于膜面上方、漏斗井清晰可见。
-  const el = (22 * Math.PI) / 180
+  // T39：叠加用户可控的俯仰偏移（camPitch，向上拖 → 更俯视）与偏航（camYaw，绕 Y 轴旋转世界）；
+  // yaw=pitch=0 时 st/ct/cyaw/syaw 退化为旧值 → 投影结果与旧实现逐位一致（缩略卡/旧调用方零变化）。
+  // 距离倍率 camDist 已在上方经 zoom 生效，故此处 camD 不再乘 camDist（否则双重缩放）。
+  const camYaw = ((opts.camYaw ?? 0) * Math.PI) / 180
+  const camPitch = ((opts.camPitch ?? 0) * Math.PI) / 180
+  const el = (22 * Math.PI) / 180 + camPitch
   const st = Math.sin(el)            // sin 仰角
   const ct = Math.cos(el)            // cos 仰角
+  const cyaw = Math.cos(camYaw)      // 偏航余弦
+  const syaw = Math.sin(camYaw)      // 偏航正弦
   const camD = 6.2 * R               // 相机到球心距离（单位 R）；低角度需更远以免膜近缘越过相机
   const depthFar = camD + 3.4 * R
   const depthNear = camD - 3.4 * R
   const toScreen = (x: number, y: number, z: number) => {
-    const xc = x                                  // 右向分量
-    const yc = ct * y - st * z                    // 屏幕向上分量（相机上方向）
-    const zc = camD - st * y - ct * z             // 深度（正=前方，越小越近）
+    const x1 = x * cyaw + z * syaw                // 世界绕 Y 轴反向旋转（等效相机绕场景转）
+    const z1 = -x * syaw + z * cyaw
+    const xc = x1                                 // 右向分量
+    const yc = ct * y - st * z1                   // 屏幕向上分量（相机上方向）
+    const zc = camD - st * y - ct * z1            // 深度（正=前方，越小越近）
     const s = camD / zc                           // 透视放大比（近大远小）
     return { x: cx + xc * s, y: cy - yc * s, z: zc, s }
   }
@@ -403,7 +427,21 @@ export function drawBinaryEarth(
     // 银河亮度分层（第18轮需求②）：按 mag 拉开三档亮度差（约 1.25 / 0.85 / 0.55），
     // 与字号/粗细同源 → 亮星大而粗、暗星小而细，0/1 呈现明显层次
     const tier = part.mag > 0.92 ? 1.25 : part.mag > 0.78 ? 0.85 : 0.55
-    const alpha = Math.min(1, (a1 + a2) * part.mag * lerp(1, tier, progress))
+    // —— T39 01 自生律动（与音乐无关，heroPulse 控制）——
+    // 三重叠加：① 整体呼吸（慢速、每粒子微差相位）② 沿经度传播的流光带 ③ 高亮粒子快闪。
+    // pulseSimple（低质量档）只保留①，省去逐粒子三角函数；heroPulse=0 时全部退化为 1（旧观感）。
+    let pulseA = 1
+    let pulseS = 1
+    if (pulse > 0.001) {
+      const breath = Math.sin(t * 1.5 + part.ph * 0.4)
+      pulseA = 1 + 0.07 * pulse * breath
+      pulseS = 1 + 0.05 * pulse * breath
+      if (!pulseSimple) {
+        pulseA *= 1 + 0.05 * pulse * Math.sin(t * 0.85 - part.lon * 2.2)
+        if (part.mag > 0.92) pulseA *= 1 + 0.12 * pulse * Math.max(0, Math.sin(t * 3.0 + part.ph * 6.28))
+      }
+    }
+    const alpha = Math.min(1, (a1 + a2) * part.mag * lerp(1, tier, progress) * pulseA)
     // 第18轮需求②a：炸开阶段粒子保持可见（仅向外抛射位移），不再按 gb 淡到 0——
     // 否则画布虽在、粒子已空，叠加近白底仍表现为「白屏」
 
@@ -420,7 +458,8 @@ export function drawBinaryEarth(
         * lerp(1, 0.82 + 0.36 * part.mag, progress)
         // 第19轮需求①：银河阶段 0/1 整体缩小（星球 → 0.70），更精致
         * lerp(1, 0.70, progress)
-        * 1.2,
+        * 1.2
+        * pulseS,   // T39：字号随律动 ±5% 呼吸
     )
 
     glyphs.push({
@@ -460,8 +499,8 @@ export function drawBinaryEarth(
       // 改为「单一颜色 + 恒定透明度 + 统一加粗线宽」的静态网格，观感更硬朗、更像物理网格。
       {
         const Rg = 4.6 * R                      // T24b 膜覆盖半径收窄（原 6.5R 的远缘全部压进地平线，透视上叠成一片密线）
-        const rows = 30, cols = 56              // 网格密度（低角度纵深需更密）
-        const sub = 2                           // 每格细分采样 → 平滑（有效 60×120 采样点）
+        const fieldShape = opts.fieldShape ?? 'square'   // T39：默认方形（旧行为）；'circle' 用同心环 + 辐射线
+        const edgeFade = opts.fieldEdgeFade === true     // T39：边缘渐隐（半径 0.75Rg 起 alpha 递减到 0）
         // 井形变（洛伦兹平滑核 1/(1+(d/σ)²)）：k=井深，s=井宽，p=收拢强度
         // T24：低角度下井深即「膜面隆起/下陷」的纵向视觉落差，加深漏斗使井壁清晰可见
         const kE = 1.6 * R, sE = 0.95 * R, pE = 0.38
@@ -483,58 +522,110 @@ export function drawBinaryEarth(
           // 供描边分级亮度使用：弯曲处高亮，平坦处压暗
           return { x: wx, y: wy, z: wz, w: Math.min(1, fe + fm) }
         }
-        // 采样网格点（细分 sub）：世界坐标 (x,−Yg,z) + 井形变 → 统一透视投影；
-        // df = 透视深度（远缘剔除用）
-        const Ni = rows * sub, Nj = cols * sub
-        const P = (i: number, j: number) => {
-          const x = -Rg + (2 * Rg) * (j / Nj)
-          const z = -Rg + (2 * Rg) * (i / Ni)
+        // 采样：世界坐标 (x,−Yg,z) + 井形变 → 统一透视投影。
+        // T39 额外输出「径向占比 d」（circle = r/Rg；square = max(|x|,|z|)/Rg），供边缘渐隐分档；
+        // df = 透视深度（远缘剔除用）。两形状共用同一采样口径 → 井形变/渐隐表现一致。
+        const sample = (x: number, z: number) => {
           const w = warpW(x, z)
           const pr = toScreen(w.x, w.y, w.z)
           const df = Math.max(0, Math.min(1, depthFront(pr.z)))
-          return { x: pr.x, y: pr.y, df, w: w.w }
+          const d = fieldShape === 'circle'
+            ? Math.min(1, Math.hypot(x, z) / Rg)
+            : Math.min(1, Math.max(Math.abs(x), Math.abs(z)) / Rg)
+          return { x: pr.x, y: pr.y, df, w: w.w, d }
         }
         // 第13轮需求：亮度分级回归——平坦处 0.75，弯曲处最高 1.0，按 w 线性插值
         // （与线宽分级并行：弯曲处「更粗 + 更亮」，双 cue 叠加更直观）
         const deep = palette === 'dark' ? '#CFE4FF' : '#22345C'
         const gridColor = mixColor(col.glow, deep, 0.55)
         const BUCKETS = 5
-        const bucketPaths = Array.from({ length: BUCKETS }, () => new Path2D())
+        // 边缘渐隐分档：档数越多过渡越连续。3 档时方形场的等 d 线是直线，档与档之间会出现肉眼可见的硬台阶，
+        // 且末档仍保留 alpha≈0.16 → 场在 Rg 边界「戛然而止」，故提为 8 档并让末档真正归零。
+        const FADE_BANDS = 8
+        // 档位亮度：0 档 = 1（满亮；「关闭渐隐」时 fade 恒为 1 → 全部落 0 档，与旧行为逐位一致），末档 = 0（完全隐没）
+        const bandFade = Array.from({ length: FADE_BANDS }, (_, i) => 1 - i / (FADE_BANDS - 1))
+        const paths = Array.from({ length: BUCKETS * FADE_BANDS }, () => new Path2D())
         const bucketWidth = (w: number) => 1.8 + w * 2.4            // 1.8px → 4.2px（弯曲落差 2.4）
         const bucketAlpha = (w: number) => 0.75 + w * 0.25          // 0.75 → 1.0 线性插值
-        const addEdge = (a: ReturnType<typeof P>, b: ReturnType<typeof P>) => {
-          // T24b 远缘剔除：地平线附近的行/列在透视上压成同一片，行行相叠造成「线重叠」，
-          // 深度过远的段直接丢弃 → 网格向地平线自然淡出而非叠成密带
-          if ((a.df + b.df) / 2 < 0.05) return
+        // 把段渐隐系数 fade(0..1) 归入 8 档之一（关闭径向渐隐时 fade 恒为 1 → 恒落 0 档 → 该段行为与旧版一致）
+        const fadeOf = (d: number) => (edgeFade ? 1 - smoothstep(0.75, 1, d) : 1)
+        const bandOf = (f: number) => Math.min(FADE_BANDS - 1, Math.max(0, Math.floor((1 - f) * FADE_BANDS)))
+        // 地平线（远缘）渐隐：按透视深度 df 平滑淡出。
+        // 旧实现用 `df < 0.05` 直接剔除远缘段，而该处的径向渐隐尚未开始（d≈0.63 → fade=1），
+        // 于是网格上边界「突然断掉」，观感即「显示不全 / 有部分没有显示」。
+        // 现把深度渐隐折进同一套 8 档 alpha（与径向渐隐相乘），远缘自然没入地平线；
+        // 仅保留 df≈0（必然完全透明）的极远段硬剔除，省掉无意义的描边开销。
+        const farFade = (df: number) => smoothstep(0, 0.22, df)
+        const FAR_CULL = 0.004
+        type SP = ReturnType<typeof sample>
+        const addEdge = (a: SP, b: SP) => {
+          // T43 远缘剔除（放宽阈值）：地平线附近的行/列在透视上压成同一片，行行相叠造成「线重叠」，
+          // 过远的段需丢弃。旧阈值 0.05 会在径向渐隐尚未生效处形成硬切边；改为只在必然完全透明处丢弃，
+          // 中间地带交给 farFade 平滑淡出 —— 既避免密线堆叠，又不出现「硬边断口」。
+          const dfm = (a.df + b.df) / 2
+          if (dfm < FAR_CULL) return
           // 段中点弯曲强度 → 桶序号（clamp 防浮点越界）
           const w = Math.max(0, Math.min(1, (a.w + b.w) / 2))
           const bi = Math.min(BUCKETS - 1, Math.floor(w * BUCKETS))
-          const target = bucketPaths[bi]
+          const fb = bandOf(fadeOf((a.d + b.d) / 2) * farFade(dfm))
+          const target = paths[bi * FADE_BANDS + fb]
           target.moveTo(a.x, a.y)
           target.lineTo(b.x, b.y)
         }
-        // 构建：横线 + 纵线
-        const line = (n1: number, n2: number, dir: 'h' | 'v') => {
-          let prev: ReturnType<typeof P> | null = null
-          for (let s = 0; s <= n2; s++) {
-            const cur = dir === 'h' ? P(n1, s) : P(s, n1)
-            if (prev) addEdge(prev, cur)
-            prev = cur
+        if (fieldShape === 'circle') {
+          // 圆形场：同心环（半径按 1.35 次幂外扩，近核密、外缘疏）+ 辐射线（等角分布）
+          const RINGS = 14, SPOKES = 28, SEG = 96
+          for (let k = 0; k <= RINGS; k++) {
+            const r = Rg * Math.pow(k / RINGS, 1.35)
+            let prev: SP | null = null
+            for (let j = 0; j <= SEG; j++) {
+              const a = (j / SEG) * Math.PI * 2
+              const cur = sample(Math.cos(a) * r, Math.sin(a) * r)
+              if (prev) addEdge(prev, cur)
+              prev = cur
+            }
           }
+          for (let s = 0; s < SPOKES; s++) {
+            const a = (s / SPOKES) * Math.PI * 2
+            const ca = Math.cos(a), sa = Math.sin(a)
+            let prev: SP | null = null
+            const steps = RINGS * 4
+            for (let j = 0; j <= steps; j++) {
+              const r = Rg * (j / steps)
+              const cur = sample(ca * r, sa * r)
+              if (prev) addEdge(prev, cur)
+              prev = cur
+            }
+          }
+        } else {
+          // 方形场（旧行为）：横线 + 纵线，每格细分 sub 采样 → 平滑（有效 60×120 采样点）
+          const rows = 30, cols = 56
+          const sub = 2
+          const Ni = rows * sub, Nj = cols * sub
+          const P = (i: number, j: number) => sample(-Rg + (2 * Rg) * (j / Nj), -Rg + (2 * Rg) * (i / Ni))
+          const line = (n1: number, n2: number, dir: 'h' | 'v') => {
+            let prev: SP | null = null
+            for (let s = 0; s <= n2; s++) {
+              const cur = dir === 'h' ? P(n1, s) : P(s, n1)
+              if (prev) addEdge(prev, cur)
+              prev = cur
+            }
+          }
+          for (let i = 0; i <= Ni; i++) line(i, Nj, 'h')   // 横线（z 固定，x 变化）
+          for (let j = 0; j <= Nj; j++) line(j, Ni, 'v')   // 纵线（x 固定，z 变化）
         }
         ctx.save()
-        // 横线（z 固定，x 变化）
-        for (let i = 0; i <= Ni; i++) line(i, Nj, 'h')
-        // 纵线（x 固定，z 变化）
-        for (let j = 0; j <= Nj; j++) line(j, Ni, 'v')
-        // 分档描边（第13轮需求）：亮度 0.75→1.0、线宽 1.8→5.0 随弯曲强度同步插值
+        // 分档描边：亮度 0.75→1.0、线宽 1.8→4.2 随弯曲强度插值；再乘边缘渐隐档
         ctx.strokeStyle = gridColor
         for (let bi = 0; bi < BUCKETS; bi++) {
           const w = (bi + 0.5) / BUCKETS
-          // gridFade：退场编排传入的引力场整体淡出系数（1=正常，0=全隐）
-          ctx.globalAlpha = moonA * bucketAlpha(w) * Math.max(0, Math.min(1, opts.gridFade ?? 1))
           ctx.lineWidth = bucketWidth(w)
-          ctx.stroke(bucketPaths[bi])
+          const ba = bucketAlpha(w)
+          for (let fb = 0; fb < FADE_BANDS; fb++) {
+            // gridFade：退场编排传入的引力场整体淡出系数（1=正常，0=全隐）
+            ctx.globalAlpha = moonA * ba * bandFade[fb] * Math.max(0, Math.min(1, opts.gridFade ?? 1))
+            ctx.stroke(paths[bi * FADE_BANDS + fb])
+          }
         }
         // 建模调试（debug=true，默认隐藏）：世界坐标轴 + 两井口辅助圆
         if (debug) {

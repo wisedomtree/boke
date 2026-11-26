@@ -29,6 +29,25 @@ describe('renderMarkdown', () => {
     // javascript: 协议被 markdown-it 判定为非法链接 → 回落为纯文本，不离析为可点击 href
     expect(html).not.toContain('href="javascript:')
   })
+
+  // 第60轮：正文着色语法只输出固定 class，不放开内联 HTML/style（见 utils/markdown.ts 注释）
+  it('==文字== 渲染为 md-hl 高亮', () => {
+    const html = renderMarkdown('这是 ==重点== 内容')
+    expect(html).toContain('class="md-hl"')
+    expect(html).toContain('重点')
+  })
+
+  it('{rose|文字} 渲染为对应颜色 class', () => {
+    const html = renderMarkdown('{rose|红字} 与 {blue|蓝字}')
+    expect(html).toContain('class="md-c-rose"')
+    expect(html).toContain('class="md-c-blue"')
+    expect(html).not.toContain('{rose|')
+  })
+
+  it('未知颜色名 / 未闭合标记保持原样，不误吞正文', () => {
+    expect(renderMarkdown('{pink|没有这个颜色}')).toContain('{pink|没有这个颜色}')
+    expect(renderMarkdown('a == 未闭合')).toContain('==')
+  })
 })
 
 describe('parseToc', () => {

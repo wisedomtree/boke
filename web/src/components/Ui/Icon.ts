@@ -6,7 +6,7 @@ export type IconName =
   | 'search' | 'gear' | 'moon' | 'blog' | 'kb' | 'check' | 'plus' | 'close'
   | 'folder' | 'file' | 'note' | 'pencil' | 'eye' | 'heart' | 'clock' | 'calendar'
   | 'doc' | 'link' | 'tag' | 'cat' | 'chat' | 'toc' | 'send' | 'arrow-r' | 'arrow-back'
-  | 'download' | 'chart' | 'github' | 'rss' | 'mail' | 'star' | 'music' | 'play' | 'video' | 'undo' | 'redo' | 'image' | 'list' | 'quote' | 'code' | 'bold' | 'italic' | 'user' | 'key' | 'logout' | 'expand' | 'repeat' | 'repeat-one'
+  | 'download' | 'chart' | 'github' | 'rss' | 'mail' | 'star' | 'music' | 'play' | 'video' | 'undo' | 'redo' | 'image' | 'list' | 'grid' | 'sort' | 'quote' | 'code' | 'bold' | 'italic' | 'user' | 'key' | 'logout' | 'expand' | 'collapse' | 'minus' | 'repeat' | 'repeat-one' | 'panel-right' | 'volume'
 
 interface IconDef { viewBox?: string; els: (string | [string, Record<string, string | number>])[] }
 
@@ -19,6 +19,7 @@ const I: Record<IconName, IconDef> = {
   check: { els: [['path', { d: 'M20 6L9 17l-5-5' }]] },
   plus: { els: [['path', { d: 'M12 5v14M5 12h14' }]] },
   close: { els: [['path', { d: 'M18 6 6 18M6 6l12 12' }]] },
+  minus: { els: [['path', { d: 'M5 12h14' }]] },
   folder: { els: [['path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' }]] },
   file: { els: [['path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' }], ['path', { d: 'M14 2v6h6' }]] },
   note: { els: [['path', { d: 'M9 11l3 3L22 4' }], ['path', { d: 'M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11' }]] },
@@ -49,6 +50,10 @@ const I: Record<IconName, IconDef> = {
   redo: { els: [['path', { d: 'M21 7v6h-6' }], ['path', { d: 'M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13' }]] },
   image: { els: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 3 }], ['circle', { cx: 9, cy: 9, r: 2 }], ['path', { d: 'm21 15-4-4-9 9' }]] },
   list: { els: [['path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' }]] },
+  // 网格视图：四宫格（与 list 成对，用于中栏文件浏览器的视图切换）
+  grid: { els: [['rect', { x: 3, y: 3, width: 7, height: 7, rx: 1.5 }], ['rect', { x: 14, y: 3, width: 7, height: 7, rx: 1.5 }], ['rect', { x: 3, y: 14, width: 7, height: 7, rx: 1.5 }], ['rect', { x: 14, y: 14, width: 7, height: 7, rx: 1.5 }]] },
+  // 排序：三条递减横线（表示排序条件）
+  sort: { els: [['path', { d: 'M4 6h16M7 12h10M10 18h4' }]] },
   quote: { els: [['path', { d: 'M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z' }], ['path', { d: 'M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z' }]] },
   code: { els: [['path', { d: 'M16 18l6-6-6-6M8 6l-6 6 6 6' }]] },
   bold: { els: [['path', { d: 'M6 4h8a4 4 0 0 1 0 8H6z' }], ['path', { d: 'M6 12h9a4 4 0 0 1 0 8H6z' }]] },
@@ -57,8 +62,12 @@ const I: Record<IconName, IconDef> = {
   key: { els: [['circle', { cx: 8, cy: 15, r: 4 }], ['path', { d: 'M10.85 12.15 19 4M18 5l2 2M15 8l2 2' }]] },
   logout: { els: [['path', { d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }], ['path', { d: 'M16 17l5-5-5-5' }], ['path', { d: 'M21 12H9' }]] },
   expand: { els: [['path', { d: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7' }]] },
+  // 全屏 ↔ 窗口：与 expand 同一视觉语言（箭头朝内收拢）
+  collapse: { els: [['path', { d: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7' }]] },
   repeat: { els: [['path', { d: 'M17 2l4 4-4 4' }], ['path', { d: 'M3 11v-1a4 4 0 0 1 4-4h14' }], ['path', { d: 'M7 22l-4-4 4-4' }], ['path', { d: 'M21 13v1a4 4 0 0 1-4 4H3' }]] },
   'repeat-one': { els: [['path', { d: 'M17 2l4 4-4 4' }], ['path', { d: 'M3 11v-1a4 4 0 0 1 4-4h14' }], ['path', { d: 'M7 22l-4-4 4-4' }], ['path', { d: 'M21 13v1a4 4 0 0 1-4 4H3' }], ['path', { d: 'M11 10h1.5l1.5 3v3' }], ['path', { d: 'M11 16h4' }]] },
+  'panel-right': { els: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }], ['path', { d: 'M15 4v16' }]] },
+  volume: { els: [['path', { d: 'M11 5 6 9H3v6h3l5 4z' }], ['path', { d: 'M15.5 8.5a5 5 0 0 1 0 7' }], ['path', { d: 'M18.5 5.5a9 9 0 0 1 0 13' }]] },
 }
 
 export interface IconProps { name: IconName; size?: number; cls?: string; stroke?: number }

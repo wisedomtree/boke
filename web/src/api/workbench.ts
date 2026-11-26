@@ -1,0 +1,103 @@
+// 工作台 API：作者专属。外部内容只读，写回仅“保存为记录草稿”。
+import { authToken, http } from './client'
+
+export interface TrendingItem {
+  owner: string
+  repo: string
+  full_name: string
+  url: string
+  description: string
+  language: string
+  stars_today: number
+}
+
+export interface TrendingResp {
+  items: TrendingItem[]
+  language: string
+  since: string
+  fetched_at: string
+  source_url: string
+}
+
+export interface RepoFile {
+  name: string
+  type: string
+  size: number
+}
+
+export interface RepoDetail {
+  full_name: string
+  url: string
+  description: string
+  stars: number
+  forks: number
+  language: string
+  topics: string[]
+  readme: string
+  files: RepoFile[]
+  fetched_at: string
+}
+
+export interface PageExtract {
+  url: string
+  final_url: string
+  title: string
+  text: string
+  truncated: boolean
+  fetched_at: string
+}
+
+export interface WorkSource {
+  source_type?: string
+  source_id?: string
+  source_path?: string
+  source_content?: string
+  kind?: string
+  score?: number
+}
+
+export interface WorkAnswer {
+  answer: string
+  sources: WorkSource[]
+  external: { url: string; title: string; fetched_at: string } | null
+  trusted: boolean
+}
+
+export interface DraftOut {
+  id: string
+  title: string
+  kind: string
+  public: boolean
+  path: string
+}
+
+export const workbenchApi = {
+  trending: (language = '', since: 'daily' | 'weekly' | 'monthly' = 'daily', limit = 20) =>
+    http.get<TrendingResp>(`/workbench/trending${http.qs({ language, since, limit })}`),
+  repo: (fullName: string) =>
+    http.get<RepoDetail>(`/workbench/repo${http.qs({ full_name: fullName })}`),
+  page: (url: string) => http.post<PageExtract>('/workbench/page', { url }, { timeout: 30000 }),
+  ask: (question: string, context?: { url: string; title: string; text: string; fetched_at: string }) =>
+    http.post<WorkAnswer>('/workbench/ask', { question, context }, { timeout: 60000 }),
+  draft: (payload: { title: string; content: string; source_url?: string; fetched_at?: string }) =>
+    http.post<DraftOut>('/workbench/draft', payload),
+}
+
+/** 带 Authorization 下载 zip（浏览器原生 <a> 无法设置请求头）。 */
+export async function downloadExport(scope: string): Promise<void> {
+  const res = await fetch(`/api/export/${scope}.zip`, {
+    headers: authToken() ? { Authorization: `Bearer ${authToken()}` } : {},
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw new Error(data?.detail || `导出失败(${res.status})`)
+  }
+  const blob = await res.blob()
+  const name = `boke-${scope}.zip`
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}

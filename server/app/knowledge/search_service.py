@@ -4,18 +4,59 @@
 含待编译 md 直切 / 表格结构化直切 / 编译失败降级）兜底；同源 superseded 块被向量层剔除，
 RRF 融合关键词与向量两路（共享 `retriever.rrf` 实现），防重复召回。
 查询流程：标题/目录/标签轻量预筛 → BM25 → 向量。
+
+P4 扩展（blueprint §6.2）：
+- `scope` 支持 `domain:<id>` / `tag:<name>` 过滤（域含 primary + secondary(置信≥τ)，auto 低置信不参与）；
+- `balanced/quality` 档对命中条目做 1-hop 图谱扩散（`links`），`fast` 档跳过（保延迟）；
+- 结果标注 `domain` / `tags` / `hit_via`（keyword|vector|graph）。
 """
 from __future__ import annotations
 
 import re
 
 from .. import runtime_settings
+from ..config import settings
 from ..db import database as db
 from ..models.schemas import SearchHit, SourceRef
 from . import embedder, personal_service, vector_store
 from .constants import KIND_COMPILED, KIND_RAW_CUT
 from .retriever import _bm25_score
+from .retriever.graph import neighbor_doc_ids
 from .retriever.rrf import rrf as _rrf
+
+
+def _parse_scope(scope: str) -> tuple[str, str | None, str]:
+    """解析扩展 scope → (检索层, 过滤类型, 过滤值)。
+
+    `domain:<id>` / `tag:<name>` 是作者层过滤（域/标签只作用于个人层条目），
+    因此归一到 `personal` 层再按允许集裁剪。
+    """
+    if scope.startswith("domain:"):
+        return "personal", "domain", scope[len("domain:"):].strip()
+    if scope.startswith("tag:"):
+        return "personal", "tag", scope[len("tag:"):].strip()
+    return scope, None, ""
+
+
+def _allowed_doc_ids(kind: str, value: str) -> set[str]:
+    """域/标签过滤的允许集：域含 primary 成员 + secondary 且置信≥τ；auto 低置信不参与。
+
+    域值同时接受**稳定 id 或域名**（前端切换器持有名称，避免多一次解析往返）。
+    """
+    if not value:
+        return set()
+    with db.db() as con:
+        if kind == "domain":
+            rows = con.execute(
+                "SELECT doc_id FROM domain_members WHERE "
+                "(domain_id=? OR domain_id IN (SELECT id FROM domains WHERE name=?)) "
+                "AND (source='manual' OR confidence>=?)",
+                (value, value, settings.discovery_secondary_tau)).fetchall()
+        else:  # tag：经 entry_tags 关联（标签按名字命中）
+            rows = con.execute(
+                "SELECT et.doc_id FROM entry_tags et JOIN tags t ON t.id=et.tag_id "
+                "WHERE t.name=?", (value,)).fetchall()
+    return {r["doc_id"] for r in rows}
 
 
 def _fts_query(tokens: list[str]) -> str:
@@ -92,6 +133,10 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
     elif mode == "quality":
         k = max(k, 8)
 
+    scope, filt_kind, filt_val = _parse_scope(scope)
+    # 域/标签过滤：仅个人层生效；空域/未知名 → 空允许集（返回 0 命中，语义明确）
+    allowed = _allowed_doc_ids(filt_kind, filt_val) if filt_kind else None
+
     import re
     tokens = [t.lower() for t in re.findall(r"[\u4e00-\u9fa5]|[a-z0-9_]+", q.lower())
               if t.strip()]
@@ -100,15 +145,21 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
     # 个人层：走 FTS5(_bm25_personal) 快路径，命中后按 id 补载正文作来源片段
     if scope in ("unified", "personal"):
         if not tokens:
-            recent = personal_service.list_docs()[:k]
-            for doc in recent:
+            for doc in personal_service.list_docs():
+                if allowed is not None and doc.id not in allowed:
+                    continue
                 hits.append(SearchHit(
                     doc_id=doc.id, title=doc.title, kind=doc.kind,
                     snippet=doc.to_list_item()["excerpt"],
-                    tags=doc.tags, category=doc.category, public=doc.public,
+                    tags=doc.tags, category=doc.category, domain=doc.domain,
+                    hit_via="keyword", public=doc.public,
                     score=0.0, source=SourceRef(**{**doc.source_ref(), "score": 0.0})))
+                if len(hits) >= k:
+                    break
         else:
-            for doc_id, s in _bm25_personal(tokens)[:k]:
+            for doc_id, s in _bm25_personal(tokens):
+                if allowed is not None and doc_id not in allowed:
+                    continue
                 doc = personal_service.get_doc(doc_id, include_body=True)
                 if not doc:
                     continue
@@ -116,8 +167,11 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                 snippet = _snippet(body, q, 120) if body else doc.to_list_item()["excerpt"]
                 hits.append(SearchHit(
                     doc_id=doc.id, title=doc.title, kind=doc.kind, snippet=snippet,
-                    tags=doc.tags, category=doc.category, public=doc.public,
+                    tags=doc.tags, category=doc.category, domain=doc.domain,
+                    hit_via="keyword", public=doc.public,
                     score=s, source=SourceRef(**{**doc.source_ref(), "score": s})))
+                if len(hits) >= k:
+                    break
 
     # LLMwiki（双类召回 + RRF 融合：compiled 优先，raw_cut 兜底；superseded 已被向量层剔除）
     if scope in ("unified", "llmwiki"):
@@ -150,17 +204,43 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                             source_chunk_id=cid, kind=kind, score=s)
             hits.append(SearchHit(
                 doc_id=m.doc_id, title=m.meta.get("title", m.doc_id), kind="llmwiki",
-                snippet=_snippet(m.content, q, 120), score=s, source=src))
+                snippet=_snippet(m.content, q, 120), score=s, hit_via="vector", source=src))
         # G5 原文 FTS 兜底：主召回不足 k 时，全文召回原文片段（编译摘要未覆盖的细节）
         llmwiki_n = sum(1 for h in hits if h.kind == "llmwiki")
         if llmwiki_n < k and tokens:
             for doc_id, title, snip, s in _fts_llmwiki_raw(tokens, k - llmwiki_n):
                 hits.append(SearchHit(
                     doc_id=doc_id, title=title, kind="llmwiki_raw",
-                    snippet=snip or title, score=s,
+                    snippet=snip or title, score=s, hit_via="keyword",
                     source=SourceRef(source_type="llmwiki", source_id=doc_id,
                                      source_path=_wiki_source_path(doc_id),
                                      source_content=snip or "", kind="llmwiki_raw", score=s)))
+
+    # 图谱扩散（P4 §6.2）：balanced/quality 档对个人层命中做 1-hop 邻居扩展；fast 档跳过保延迟。
+    # 仅在命中不足 k 时扩散（已足够时不额外开销），邻居以折扣分并入候选，标注 hit_via=graph。
+    if mode != "fast":
+        seeds = [h.doc_id for h in hits if h.source.source_type == "personal"]
+        seeds = [s for s in dict.fromkeys(seeds) if s]
+        existing = {h.doc_id for h in hits if h.source.source_type == "personal"}
+        if seeds and len(existing) < k:
+            base = min((h.score for h in hits if h.source.source_type == "personal"), default=1.0)
+            for nid in neighbor_doc_ids(seeds, limit=max(1, k - len(existing))):
+                if nid in existing:
+                    continue
+                if allowed is not None and nid not in allowed:
+                    continue
+                doc = personal_service.get_doc(nid, include_body=True)
+                if doc is None:
+                    continue
+                body = doc.body or ""
+                snippet = _snippet(body, q, 120) if body else doc.to_list_item()["excerpt"]
+                hits.append(SearchHit(
+                    doc_id=doc.id, title=doc.title, kind=doc.kind, snippet=snippet,
+                    tags=doc.tags, category=doc.category, domain=doc.domain,
+                    hit_via="graph", public=doc.public,
+                    score=round(base * 0.5, 6),
+                    source=SourceRef(**{**doc.source_ref(), "score": round(base * 0.5, 6)})))
+                existing.add(nid)
 
     # 去重个人层标题
     dedup = {}

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 // 设置中心 G5/G6：检索与生成 —— 切分策略框架 + 向量化自检 + 向量库统计
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { settingsApi, type ChunkerStrategy, type RetrieveSettings } from '@/api/settings'
@@ -206,7 +206,7 @@ onMounted(() => { load(); refreshVec() })
 
 <style scoped>
 .strat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 10px}
-.strat-card{display:flex;flex-direction:column;gap:5px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--paper);text-align:left;cursor:pointer;transition:all var(--dur-fast)}
+.strat-card{display:flex;flex-direction:column;gap:5px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface-3);text-align:left;cursor:pointer;transition:all var(--dur-fast)}
 .strat-card b{font-size:12.5px;color:var(--ink)}
 .strat-card i{font-style:normal;font-size:10px;color:var(--ink-3);line-height:1.5}
 .strat-card small{font-size:9.5px;color:var(--brand);opacity:.8}

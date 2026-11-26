@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { useAccountStore } from '@/stores/account'
@@ -18,13 +18,14 @@ const style = computed(() => ({
 const title = computed(() => {
   const k: Record<string, string> = {
     personal: '个性化', account: '账号', ai: 'AI 设置',
-    retrieve: '检索与生成', compile: '知识编译', blog: '博客配置',
+    retrieve: '检索与生成', compile: '知识编译', blog: '博客配置', sidebar: '侧边栏管理',
+    admin: '数据后台',
   }
   return k[ui.settingsTab] || '设置'
 })
-// 预览窗框按当前配置分类取对应舞台形态
+// 预览窗框按当前配置分类取对应舞台形态（侧边栏管理属于博客呈现，同样走博客舞台）
 const winMode = computed<'blog' | 'kb'>(() =>
-  ui.settingsTab === 'blog' ? 'blog' : ui.mode)
+  (ui.settingsTab === 'blog' || ui.settingsTab === 'sidebar') ? 'blog' : ui.mode)
 // 检索模式名/释义（与设置面板 retrievalModes 对应）
 const modeMap: Record<string, { t: string; d: string }> = {
   fast: { t: '极速', d: '仅 Wiki · 快' },
@@ -72,9 +73,6 @@ const aiSvcName = computed(() => aiSvc.value.name)
 const aiSvcKind = computed(() => aiSvc.value.kind)
 const aiSvcBg = computed(() => aiSvc.value.bg)
 const aiSvcDesc = computed(() => aiSvc.value.desc)
-// 玻璃效果类型名（预览芯片展示当前选择）
-const glassLabel = computed(() =>
-  ui.glassType === 'solid' ? '实底' : ui.glassType === 'liquid' ? '液态玻璃' : '玻璃·磨砂')
 // 字号缩略卡 Aa 预览：按当前档位缩放（视觉示意，非真实渲染字号）
 const pvFsPx = computed(() => ({ xs: '8px', sm: '9px', md: '10px', lg: '11px', xl: '12px' } as const)[ui.fs])
 
@@ -105,10 +103,14 @@ function drawEarthThumb() {
     centerX: w * 0.58,
     centerY: h * 0.46,
     radius: Math.min(w, h) * 0.30,
+    // T39：缩略卡同步引力场形状/边缘渐隐，让用户在设置里即见即所得
+    fieldShape: ui.fx.fieldShape,
+    fieldEdgeFade: ui.fx.fieldEdgeFade === 'on',
   })
 }
 watch(
-  [() => ui.settingsTab, () => ui.accent, () => ui.theme, () => ui.heroFx],
+  [() => ui.settingsTab, () => ui.accent, () => ui.theme, () => ui.heroFx,
+   () => ui.fx.fieldShape, () => ui.fx.fieldEdgeFade],
   async () => {
     if (ui.settingsTab !== 'personal') return
     pvSyncAccent()
@@ -274,9 +276,8 @@ const compilePipeline = computed<PipeStage[]>(() => [
         <div class="pv-chips">
           <span class="pv-chip">{{ ui.radius === 'sm' ? '圆润' : ui.radius === 'lg' ? '饱满' : '标准' }}圆角</span>
           <span class="pv-chip">{{ ui.density === 'cozy' ? '紧凑' : ui.density === 'loose' ? '宽松' : '舒适' }}密度</span>
-          <span class="pv-chip">{{ glassLabel }}</span>
-          <span class="pv-chip">内容面 {{ ui.l2Opacity }}%</span>
-          <span class="pv-chip">顶栏 {{ ui.glass }}%</span>
+          <span class="pv-chip">图层2 {{ ui.l2Opacity }}%</span>
+          <span class="pv-chip">图层3 {{ ui.l3Opacity }}%</span>
         </div>
       </div>
 
@@ -284,33 +285,6 @@ const compilePipeline = computed<PipeStage[]>(() => [
         <div class="pv-bt">背景氛围</div>
         <div class="pv-bgbar"><i :style="{ width: ui.bgStrength + '%' }"></i></div>
         <div class="pv-caption">{{ ui.bgImage ? '壁纸已应用 · 不透明度 ' + ui.bgImageOpacity + '%' : (ui.bgEffect === 'on' ? '光斑动效：随背景漂移' : '背景动效：关闭（更节能）') }}</div>
-      </div>
-
-      <!-- 个性化内并入：知识库布局 -->
-      <div class="pv-block" style="border-top:2px solid var(--line);padding-top:12px">
-        <div class="pv-bt">知识库布局</div>
-        <div class="pv-window">
-          <div class="pv-top">
-            <span class="pv-brand"></span>
-            <i class="pv-cap"></i><i class="pv-cap sm"></i>
-            <span class="pv-pill end"></span>
-          </div>
-          <div class="pv-grid">
-            <i class="pv-side" style="width:26%"></i>
-            <div class="pv-mid">
-              <b class="pv-mt" style="width:60%"></b>
-              <b class="pv-mt s" style="width:40%"></b>
-              <p class="pv-line"></p><p class="pv-line s"></p><p class="pv-line s"></p>
-            </div>
-            <i class="pv-side r"></i>
-          </div>
-        </div>
-        <div class="pv-bar" style="margin-top:10px">
-          <span class="pv-seg" :style="`width:${kbBar.l}%`"><i class="pv-txt">左 {{ ui.cols.bl }}</i></span>
-          <span class="pv-seg mid" :style="`width:${kbBar.m}%`"></span>
-          <span class="pv-seg" :style="`width:${kbBar.r}%`"><i class="pv-txt">右 {{ ui.cols.br }}</i></span>
-        </div>
-        <div class="pv-caption" style="padding:0">知识库左右栏默认对称 {{ ui.cols.bl }}px / {{ ui.cols.br }}px，也可在界面拖拽调整。</div>
       </div>
     </template>
 
@@ -362,55 +336,63 @@ const compilePipeline = computed<PipeStage[]>(() => [
       </div>
     </template>
 
-    <!-- ============ 博客配置：三栏 / 侧栏排序实时预览 ============ -->
-    <template v-else-if="ui.settingsTab === 'blog'">
-      <!-- 侧边栏管理子项：右栏实时显示博客侧栏 + 拖拽排序 -->
-      <template v-if="ui.blogTab === 'sidebar'">
-        <div class="pv-colsel">
-          <button class="pv-colbtn" :class="{ active: pvCol === 'left' }" @click="pvCol = 'left'">左栏</button>
-          <button class="pv-colbtn" :class="{ active: pvCol === 'right' }" @click="pvCol = 'right'">右栏</button>
+    <!-- ============ 侧边栏管理（第56轮提级为顶级页签）：右栏实时显示博客侧栏 + 拖拽排序 ============ -->
+    <template v-else-if="ui.settingsTab === 'sidebar'">
+      <div class="pv-colsel">
+        <button class="pv-colbtn" :class="{ active: pvCol === 'left' }" @click="pvCol = 'left'">左栏</button>
+        <button class="pv-colbtn" :class="{ active: pvCol === 'right' }" @click="pvCol = 'right'">右栏</button>
+      </div>
+      <div class="pv-sidelist">
+        <div v-for="(w, i) in side[pvCol]" :key="w.id" class="pv-rcard">
+          <span class="pv-grip">⠿</span>
+          <div class="pv-rbody"><WidgetBox :wid="w" /></div>
+          <span class="pv-arrows">
+            <button class="pv-rbtn" :disabled="i === 0" title="上移" @click="moveCol(i, -1)"><Icon name="arrow-back" :size="11" /></button>
+            <button class="pv-rbtn" :disabled="i === side[pvCol].length - 1" title="下移" @click="moveCol(i, 1)"><Icon name="arrow-r" :size="11" /></button>
+          </span>
         </div>
-        <div class="pv-sidelist">
-          <div v-for="(w, i) in side[pvCol]" :key="w.id" class="pv-rcard">
-            <span class="pv-grip">⠿</span>
-            <div class="pv-rbody"><WidgetBox :wid="w" /></div>
-            <span class="pv-arrows">
-              <button class="pv-rbtn" :disabled="i === 0" title="上移" @click="moveCol(i, -1)"><Icon name="arrow-back" :size="11" /></button>
-              <button class="pv-rbtn" :disabled="i === side[pvCol].length - 1" title="下移" @click="moveCol(i, 1)"><Icon name="arrow-r" :size="11" /></button>
-            </span>
-          </div>
-          <div v-if="!side[pvCol].length" class="pv-cempty">{{ pvCol === 'left' ? '左' : '右' }}栏暂无启用组件</div>
-        </div>
-      </template>
+        <div v-if="!side[pvCol].length" class="pv-cempty">{{ pvCol === 'left' ? '左' : '右' }}栏暂无启用组件</div>
+      </div>
+    </template>
 
-      <!-- 其余博客子项：三栏舞台宽度 -->
-      <template v-else>
-        <div class="pv-window">
-          <div class="pv-top">
-            <span class="pv-brand"></span>
-            <i class="pv-cap"></i><i class="pv-cap sm"></i>
-            <span class="pv-pill end"></span>
-          </div>
-          <div class="pv-grid">
-            <i class="pv-side" style="width:22%"></i>
-            <div class="pv-mid">
-              <b class="pv-mt" style="width:46%"></b>
-              <b class="pv-mt s" style="width:34%"></b>
-              <p class="pv-line"></p><p class="pv-line s"></p><p class="pv-line s"></p>
-            </div>
-            <i class="pv-side r"></i>
-          </div>
+    <!-- ============ 博客配置：三栏 / 知识库舞台预览 ============ -->
+    <template v-else-if="ui.settingsTab === 'blog'">
+      <div class="pv-window">
+        <div class="pv-top">
+          <span class="pv-brand"></span>
+          <i class="pv-cap"></i><i class="pv-cap sm"></i>
+          <span class="pv-pill end"></span>
         </div>
-        <div class="pv-block">
-          <div class="pv-bt">博客三栏宽度</div>
-          <div class="pv-bar">
-            <span class="pv-seg" :style="`width:${barPct.l}%`"><i class="pv-txt">{{ ui.cols.b_l }}</i></span>
-            <span class="pv-seg mid" :style="`width:${barPct.m}%`"><i class="pv-txt"></i></span>
-            <span class="pv-seg" :style="`width:${barPct.r}%`"><i class="pv-txt">{{ ui.cols.b_r }}</i></span>
+        <div class="pv-grid">
+          <i class="pv-side" style="width:22%"></i>
+          <div class="pv-mid">
+            <b class="pv-mt" style="width:46%"></b>
+            <b class="pv-mt s" style="width:34%"></b>
+            <p class="pv-line"></p><p class="pv-line s"></p><p class="pv-line s"></p>
           </div>
-          <div class="pv-caption" style="padding:0">总宽上限 {{ ui.blogCap }}px · {{ ui.showCats ? '分类开' : '分类关' }} / {{ ui.showTags ? '标签开' : '标签关' }}</div>
+          <i class="pv-side r"></i>
         </div>
-      </template>
+      </div>
+      <div class="pv-block">
+        <div class="pv-bt">博客三栏宽度</div>
+        <div class="pv-bar">
+          <span class="pv-seg" :style="`width:${barPct.l}%`"><i class="pv-txt">{{ ui.cols.b_l }}</i></span>
+          <span class="pv-seg mid" :style="`width:${barPct.m}%`"><i class="pv-txt"></i></span>
+          <span class="pv-seg" :style="`width:${barPct.r}%`"><i class="pv-txt">{{ ui.cols.b_r }}</i></span>
+        </div>
+        <div class="pv-caption" style="padding:0">总宽上限 {{ ui.blogCap }}px</div>
+      </div>
+
+      <!-- 「博客」子页签内的知识库舞台（第56轮从个性化迁入） -->
+      <div v-if="ui.blogTab === 'blog'" class="pv-block" style="border-top:2px solid var(--line);padding-top:12px">
+        <div class="pv-bt">知识库舞台</div>
+        <div class="pv-bar" style="margin-top:2px">
+          <span class="pv-seg" :style="`width:${kbBar.l}%`"><i class="pv-txt">左 {{ ui.cols.bl }}</i></span>
+          <span class="pv-seg mid" :style="`width:${kbBar.m}%`"></span>
+          <span class="pv-seg" :style="`width:${kbBar.r}%`"><i class="pv-txt">右 {{ ui.cols.br }}</i></span>
+        </div>
+        <div class="pv-caption" style="padding:0">留白 {{ ui.pad }}px · 左右栏 {{ ui.cols.bl }}px / {{ ui.cols.br }}px，也可在界面拖拽调整。</div>
+      </div>
     </template>
 
     <!-- ============ 检索与生成：全流程流水线预览（按配置动态展示） ============ -->
@@ -518,9 +500,9 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-pill{width:24px;height:10px;border-radius:99px;background:var(--brand);margin-left:auto}
 .pv-pill.end{width:10px;height:10px;border-radius:50%;background:rgba(30,32,50,.14)}
 .pv-grid{display:flex;gap:8px;height:64px}
-.pv-side{background:var(--paper);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);flex-shrink:0;box-shadow:0 2px 6px -2px rgba(31,35,60,.12)}
+.pv-side{background:var(--surface-3);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);flex-shrink:0;box-shadow:0 2px 6px -2px rgba(31,35,60,.12)}
 .pv-side.r{margin-left:auto}
-.pv-mid{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);padding:8px;box-shadow:0 2px 6px -2px rgba(31,35,60,.12)}
+.pv-mid{flex:1;min-width:0;background:var(--surface-3);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);padding:8px;box-shadow:0 2px 6px -2px rgba(31,35,60,.12)}
 .pv-mt{display:block;height:7px;border-radius:3px;background:var(--brand);margin-bottom:6px}
 .pv-mt.s{background:var(--brand-3);width:40%!important}
 .pv-line{height:5px;border-radius:3px;background:rgba(30,32,50,.09);margin:5px 0}
@@ -528,7 +510,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-block{background:rgba(30,32,50,.035);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .pv-bt{font-size:10.5px;font-weight:700;color:var(--ink-3)}
 .pv-bar{display:flex;gap:3px;height:16px;align-items:stretch}
-.pv-seg{border-radius:4px;background:var(--paper);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.pv-seg{border-radius:4px;background:var(--surface-3);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
 .pv-seg.mid{background:linear-gradient(180deg,var(--brand),var(--brand-2));border:none;min-width:60px}
 .pv-txt{font-size:9px;color:var(--ink-3);font-style:normal;white-space:nowrap}
 .pv-seg.mid .pv-txt{color:#fff}
@@ -550,14 +532,14 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-earth{width:100%;height:176px;display:block;border-radius:calc(var(--pv-r) - 4px);border:1px solid var(--line)}
 .pv-hint{font-size:11px;color:var(--ink-3);line-height:1.7;background:rgba(30,32,50,.035);border:1px dashed var(--line);border-radius:calc(var(--pv-r) - 4px);padding:14px}
 /* 名片预览 */
-.pv-card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 2px);box-shadow:0 12px 28px -16px rgba(31,35,60,.35);padding:22px 16px}
+.pv-card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;background:var(--surface-3);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 2px);box-shadow:0 12px 28px -16px rgba(31,35,60,.35);padding:22px 16px}
 .pv-card-ava{width:54px;height:54px;border-radius:18px;overflow:hidden;flex-shrink:0;background:conic-gradient(from 210deg,#FF9F0A,#FF375F,#8E7BFF,#5AC8FA,#FF9F0A);padding:3px}
 .pv-card-ava[data-style="none"]{background:transparent;padding:0}
 .pv-card-ava[data-style="none"] img{width:100%;height:100%;border-radius:18px}
 .pv-card-ava[data-style="accent"]{background:var(--brand)}
 .pv-card-ava[data-style="gradient"]{background:linear-gradient(135deg,var(--brand),#FF375F)}
 .pv-card-ava img,.pv-card-face{width:100%;height:100%;border-radius:15px;display:block;object-fit:cover}
-.pv-card-face{background:var(--paper);display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--brand)}
+.pv-card-face{background:var(--surface-3);display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--brand)}
 .pv-card-name{font-size:14px;font-weight:800;color:var(--ink)}
 .pv-card-bio{font-size:10.5px;color:var(--ink-3);line-height:1.5;max-width:200px}
 .pv-card-social{display:flex;gap:6px;margin-top:4px}
@@ -565,7 +547,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-sico.on{color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand-2))}
 /* API 统计 */
 .pv-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-.pv-stat{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--paper);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);padding:10px 4px;box-shadow:0 3px 10px -5px rgba(31,35,60,.25)}
+.pv-stat{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--surface-3);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);padding:10px 4px;box-shadow:0 3px 10px -5px rgba(31,35,60,.25)}
 .pv-stat b{font-size:13px;font-weight:800;color:var(--brand)}
 .pv-stat span{font-size:9.5px;color:var(--ink-3)}
 .pv-log{display:flex;flex-direction:column;gap:6px}
@@ -578,9 +560,9 @@ const compilePipeline = computed<PipeStage[]>(() => [
 /* 侧边栏实时预览（选栏 + 真组件 + 按钮排序，无容器） */
 .pv-colsel{display:flex;gap:4px;padding:3px;border-radius:12px;background:rgba(30,32,50,.05);border:1px solid rgba(30,32,50,.06)}
 .pv-colbtn{flex:1;padding:7px 0;border-radius:9px;font-size:12px;font-weight:700;color:var(--ink-2);background:transparent;border:none;cursor:pointer;transition:all var(--dur-fast)}
-.pv-colbtn.active{background:var(--paper);color:var(--brand);box-shadow:0 2px 8px -2px rgba(31,35,60,.25)}
+.pv-colbtn.active{background:var(--surface-3);color:var(--brand);box-shadow:0 2px 8px -2px rgba(31,35,60,.25)}
 .pv-sidelist{display:flex;flex-direction:column;gap:10px;margin-top:12px}
-.pv-rcard{position:relative;display:flex;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);transition:all var(--dur-fast);box-shadow:var(--sh-card)}
+.pv-rcard{position:relative;display:flex;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);transition:all var(--dur-fast);box-shadow:var(--sh-card)}
 .pv-grip{flex-shrink:0;width:14px;color:var(--ink-3);font-size:13px;line-height:28px;user-select:none}
 .pv-rbody{flex:1;min-width:0}
 .pv-arrows{display:flex;flex-direction:column;gap:3px;flex-shrink:0}
@@ -591,7 +573,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-cempty{font-size:10px;color:var(--ink-3);padding:12px 2px;text-align:center}
 .pv-foot{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mint);font-weight:600}
 /* AI 设置预览 */
-.pv-ai-svc{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);background:var(--paper)}
+.pv-ai-svc{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);background:var(--surface-3)}
 .pv-ai-dot{width:24px;height:24px;border-radius:8px;flex-shrink:0}
 .pv-ai-t{font-size:12.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px}
 .pv-ai-t i{font-style:normal;font-size:9.5px;font-weight:700;color:var(--brand);background:rgba(94,92,230,.12);padding:1px 7px;border-radius:99px}
@@ -616,7 +598,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pipe-node.hot{color:#fff;background:var(--brand);outline:none;box-shadow:0 4px 10px -2px rgba(94,92,230,.5)}
 .pipe-link{flex:1;display:grid;place-items:center;color:var(--ink-3);width:14px;border-left:1.5px dashed rgba(30,32,50,.18)}
 .pipe-link svg{transform:translateY(1px) rotate(90deg);width:11px;height:11px}
-.pipe-card{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper);box-shadow:0 2px 8px -4px rgba(31,35,60,.28)}
+.pipe-card{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);box-shadow:0 2px 8px -4px rgba(31,35,60,.28)}
 .pipe-head{display:flex;align-items:baseline;gap:7px}
 .pipe-title{font-size:12px;font-weight:800;color:var(--ink)}
 .pipe-sub{font-size:9px;font-weight:700;color:var(--brand);letter-spacing:.2px;text-transform:uppercase}

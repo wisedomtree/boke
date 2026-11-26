@@ -26,6 +26,10 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('node_modules/highlight.js')) return 'hljs'
           if (id.includes('node_modules/markdown-it') || id.includes('node_modules/dompurify')) return 'md'
+          // 重依赖独立成块：星河(three)、编辑器(milkdown，Vditor 仅回退时动态加载)、平滑滚动(lenis)
+          if (id.includes('node_modules/three')) return 'three'
+          if (id.includes('node_modules/@milkdown') || id.includes('node_modules/prosemirror')) return 'milkdown'
+          if (id.includes('node_modules/lenis')) return 'lenis'
           if (id.includes('node_modules/vue')) return 'vue'
           if (id.includes('node_modules/pinia')) return 'pinia'
         },

@@ -16,7 +16,7 @@ from typing import Any
 from ..config import settings
 from .. import runtime_settings
 from ..ai import llm_adapter
-from . import chunker, embedder, table_util
+from . import chunker, embedder, fs_folders, table_util
 from .personal_service import _hash
 from .storage.base import get_vector_storage
 
@@ -193,10 +193,15 @@ def ingest_item(raw_path: Path, copy: bool = True, track: str = "auto") -> dict[
     - track 参数为前端类型覆盖入口：'compile' 强制走编译轨，'raw_cut' 强制直切（G7 可覆盖）。
     - body_hash 相同且状态稳定时增量跳过（复用既有索引，省算力）。
     """
-    dest = settings.llmwiki_raw_dir / raw_path.name
-    # 库源真相在 raw_dir：除非文件已就位（目录导入/重摄入传入的就是 raw 内文件），一律复制进来
-    if raw_path.resolve() != dest.resolve():
-        dest = _safe_copy(raw_path, dest)
+    root = settings.llmwiki_raw_dir.resolve()
+    resolved = raw_path.resolve()
+    if resolved == root or root in resolved.parents:
+        # 文件已在 raw 树内（指定文件夹导入 / 重摄入）→ 原地摄入，
+        # 否则会把它拍平到根目录，丢掉真实子目录归属（doc_id 也随之改变）
+        dest = resolved
+    else:
+        # 库源真相在 raw_dir：外部文件一律复制进来
+        dest = _safe_copy(raw_path, settings.llmwiki_raw_dir / raw_path.name)
 
     # 表格类文件 → 直切轨（结构化表格块）
     if table_util.is_table_file(dest):
@@ -660,7 +665,11 @@ def list_wiki_docs() -> list[dict[str, Any]]:
             chunk_count = meta["chunk_count"] or 0
             compiled = bool(meta.get("compiled"))
             title = meta["wiki_title"] or _title_of(f, doc_id)
-            extra = {"error": meta["error"]} if meta.get("error") else {}
+            # 时间戳随 meta 一并下发：驱动前端「时间线」视图（P5），无需额外接口
+            extra = {"created_at": meta.get("created_at", ""),
+                     "updated_at": meta.get("updated_at", "")}
+            if meta.get("error"):
+                extra["error"] = meta["error"]
         else:
             status = "pending"          # 原始文件在、但从未成功摄入 → 待索引
             chunk_count = 0
@@ -670,8 +679,131 @@ def list_wiki_docs() -> list[dict[str, Any]]:
         out.append({"id": doc_id, "name": f.name, "format": f.suffix.lstrip("."),
                     "status": status, "compiled": compiled, "chunk_count": chunk_count,
                     "wiki_title": title, "kind": _status_kind(status, compiled),
+                    # 所属文件夹（`llmwiki/raw` 下的真实子目录；根目录空 = 未归类）
+                    "folder": fs_folders.folder_of(
+                        str(f.relative_to(settings.llmwiki_raw_dir)).replace("\\", "/")),
                     "meta": extra})
     return out
+
+
+# ---- 文件夹（真实子目录）：左栏只展示文件夹，文件在中栏浏览器里查看/排序 ----
+def list_wiki_folders() -> list[dict]:
+    return fs_folders.sub_dirs(settings.llmwiki_raw_dir)
+
+
+def create_wiki_folder(name: str, parent: str = "") -> dict:
+    settings.ensure_dirs()
+    return fs_folders.make_dir(settings.llmwiki_raw_dir, name, parent)
+
+
+def delete_wiki_folder(rel: str) -> None:
+    fs_folders.remove_dir(settings.llmwiki_raw_dir, rel)
+
+
+def rename_wiki_folder(rel: str, name: str) -> dict:
+    """重命名词条文件夹（真实目录），并迁移其下所有词条的派生 doc_id。
+
+    与 move_wiki_doc 同一个坑：doc_id 由绝对路径派生，目录一改名，子树里
+    每个文件的 id 都会变。这里先落盘改名，再逐个迁移派生数据，
+    保住编译状态与向量，避免「改名即重建索引」白烧 embedding。
+    """
+    base = settings.llmwiki_raw_dir
+    # 改名前的旧 id 快照（必须在 rename 之前算，之后路径就不存在了）
+    old: list[tuple[str, str]] = []
+    src_dir = fs_folders.resolve_dir(base, rel)
+    if src_dir.is_dir():
+        for f in src_dir.rglob("*"):
+            if f.is_file():
+                r = str(f.relative_to(base)).replace("\\", "/")
+                old.append((r, _stable_id(f)))
+    res = fs_folders.rename_dir(base, rel, name)
+    new_prefix = res["path"]
+    for old_rel, old_id in old:
+        rest = old_rel[len(fs_folders.norm_folder(rel)):].lstrip("/")
+        new_rel = f"{new_prefix}/{rest}" if rest else new_prefix
+        new_id = stable_id_for_rel(new_rel)
+        if new_id != old_id:
+            _migrate_doc_id(old_id, new_id, new_rel)
+    return res
+
+
+def stable_id_for_rel(rel: str) -> str:
+    """由相对路径推导 doc_id（与 _stable_id 同口径：绝对路径）。"""
+    return _stable_id(settings.llmwiki_raw_dir / rel)
+
+
+def move_wiki_doc(doc_id: str, folder: str) -> dict:
+    """把词条原文移入目标文件夹（真实落盘），并迁移派生索引里的 doc_id。
+
+    为什么不能只搬文件：`_stable_id` 由**绝对路径**派生，移动后 id 必然变化；
+    若不迁移，向量块 / FTS / 元数据全部落空（词条会退化成「从未摄入」）。
+    所以这里同步改写派生行（chunks / llmwiki_docs / fts / manifest），
+    保住编译状态与既有向量，无需重新调用 embedding。
+    """
+    src = None
+    for f in settings.llmwiki_raw_dir.rglob("*"):
+        if f.is_file() and _stable_id(f) == doc_id:
+            src = f
+            break
+    if src is None:
+        raise KeyError(doc_id)
+    dest = fs_folders.move_file(
+        settings.llmwiki_raw_dir,
+        str(src.relative_to(settings.llmwiki_raw_dir)).replace("\\", "/"),
+        folder,
+    )
+    new_id = _stable_id(dest)
+    rel = str(dest.relative_to(settings.llmwiki_raw_dir)).replace("\\", "/")
+    if new_id != doc_id:
+        _migrate_doc_id(doc_id, new_id, rel)
+    return {"id": new_id, "name": dest.name, "folder": fs_folders.folder_of(rel)}
+
+
+def _migrate_doc_id(old_id: str, new_id: str, rel: str) -> None:
+    """把某词条的全部派生数据从旧 id 挂到新 id（只改键，不重算向量）。"""
+    from ..db import database as db
+    with db.db() as con:
+        row = con.execute("SELECT * FROM llmwiki_docs WHERE id=?", (old_id,)).fetchone()
+        if row:
+            m = dict(row)
+            con.execute("DELETE FROM llmwiki_docs WHERE id=?", (old_id,))
+            con.execute(
+                """INSERT INTO llmwiki_docs
+                     (id,name,source_path,format,status,compiled,compiled_hash,body_hash,chunk_count,wiki_title,error,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (new_id, m["name"], rel, m["format"], m["status"], m["compiled"],
+                 m["compiled_hash"], m["body_hash"], m["chunk_count"], m["wiki_title"],
+                 m["error"], m["created_at"], ts_utcnow()))
+        con.execute("UPDATE chunks SET doc_id=? WHERE doc_id=?", (new_id, old_id))
+        # 分块 meta 内也缓存了 source_id / source_path，必须一并改写，否则详情里的来源会指向旧路径
+        for r in con.execute("SELECT id,meta FROM chunks WHERE doc_id=?", (new_id,)).fetchall():
+            meta = json.loads(r["meta"] or "{}")
+            if meta.get("source_id") == old_id:
+                meta["source_id"] = new_id
+            if meta.get("source_path"):
+                meta["source_path"] = rel
+            con.execute("UPDATE chunks SET meta=? WHERE id=?",
+                        (json.dumps(meta, ensure_ascii=False), r["id"]))
+        con.execute("UPDATE fts5_wiki_raw SET doc_id=? WHERE doc_id=?", (new_id, old_id))
+        # manifest 记录的是「相对数据根的路径」，移动后要跟着改，增量重建才不会重复索引
+        con.execute("UPDATE index_manifest SET doc_id=?, path=? WHERE doc_id=?",
+                    (new_id, "llmwiki/raw/" + rel, old_id))
+    _migrate_wiki_entry(old_id, new_id)
+
+
+def _migrate_wiki_entry(old_id: str, new_id: str) -> None:
+    """已编译词条（`llmwiki/wiki/*.md`）frontmatter 里的 id 同步改写。"""
+    for w in settings.llmwiki_wiki_dir.rglob("*.md"):
+        try:
+            text = w.read_text(encoding="utf-8", errors="ignore")
+        except Exception:  # noqa: BLE001
+            continue
+        if not re.search(rf"^id:\s*{re.escape(old_id)}$", text, re.MULTILINE):
+            continue
+        text = text.replace(f"id: {old_id}", f"id: {new_id}")
+        text = text.replace(f"source_doc_id: {old_id}", f"source_doc_id: {new_id}")
+        w.write_text(text, encoding="utf-8")
+        break
 
 
 def _status_kind(status: str, compiled: bool) -> str:
@@ -789,6 +921,69 @@ def wiki_detail(doc_id: str) -> dict[str, Any]:
         "chunks": chunks,
         "related": related,
         "confidence": confidence,
+    }
+
+
+def _origin_of(name: str) -> tuple[str, str]:
+    """来源归类（P5 血缘）：`kb-<id>.md` → 记录；collect 目录同名文件 → 收集；否则本地上传。
+
+    仅做**只读推断**，不写任何状态——血缘完全由既有命名约定 + 文件存在性派生。
+    第57轮：收集目录改为真实子目录后，同名文件可能落在任意子文件夹里，
+    因此用递归查找（原先只查根目录，会让已归档到文件夹的收集误判成 upload）。
+    """
+    if name.startswith("kb-") and name.endswith(".md"):
+        return "record", name[3:-3]
+    # 收集摄入后 raw 统一叫 <stem>.md（可能是 docx/pdf 转来的），
+    # 因此按 stem 回找原始文件，把真实相对路径作为血缘引用。
+    stem = Path(name).stem
+    try:
+        if stem:
+            for p in settings.collect_dir.rglob("*"):
+                if p.is_file() and p.stem == stem:
+                    rel = str(p.relative_to(settings.collect_dir.resolve())).replace("\\", "/")
+                    return "collect", rel
+    except Exception:  # noqa: BLE001
+        pass
+    return "upload", name
+
+
+def wiki_lineage(doc_id: str) -> dict[str, Any]:
+    """词条血缘（P5）：来源类型 + Raw→Wiki 阶段轨迹，由既有 `superseded` 标记**派生**。
+
+    回答「这个词条从哪来、经过哪几个阶段」：来源（记录/收集/上传）→ Raw 直切（raw_cut）
+    → 编译（compiled）；编译成功后同源直切块被标 `superseded`（让位、防重复召回）。
+    前端据此画轨迹，不另建血缘表（A1 事实源唯一；派生可重建）。
+    """
+    from ..db import database as db
+    meta = _read_meta(doc_id)
+    if not meta:
+        raise KeyError(doc_id)
+    name = meta.get("name") or ""
+    origin, origin_ref = _origin_of(name)
+    with db.db() as con:
+        rows = con.execute(
+            "SELECT kind, meta FROM chunks WHERE doc_id=? AND kind IN (?,?)",
+            (doc_id, KIND_COMPILED, KIND_RAW_CUT)).fetchall()
+    raw_total = raw_superseded = compiled_n = 0
+    for r in rows:
+        m = json.loads(r["meta"] or "{}")
+        if r["kind"] == KIND_RAW_CUT:
+            raw_total += 1
+            if m.get("superseded"):
+                raw_superseded += 1
+        else:
+            compiled_n += 1
+    return {
+        "id": doc_id,
+        "name": name,
+        "wiki_title": meta.get("wiki_title", ""),
+        "status": meta.get("status", "pending"),
+        "origin": origin,
+        "origin_ref": origin_ref,
+        "source_path": meta.get("source_path", ""),
+        "stages": {"raw": raw_total, "raw_superseded": raw_superseded, "compiled": compiled_n},
+        "created_at": meta.get("created_at", ""),
+        "compiled_at": meta.get("updated_at", ""),
     }
 
 

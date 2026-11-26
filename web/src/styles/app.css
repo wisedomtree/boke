@@ -1,4 +1,4 @@
-/* ================= 设计令牌（对齐原型 index.html v8） ================= */
+﻿/* ================= 设计令牌（对齐原型 index.html v8） ================= */
 :root{
   --brand:#5E5CE6; --brand-d:#4543d6; --brand-2:#3D7BFF; --brand-3:#2BD1B8;
   --warm:#FF9F0A; --pink:#FF375F; --mint:#30D158; --teal:#64D2FF;
@@ -10,15 +10,32 @@
   --paper-shadow:0 1px 2px rgba(31,35,60,.05),0 18px 44px -16px rgba(31,35,60,.22);
   --glass-blur:32px;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  /* 玻璃体系：内容面基底 = paper 混入很淡的品牌色相（--l2-tint 0~0.3，App.vue 下发）；
-     通透度由 --l2-a/--tb-a 控制；玻璃感 = 顶部高光渐变 + saturate（无模糊——
-     第16轮需求④：博客卡片与知识库 .kcol 统一走同一滤镜，消除模式切换时的透明度观感跳变，
-     同时全屏/多面板 blur 是性能大户，去除后合成开销显著下降） */
+  /* 实底材质体系（第33轮）：所有图层统一「实底」——无 backdrop 模糊、无高光渐变，仅保留通透度。
+     内容面基底 = paper 混入很淡的品牌色相（--l2-tint 0~0.3，App.vue 下发）。
+     图层2（内容面 + 顶栏）通透度 --l2-a/--surf-a/--tb-a；图层3（浮层/弹窗）--l3-a。 */
   --glass-bg:color-mix(in srgb,var(--paper) calc(100% - var(--l2-tint,0) * 100%),var(--brand) calc(var(--l2-tint,0) * 100%));
-  --glass-sheen:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,0) 42%);
-  /* 玻璃效果类型：-glass 由根 data-glass 选择器覆盖（glass/liquid/solid） */
-  --glass-filter:saturate(1.6);
-  --glass-edge:transparent;
+  /* 语义面料（第50轮统一）：组件只写 background:var(--surface-N)，图层 alpha 仅在这三个变量里换算。
+     铁律（用户需求 2/7）：alpha / opacity 不得进入 color、文字变量（--ink*）或容器整体 opacity——
+     否则文字会随面一起变淡。调「图层 N 通透度」只应看到底色渐隐，文字的深浅由「文字颜色」单独控制。
+     豁免（经确认，保持实底）：
+       ① 取色/滑杆圆钮（.set-range 的 thumb）——它是控件本体，半透明会失去「可按」的物理感；
+       ② 头像占位（.w-ava .face）——用户上传图会覆盖它，半透明会露底；
+       ③ Vditor/Milkdown 编辑器内面——长文本编辑区，实底保证输入对比度（作者专用）；
+       ④ 图标/徽标/渐变高光等装饰元素（无信息承载，不参与通透度）。 */
+  --surface-2:color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);
+  --surface-3:color-mix(in srgb,var(--glass-bg) calc(var(--l3-a,1) * 100%),transparent);
+  --surface-4:color-mix(in srgb,var(--glass-bg) calc(var(--l4-a,1) * 100%),transparent);
+  --glass-sheen:none;
+  --glass-filter:none;
+  --glass-edge:var(--line);
+  /* 知识库三栏「框」（第58轮 / 第59轮加强）：
+     底色保持同一 --surface-2（冷色叠底会让面板发灰），但仍需要「看得见的分区」——
+     ① --kb-frame 画栏与栏的边界；② --kb-inner 画栏内区块边界（顶栏/分区标题/列表行）；
+     ③ --kb-tile 给可点击块一层极浅底，让「块」在白色面板上立得住。
+     全部与 --ink 混合、不写死 rgba，深/浅主题自动跟随。 */
+  --kb-frame:color-mix(in srgb,var(--ink) 20%,transparent);
+  --kb-inner:color-mix(in srgb,var(--ink) 9%,transparent);
+  --kb-tile:color-mix(in srgb,var(--ink) 3.5%,transparent);
   --glass-sheen2:transparent;
   --mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
   --pad:100px; --xcap:1600px;
@@ -30,21 +47,23 @@
   --r-card:14px; --r-wid:16px; --r-pill:99px;
   --sh-card:0 1px 2px rgba(31,35,60,.05),0 14px 34px -18px rgba(31,35,60,.24);
   --fs:14px;
-  /* 动效令牌（S12 统一）：三档时长 + 两条减速曲线。
+  /* 动效令牌（S12 统一 / 第52轮放慢）：四档时长 + 两条减速曲线。
      opacity 这类纯淡入淡出保留裸 ease（无位移时曲线差异不可见），其余过渡一律取用令牌。
-     --dur-fast=微交互反馈；--dur-mid=面板/内容切换；--dur-slow=页面级编排（Hero、视图切换） */
-  --dur-fast:.16s; --dur-mid:.4s; --dur-slow:.9s;
+     --dur-fast=微交互反馈；--dur-mid=面板/内容切换；--dur-slow=页面级编排（Hero、视图切换）；
+     --dur-page=跨模式/跨页面的「大件位移」（博客↔知识库、顶栏几何），比 mid 再慢一档，
+     让整块区域移动看起来是「推过去」而不是「跳过去」。 */
+  --dur-fast:.18s; --dur-mid:.5s; --dur-slow:1.05s; --dur-page:.72s;
   --ease-out:cubic-bezier(.16,1,.3,1);
   --ease-soft:cubic-bezier(.22,1,.36,1);
   /* 主区间距：三栏之间（Split 拖拽条宽度）、三栏↔顶部区域、展示页左右。
      --mgap 0.4~1.9 由「系统设置 → 主区间距」滑杆下发；--split-w 是唯一的栏间缝隙来源 */
   --mgap:1;
   --split-w:calc(11px * var(--mgap));
-  /* 精选项目卡：克制单色基底 + 极淡强调辉光（替代亮紫三色渐变） */
+  /* 精选项目卡：克制单色基底（不用渐变辉光——深色下辉光会与主题底色不协调，
+     渲染出「非白非黑」的紫蓝渐变，观感突兀） */
   --pj-bg:#F5F4F9;
   --pj-ink:#23243a;
   --pj-sub:#6B6D88;
-  --pj-glow:radial-gradient(560px 280px at 90% -18%,rgba(94,92,230,.10),transparent 70%);
   --pj-border:rgba(31,35,60,.09);
   --pj-tag:rgba(94,92,230,.07);
   --pj-tag-ink:#5A5C6E;
@@ -52,30 +71,22 @@
   --pj-cta-ink:#fff;
   --pj-cta-sh:0 10px 24px -10px rgba(94,92,230,.5);
 }
-/* 玻璃效果类型（根 data-glass 驱动）：
-   glass=反射玻璃（无模糊 saturate）；liquid=液态玻璃（无模糊+亮度+更强高光+描边）；solid=实底（去玻璃） */
-[data-glass="liquid"]{
-  --glass-filter:saturate(1.7) brightness(1.06);
-  --glass-sheen:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.05) 40%,rgba(255,255,255,0) 58%);
-  --glass-sheen2:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 30%);
-  --glass-edge:rgba(255,255,255,.5);
-}
-[data-glass="solid"]{
-  --glass-filter:none;
-  --glass-sheen:none;
-  --glass-edge:transparent;
-  --l2-a:1; --surf-a:1; --tb-a:1;
-}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%}
 body{font-family:var(--font);color:var(--ink);font-size:var(--fs);line-height:1.6;-webkit-font-smoothing:antialiased;background:var(--app-bg,#E9E9F6)}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
 input,textarea{font-family:inherit;color:inherit}
 a{color:inherit;text-decoration:none}
-::-webkit-scrollbar{width:9px;height:9px}
-::-webkit-scrollbar-thumb{background:rgba(60,60,90,.18);border-radius:99px;border:2px solid transparent;background-clip:content-box}
-::-webkit-scrollbar-thumb:hover{background:rgba(60,60,90,.3);background-clip:content-box;border:2px solid transparent}
+/* 滚动条（第47轮用户第3点）：全站统一「只有位置条」——无轨道底色、8px、滑块圆角；
+   3 秒内没有滚动事件就隐藏滑块（App.vue 的 useScrollbarAutoHide 维护 html[data-scroll]）。
+   为什么用根类而不是常驻可见：滚动条本身是视觉噪音，且不同面板宽窄不一，常驻会破坏玻璃通透感。 */
+::-webkit-scrollbar{width:8px;height:8px;background:transparent}
 ::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;border:2px solid transparent;background-clip:content-box}
+html[data-scroll] ::-webkit-scrollbar-thumb{background:rgba(60,60,90,.26);background-clip:content-box}
+html[data-scroll] ::-webkit-scrollbar-thumb:hover{background:rgba(60,60,90,.42);background-clip:content-box}
+html{scrollbar-width:thin;scrollbar-color:transparent transparent}
+html[data-scroll]{scrollbar-color:rgba(60,60,90,.32) transparent}
 .svg-line{stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
 /* 访客深色主题 */
@@ -86,7 +97,6 @@ a{color:inherit;text-decoration:none}
   --pj-bg:#22263c;
   --pj-ink:#EDEFF7;
   --pj-sub:#B9BBD6;
-  --pj-glow:radial-gradient(560px 280px at 90% -18%,rgba(94,92,230,.28),transparent 70%);
   --pj-border:rgba(200,206,255,.13);
   --pj-tag:rgba(255,255,255,.09);
   --pj-tag-ink:rgba(255,255,255,.85);
@@ -94,8 +104,8 @@ a{color:inherit;text-decoration:none}
   --pj-cta-ink:var(--brand);
   --pj-cta-sh:0 10px 24px -10px rgba(0,0,0,.45);
 }
-:root[data-theme=dark] .ccard{background:#242838}
-:root[data-theme=dark] .fs-btn.active{background:#33364a;color:#aeb4ff}
+:root[data-theme=dark] .ccard{background:color-mix(in srgb,var(--surface-3) 90%,#fff 10%)}
+:root[data-theme=dark] .fs-btn.active{background:color-mix(in srgb,var(--surface-3) 92%,#fff 8%);color:#aeb4ff}
 :root[data-theme=dark] .desktop[data-mode=blog] .bg-base{background:radial-gradient(1200px 640px at 12% -12%,rgba(255,159,10,calc(var(--bg-str)*.16)),transparent 60%),radial-gradient(1000px 700px at 112% 8%,rgba(255,55,95,calc(var(--bg-str)*.14)),transparent 55%),radial-gradient(1000px 900px at 55% 125%,rgba(94,92,230,calc(var(--bg-str)*.22)),transparent 55%),#10131D}
 :root[data-theme=dark] .desktop[data-mode=kb] .bg-base{background:radial-gradient(1200px 660px at 10% -10%,rgba(94,92,230,calc(var(--bg-str)*.20)),transparent 58%),radial-gradient(1000px 720px at 116% 12%,rgba(90,200,250,calc(var(--bg-str)*.16)),transparent 55%),radial-gradient(980px 900px at 50% 125%,rgba(142,123,255,calc(var(--bg-str)*.16)),transparent 55%),#10131D}
 :root[data-theme=dark] .desktop.has-wall[data-mode=blog] .bg-base{background:radial-gradient(1200px 640px at 12% -12%,rgba(255,159,10,calc(var(--bg-str)*.16)),transparent 60%),radial-gradient(1000px 700px at 112% 8%,rgba(255,55,95,calc(var(--bg-str)*.14)),transparent 55%),radial-gradient(1000px 900px at 55% 125%,rgba(94,92,230,calc(var(--bg-str)*.22)),transparent 55%),transparent}
@@ -107,13 +117,25 @@ a{color:inherit;text-decoration:none}
 .reading-bar i{position:absolute;left:0;top:0;width:100%;height:20px;border-radius:99px;background:var(--brand);box-shadow:0 0 8px color-mix(in srgb,var(--brand) 45%,transparent);transition:top var(--dur-fast) ease}
 
 /* 顶栏 */
-.top-nav{display:flex;align-items:center;gap:2px;flex-shrink:0;margin-left:clamp(10px,2.4vw,64px)}
+/* 第52轮：博客三视图导航常驻（不再 v-if 摘除）。离开博客模式时把 max-width/margin 收到 0，
+   搜索框随之平滑左移；240px 足够容纳三枚按钮（含最大字号档），超出部分由 overflow 裁掉。 */
+.top-nav{display:flex;align-items:center;gap:2px;flex-shrink:0;margin-left:clamp(10px,2.4vw,64px);max-width:240px;overflow:hidden;
+  transition:max-width var(--dur-page) var(--ease-soft),margin-left var(--dur-page) var(--ease-soft),opacity var(--dur-page) ease}
+.top-nav.nav-off{max-width:0;margin-left:0;opacity:0;pointer-events:none}
 .nav-item{padding:6px 12px;border-radius:8px;font-size:var(--fs-sm);font-weight:600;color:var(--ink-2);white-space:nowrap;transition:all var(--dur-fast);cursor:pointer;border:none;background:none}
 .nav-item:hover{color:var(--ink);background:rgba(30,32,50,.06)}
 .nav-item.active{color:var(--brand);background:rgba(94,92,230,.10)}
 .nav-item:active{transform:scale(.97)}
-.tb-right{display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto}
+.tb-right{position:relative;display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto}
 .tb-visitor{display:flex;align-items:center;gap:5px}
+.tb-author{display:flex;align-items:center;gap:8px}
+/* 右簇交叉淡入（第52轮）：博客=访客工具簇，知识库=作者工具簇，两者宽度不同。
+   离场簇绝对定位、不占宽 —— 否则两簇同时存在会把搜索框挤窄再放开，观感就是「抖一下」。
+   第53轮：时长与顶栏几何统一到 --dur-page —— 顶栏所有子变化共用同一条时间线，
+   反向切换时逐帧镜像，不再出现「按钮先到位、顶栏后滑」的相对错位。 */
+.tb-cluster-enter-active,.tb-cluster-leave-active{transition:opacity var(--dur-page) ease}
+.tb-cluster-enter-from,.tb-cluster-leave-to{opacity:0}
+.tb-cluster-leave-active{position:absolute;top:50%;right:0;transform:translateY(-50%);pointer-events:none}
 .vctrl{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:var(--ink-2);transition:all var(--dur-fast)}
 .vctrl:hover{background:rgba(30,32,50,.07);color:var(--ink)}
 .vctrl:active{transform:scale(.92)}
@@ -121,14 +143,14 @@ a{color:inherit;text-decoration:none}
 .fs-seg{display:flex;gap:2px;background:rgba(30,32,50,.06);padding:2px;border-radius:9px}
 .fs-btn{height:27px;min-width:27px;padding:0 5px;border-radius:7px;font-size:11.5px;font-weight:700;color:var(--ink-3);display:grid;place-items:center;transition:all var(--dur-fast)}
 .fs-btn:hover{color:var(--ink)}
-.fs-btn.active{background:var(--paper);color:var(--brand);box-shadow:0 2px 6px rgba(31,35,60,.14)}
+.fs-btn.active{background:var(--surface-3);color:var(--brand);box-shadow:0 2px 6px rgba(31,35,60,.14)}
 .fs-btn:active{transform:scale(.93)}
 
 /* 设置视图（点击设置后，左栏分类 + 中间配置） */
 .settings-view{position:absolute;inset:0;display:flex;gap:var(--gap);overflow:hidden}
-.set-nav{width:232px;flex-shrink:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--paper-shadow);display:flex;flex-direction:column;overflow:hidden}
+.set-nav{width:232px;flex-shrink:0;background:var(--surface-3);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--paper-shadow);display:flex;flex-direction:column;overflow:hidden}
 .sn-head{display:flex;align-items:center;gap:9px;padding:18px 16px 12px;font-size:var(--fs-lg);font-weight:800}
-.sn-head .lg{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--brand),var(--brand-2));display:grid;place-items:center;color:#fff;box-shadow:0 4px 10px -3px rgba(94,92,230,.5)}
+.sn-head .lg{width:26px;height:26px;border-radius:8px;background:var(--brand);display:grid;place-items:center;color:#fff;box-shadow:0 4px 10px -3px color-mix(in srgb,var(--brand) 50%,transparent)}
 .sn-head .lg svg{width:14px;height:14px}
 .sn-list{flex:1;min-height:0;overflow-y:auto;padding:6px 10px;display:flex;flex-direction:column;gap:3px}
 .sn-item{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;font-size:var(--fs-sm);font-weight:600;color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast);border:1px solid transparent}
@@ -139,8 +161,9 @@ a{color:inherit;text-decoration:none}
 .sn-item .sp{flex:1}
 .sn-item .arr{font-size:11px;opacity:0;transition:opacity var(--dur-fast)}
 .sn-item.active .arr{opacity:1}
+.sn-div{height:1px;margin:7px 6px;background:var(--line)}
 .sn-foot{padding:12px;border-top:1px solid var(--line)}
-.set-panel{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--paper-shadow);overflow-y:auto;padding:26px 34px 40px}
+.set-panel{flex:1;min-width:0;background:var(--surface-3);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--paper-shadow);overflow-y:auto;padding:26px 34px 40px}
 .set-panel .sp-title{font-size:var(--fs-xl);font-weight:800;letter-spacing:-.3px;margin-bottom:4px}
 .set-panel .sp-desc{font-size:var(--fs-sm);color:var(--ink-2);margin-bottom:22px;line-height:1.6}
 .sp-block{max-width:560px;display:flex;flex-direction:column;gap:12px;padding-bottom:20px;margin-bottom:20px;border-bottom:1px solid var(--line)}
@@ -172,6 +195,15 @@ a{color:inherit;text-decoration:none}
 .set-range:disabled{opacity:.45;cursor:default}
 .set-range:disabled::-webkit-slider-thumb{border-color:var(--ink-4)}
 .set-hint{font-size:12px;color:var(--ink-3);line-height:1.6}
+/* 第57轮：设置子页签不再在内容区里自建一块 sticky 区域，统一上移到中栏顶栏（见 .mid-top）。
+   原 .set-subtabs/.set-subtab 规则随之上移为通用 .mid-top/.mt-tabs/.mt-tb。 */
+/* 四图层速查卡：设置页「图层」顶部的一次性记忆锚点，避免层归属反复混淆 */
+.lyr-note{max-width:560px;display:flex;flex-direction:column;gap:4px;padding:11px 13px;border-radius:12px;
+  background:color-mix(in srgb,var(--brand) 6%,transparent);border:1px solid color-mix(in srgb,var(--brand) 18%,var(--line))}
+.lyr-note-t{font-size:12px;font-weight:800;color:var(--brand);letter-spacing:.02em}
+.lyr-note-row{font-size:12px;line-height:1.55;color:var(--ink-2)}
+.lyr-note-row b{font-weight:700;color:var(--ink);margin-right:4px}
+.lyr-note-key{margin-top:2px;color:var(--ink-3)}
 /* 字号档位实时预览：以当前基准 px 渲染示例文字，所见即所得 */
 .set-prev{font-size:14px;line-height:1.75;color:var(--ink-2);background:rgba(30,32,50,.04);border:1px dashed var(--line);border-radius:10px;padding:9px 12px}
 .swatches{display:flex;gap:9px}
@@ -182,34 +214,49 @@ a{color:inherit;text-decoration:none}
 .seg{display:flex;gap:3px;background:rgba(30,32,50,.05);padding:3px;border-radius:10px;border:1px solid rgba(30,32,50,.05)}
 .seg-btn{flex:1;height:31px;border-radius:8px;font-size:12px;font-weight:600;color:var(--ink-2);transition:all var(--dur-fast);white-space:nowrap}
 .seg-btn:hover{color:var(--ink)}
-.seg-btn.active{background:var(--paper);color:var(--brand);box-shadow:0 1px 5px rgba(31,35,60,.12)}
+.seg-btn.active{background:var(--surface-3);color:var(--brand);box-shadow:0 1px 5px rgba(31,35,60,.12)}
 .switch{width:40px;height:22px;border-radius:99px;background:rgba(30,32,50,.16);position:relative;transition:background var(--dur-fast);flex-shrink:0;cursor:pointer}
 .switch i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left var(--dur-fast)}
 .switch.on{background:var(--brand)}
 .switch.on i{left:20px}
 .fld{display:flex;flex-direction:column;gap:5px}
 .fld span{font-size:11.5px;font-weight:700;color:var(--ink-2)}
-.fld input,.fld textarea,.fld select{border:1px solid rgba(30,32,50,.13);border-radius:9px;padding:8px 11px;font-size:12.5px;outline:none;background:var(--paper);color:var(--ink);transition:border-color var(--dur-fast);resize:vertical;font-family:inherit}
+.fld input,.fld textarea,.fld select{border:1px solid rgba(30,32,50,.13);border-radius:9px;padding:8px 11px;font-size:12.5px;outline:none;background:var(--surface-3);color:var(--ink);transition:border-color var(--dur-fast);resize:vertical;font-family:inherit}
 .fld input:focus,.fld textarea:focus,.fld select:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
 .conn-status{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ink-2);padding:9px 13px;border-radius:10px;background:rgba(48,209,88,.1)}
 .conn-status .dot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(48,209,88,.18)}
 .save-btn{justify-content:center;margin-top:2px}
 .save-btn:disabled{opacity:.55;cursor:default}
 
-/* 桌面舞台 */
-.desktop{position:relative;height:100vh;overflow:hidden}
-/* 图层1：壁纸（在 bg-base 之下，由 DOM 顺序保证层级） */
-.desktop .bg-wall{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;background-repeat:no-repeat;transition:opacity var(--dur-mid)}
+/* 桌面舞台
+   注意：必须用 overflow:clip 而非 hidden——hidden 仍是「可编程滚动的滚动容器」，
+   展示页 iframe 内的锚点跳转会触发浏览器跨帧「滚动到目标」，把 .desktop 自身 scrollTop 顶起，
+   连带绝对定位的顶栏被推出视口（表现为「顶栏消失」）。clip 让 .desktop 彻底不可滚动，从根上杜绝。 */
+.desktop{position:relative;height:100vh;overflow:clip}
+/* 图层1：壁纸（在 bg-base 之下，由 DOM 顺序保证层级）。
+   scale(1.06) 让模糊后的边缘外扩到视口外，消除 blur 采样边缘的「发白/透明边」；外溢部分由 .desktop 的 overflow:clip 裁掉 */
+.desktop .bg-wall{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;background-repeat:no-repeat;transform:scale(1.06);transition:opacity var(--dur-mid)}
 .desktop .bg-base{position:absolute;inset:0;z-index:0;transition:background var(--dur-slow) ease}
 .desktop[data-mode=blog] .bg-base{background:radial-gradient(1200px 640px at 12% -12%,rgba(255,159,10,calc(var(--bg-str)*.20)),transparent 60%),radial-gradient(1000px 700px at 112% 8%,rgba(255,55,95,calc(var(--bg-str)*.16)),transparent 55%),radial-gradient(1000px 900px at 55% 125%,rgba(94,92,230,calc(var(--bg-str)*.20)),transparent 55%),#F4F1FF}
 .desktop[data-mode=kb] .bg-base{background:radial-gradient(1200px 660px at 10% -10%,rgba(94,92,230,calc(var(--bg-str)*.28)),transparent 58%),radial-gradient(1000px 720px at 116% 12%,rgba(90,200,250,calc(var(--bg-str)*.26)),transparent 55%),radial-gradient(980px 900px at 50% 125%,rgba(142,123,255,calc(var(--bg-str)*.20)),transparent 55%),#EDF1FF}
 /* 有壁纸时：bg-base 只保留光斑（透明底），让图层1壁纸透出 */
 .desktop.has-wall[data-mode=blog] .bg-base{background:radial-gradient(1200px 640px at 12% -12%,rgba(255,159,10,calc(var(--bg-str)*.20)),transparent 60%),radial-gradient(1000px 700px at 112% 8%,rgba(255,55,95,calc(var(--bg-str)*.16)),transparent 55%),radial-gradient(1000px 900px at 55% 125%,rgba(94,92,230,calc(var(--bg-str)*.20)),transparent 55%),transparent}
 .desktop.has-wall[data-mode=kb] .bg-base{background:radial-gradient(1200px 660px at 10% -10%,rgba(94,92,230,calc(var(--bg-str)*.28)),transparent 58%),radial-gradient(1000px 720px at 116% 12%,rgba(90,200,250,calc(var(--bg-str)*.26)),transparent 55%),radial-gradient(980px 900px at 50% 125%,rgba(142,123,255,calc(var(--bg-str)*.20)),transparent 55%),transparent}
-/* 有壁纸时：内容面（图层2/3）转反射玻璃让壁纸透出。第16轮需求④：去模糊——
-   多面板 blur 是滚动掉帧主因，玻璃感由 saturate + 高光渐变承担，与无壁纸时材质一致 */
-.desktop.has-wall{--glass-filter:saturate(1.5)}
-.desktop.has-wall :is(.widget-c,.blog-main){backdrop-filter:saturate(1.5);-webkit-backdrop-filter:saturate(1.5)}
+/* 有壁纸时：图层2（内容面 + 顶栏）适度通透（App.vue 把 --l2-a 压到 ≤0.88），壁纸直接透出。
+   实底材质不使用 backdrop 滤镜，故无需额外的 saturate/高光。 */
+/* 第46轮：删除「过渡期玻璃挂起」（原 data-transitioning 强制 backdrop-filter:none）。
+   挂起期间面仍是半透明但失去模糊/折射，观感就是「先不透明、过渡结束才突然变玻璃」——
+   用户反馈的切页「从不透明到透明」正是这段窗口。现在玻璃全程在线，不再中途降级。 */
+/* 初始页在线：欢迎封面整屏覆盖，背后光斑不可见——暂停其位移动画，减少大尺寸 blur 合成开销 */
+.desktop[data-hero-on] .orb{animation-play-state:paused}
+/* 第56轮：初始页在线时把内容舞台抬到封面之上（封面 z60 / 顶栏 z70），
+   三栏进入阶段压在正在渐隐的银河之上，而不是被银河整层盖住（用户诉求「显示层级在银河之上」）。
+   舞台一旦在上层，就要关掉博客层的指针交互：滚轮/拖动/点击继续交给封面（封面自己处理进入进度）。 */
+/* 舞台抬到上层后必须一并交还指针：stage-wrap 自己是铺满舞台的定位容器（无背景也会命中），
+   若不置 none，点击/滚轮会落在它身上而不是下层封面 → 初始页「点不动、滚不动」。
+   layer-blog 的 auto 会覆盖继承值，故下面仍单独压一次。 */
+.desktop[data-hero-on] .stage-wrap{z-index:65;pointer-events:none}
+.desktop[data-hero-on] .layer-blog{pointer-events:none}
 .desktop .grid-overlay{position:absolute;inset:0;z-index:0;background-image:linear-gradient(rgba(80,80,160,calc(var(--bg-str)*.05)) 1px,transparent 1px),linear-gradient(90deg,rgba(80,80,160,calc(var(--bg-str)*.05)) 1px,transparent 1px);background-size:34px 34px;mask-image:radial-gradient(60% 60% at 50% 40%,#000 0%,transparent 100%);-webkit-mask-image:radial-gradient(60% 60% at 50% 40%,#000 0%,transparent 100%)}
 .orb{position:absolute;border-radius:50%;filter:blur(60px);opacity:calc(var(--bg-str)*.8);z-index:0;will-change:transform}
 .orb.o1{width:460px;height:460px;left:-120px;top:-90px;animation:drift 22s ease-in-out infinite}
@@ -228,38 +275,124 @@ a{color:inherit;text-decoration:none}
 /* 布局骨架 */
 /* --x 必须在 .desktop 元素上求值：var(--side-pad)/var(--side-w) 才能取到各模式覆盖值，避免舞台宽度溢出窗口。
    列间由拖拽条(Split)承担间隔，故舞台宽度不再额外扣减 --gap */
-.desktop{--x:min(var(--xcap), calc(100vw - var(--side-pad)*2 - var(--side-w)))}
+/* --edge-x：舞台左右边界到视口的距离（舞台居中）。
+   第53轮修订：左右栏「整栏移出」必须推到屏幕外，而不是只推到自己宽度的外侧——
+   舞台是定宽居中的，`-100%` 只保证离开舞台，栏的残边会留在舞台边界外一截（实测 blog→kb 时
+   左侧栏右边缘停在 93px、舞台左边界 89px，露出 4px 细条）。多推 --edge-x 即可彻底出屏。 */
+.desktop{--x:min(var(--xcap), calc(100vw - var(--side-pad)*2 - var(--side-w)));--tb-h:58px;--edge-x:calc((100vw - var(--sw)) / 2)}
 /* 博客：三栏舞台上限可调(--blog-cap 默认2000px)，侧边固定小留白；知识库：留白可调(--pad 10~190)，舞台宽度跟随左右栏 */
-/* 博客：图层2（内容）延展到顶栏后沿(top:0)，滚动时从玻璃顶栏(图层3)底下滑过。
-   顶栏与内容间保留 --tb-gap 间距；顶栏/卡片透明度统一由 --tb-a / --surf-a（`玻璃通透度`）驱动 */
-.desktop[data-mode=blog]{--sw:var(--x); --xcap:var(--blog-cap,2000px); --side-pad:16px; --side-w:0px; --tb-top:0px; --tb-h:58px; --tb-gap:14px; --st-top:0px; --tb-radius:0 0 var(--r) var(--r); --tb-border-top:none; --tb-shadow:0 1px 2px rgba(31,35,60,.05)}
+/* 博客：图层2（内容）延展到顶栏后沿(top:0)，滚动时从顶栏底下滑过。
+   顶栏归图层2，与内容面同源：透明度统一由 --tb-a（= --l2-a）驱动 */
+.desktop[data-mode=blog]{--sw:var(--x); --xcap:var(--blog-cap,2000px); --side-pad:16px; --side-w:0px; --tb-top:0px; --tb-h:58px; --tb-gap:14px; --st-top:0px; --tb-radius:0 0 var(--r) var(--r); --tb-edge-top:transparent; --tb-shadow:0 1px 2px rgba(31,35,60,.05)}
 /* kb 模式必须自带 --xcap（--x 依赖它做 min 上限，blog 才定义会导致切到知识库时 --x/--sw 全部失效、舞台塌缩为 0，中栏被挤压）：
    知识库舞台宽度不受博客容量上限(--blog-cap)约束，故给一个足够大的上界，实际宽度由「窗口 − 两侧留白 − 侧栏宽」决定 */
-.desktop[data-mode=kb]{--xcap:100vw; --sw:calc(var(--x) + var(--side-w) + var(--split-w)*2); --side-w:calc(var(--bl) + var(--br)); --side-pad:var(--pad); --tb-top:16px; --st-top:calc(74px + 16px * var(--mgap)); --tb-radius:var(--r); --tb-border-top:1px solid var(--line); --tb-shadow:var(--paper-shadow)}
-/* 知识库顶栏属图层3（浮层顶栏），随 --tb-a 通透（玻璃：高光 + saturate），与博客顶栏语义一致 */
-.desktop[data-mode=kb] .topbar{background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--tb-a,1) * 100%),transparent);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none);border:1px solid var(--glass-edge,transparent);border-color:transparent}
+/* 第46轮：--st-top 两种模式都保持 0 —— 舞台容器不再上下移动。
+   之前 kb 模式把舞台整体下移 74px，切换模式时 .stage-wrap 的 top 有过渡，博客层的内容
+   （自带 74px 上留白）因此被额外下移/上移一次，形成「三栏向上闪动」。
+   现在知识库的上留白改由 .layer-kb 自身 padding 承担，舞台几何恒定。 */
+.desktop[data-mode=kb]{--xcap:100vw; --sw:calc(var(--x) + var(--side-w) + var(--split-w)*2); --side-w:calc(var(--bl) + var(--br)); --side-pad:var(--pad); --tb-top:16px; --st-top:0px; --tb-radius:var(--r); --tb-edge-top:var(--line); --tb-shadow:var(--paper-shadow)}
 :root[data-bg-effect=off] .orb{animation:none;opacity:0}
 :root[data-bg-effect=off] .grid-overlay{display:none}
-.topbar{position:absolute;left:50%;transform:translateX(-50%);top:var(--tb-top);width:var(--sw);height:58px;display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--paper);border:1px solid var(--line);border-top:var(--tb-border-top);border-radius:var(--tb-radius);box-shadow:var(--tb-shadow);transition:top var(--dur-mid) var(--ease-soft),width var(--dur-mid) var(--ease-soft),border-radius var(--dur-mid) var(--ease-soft),box-shadow var(--dur-mid);z-index:6}
-/* 博客顶栏＝图层3：玻璃（高光 + saturate，无模糊），内容从底下滑过 */
-.desktop[data-mode=blog] .topbar{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,0) 40%),color-mix(in srgb,var(--glass-bg) calc(var(--tb-a,1) * 100%),transparent);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none);border:1px solid var(--glass-edge,transparent);border-color:transparent;border-bottom:1px solid var(--line)}
+/* 顶栏＝图层2（内容面），随 --tb-a 通透。背景/描边在博客与知识库之间保持完全一致——
+   仅几何（top/width/radius/shadow）随模式过渡，避免切换瞬间背景与描边跳变造成「闪动」。
+   第52轮：上描边改为「宽度恒 1px + 只用颜色插值」（--tb-edge-top: transparent ↔ --line）。
+   原先 blog 用 border-top:none、kb 用 1px solid，两者不可插值 → 切换瞬间描边「啪」地出现，
+   而且内容区高度还会差 1px；现在描边始终占位、只换色，几何完全恒定。 */
+.topbar{position:absolute;left:50%;transform:translateX(-50%);top:var(--tb-top);width:var(--sw);height:58px;display:flex;align-items:center;gap:14px;padding:0 16px;background:color-mix(in srgb,var(--glass-bg) calc(var(--tb-a,1) * 100%),transparent);border:1px solid transparent;border-top:1px solid var(--tb-edge-top);border-bottom:1px solid var(--glass-edge);border-radius:var(--tb-radius);box-shadow:var(--tb-shadow),var(--glass-glow,0 0 0 0 transparent);transition:top var(--dur-page) var(--ease-soft),width var(--dur-page) var(--ease-soft),border-radius var(--dur-page) var(--ease-soft),border-top-color var(--dur-page) var(--ease-soft),box-shadow var(--dur-page) var(--ease-soft);z-index:6}
 #topbarInner,.topbar-inner{display:flex;align-items:center;gap:14px;width:100%}
 .tb-slot{flex:1}
-.stage-wrap{position:absolute;left:50%;transform:translateX(-50%);top:var(--st-top);bottom:22px;width:var(--sw);transition:width var(--dur-mid) var(--ease-soft),top var(--dur-mid) var(--ease-soft)}
+/* 第55轮：底部 22px 内衬归零 —— 舞台高度曾比视口短 22px，滚动容器（.layer-blog）因此在
+   距屏幕底边 22px 处就裁切，观感是「内容还没到显示边缘就消失」。留白改由 .layer-blog 的
+   padding-bottom 承担（只在滚动终点露出，不形成横贯屏幕的裁切缝）。 */
+.stage-wrap{position:absolute;left:50%;transform:translateX(-50%);top:var(--st-top);bottom:0;width:var(--sw);transition:width var(--dur-page) var(--ease-soft)}
 .layer{position:absolute;inset:0;display:flex}
-.kcol{position:relative;background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none);border:1px solid var(--glass-edge,transparent);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--paper-shadow);overflow:hidden}
+/* 知识库上留白（原由 --st-top 承担）：顶栏 top(16)+高(--tb-h)+间距(16*mgap)。
+   与博客内容顶端用同一口径（16px 内缩 + --tb-h），并在模式切换时同步过渡——
+   顶栏 top 从 0 滑到 16px 的同时，两层内容一起下移同样的 16px，交叉淡入期间不再「区域先跳、顶栏后滑」。
+   第53轮修订：过渡与基础值都写在 .layer-kb 上（此前只在 kb 状态里声明 transition/padding，
+   退出 kb 时规则失效 → padding 从 90 瞬间归 0，三栏在离开瞬间整体上弹 90px）；
+   基础值取「博客内容的顶距」，让知识库三栏在切换起点与博客三栏同高，只在切换过程中一起下移 16px。 */
+.layer-kb{padding-top:calc(var(--tb-h) + 16px * var(--mgap));transition:padding-top var(--dur-page) var(--ease-soft)}
+.desktop[data-mode=kb] .layer-kb{padding-top:calc(16px + var(--tb-h) + 16px * var(--mgap))}
+/* 博客内容在同一切换中跟随下移 16px：此时博客层正在淡出，但它与 KB 层顶端始终重合，避免相对错位感 */
+.desktop[data-mode=kb] .bv-content{padding-top:calc(16px + var(--tb-h) + 16px * var(--mgap))}
+/* 三栏「框」（第58轮 / 第59轮加强）：底色统一 --surface-2（不叠冷色），
+   用「描边 + 投影」把栏从页面底色上抬起来——只靠 1px 线在白底上仍然糊成一片，
+   加一层贴地短影（1px）与一层负扩散长影，栏的边界才有实体感。
+   玻璃开关只影响内高光/模糊（--glass-glow / --glass-filter），不改写描边。 */
+.kcol{position:relative;background:var(--surface-2);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none);border:1px solid var(--kb-frame);border-radius:var(--r);
+  box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 6%,transparent),0 16px 36px -26px color-mix(in srgb,var(--ink) 50%,transparent),var(--glass-glow,0 0 0 0 transparent);overflow:hidden}
 .bcol{position:relative;background:none;border:none;box-shadow:none;overflow:visible}
 .bcol>*{height:auto;min-height:0}
-.layer-blog{opacity:1;pointer-events:auto;transition:opacity var(--dur-mid) var(--ease-out),transform var(--dur-mid) var(--ease-out),visibility var(--dur-mid);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-items:flex-start;flex-direction:column;padding-bottom:16px}
-/* 滚动容器突破定宽舞台铺满全宽：margin 冲出定宽父级，让欢迎 Hero 真正整屏铺满、两侧无缺口；
-   顶栏高度的间距改由内容容器 .bv-content 承担，滚动容器顶部不再预留 */
-.desktop[data-mode=blog] .layer-blog{width:100vw;min-width:100vw;margin-left:calc(50% - 50vw);height:100%;padding-top:0}
-/* 博客其余区域（卡片/文章流/关于卡）同样可调通透度，与玻璃顶栏统一（无模糊、带高光） */
-.desktop[data-mode=blog] :is(.widget-c,.blog-main,.ab-card){background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--surf-a,1) * 100%),transparent);backdrop-filter:saturate(1.6);-webkit-backdrop-filter:saturate(1.6)}
-.b-left,.b-right{flex-shrink:0}
+/* 第46轮：图层切换只做 opacity，不再配合 visibility:hidden。
+   原因：隐藏层重新可见时，Chromium 需要一帧重新采样 backdrop-filter，
+   那一帧看到的是「无模糊的半透明面」→ 观感是「先不透明、随后才变玻璃」。
+   保持两层始终在合成树里（opacity:0 + pointer-events:none）可让玻璃管线预热，切换即稳定。
+   第52轮：进入的一侧延迟一个 --dur-fast 再起淡入（离开的一侧立即起）——两段错开半拍，
+   避免「两层各 50% 叠在一起」的浑浊感；延迟只在「进入」状态的规则里声明（CSS 用新状态的
+   transition 属性），所以来回切换都成立。 */
+/* scrollbar-gutter:both-edges —— 纵向滚动条只在右侧占 8px，会让 .bv-content 的居中基准比视口中心左偏 4px
+   （顶栏是 left:50% 对齐视口中心的），表现为「三栏偏左」。两侧对称预留后，内容中心恒等于视口中心，
+   且滚动条出现/消失时位置不再跳动。 */
+/* 第53轮：博客层不再整层 opacity —— 显隐下放到「栏位/面」自身，整栏滑出才能被看见，
+   且祖先透明会破坏玻璃采样（ADR-46）。离开博客模式只关交互，内容由各栏自己滑出/淡出。 */
+/* 第55轮：滚动容器在**两种模式下都铺满全宽**（此前只有 blog 态铺满）。
+   kb 态下 .layer-blog 会退回舞台宽度（1262），`overflow-x:hidden` 于是把「整栏滑出」的
+   左右栏在舞台边界（视口内 89px 处）裁掉 —— 用户看到的「蓝色框外围就消失」正是这条裁切线。
+   现在裁切盒恒等于视口：栏可以一路滑到屏幕边缘才消失。 */
+.layer-blog{opacity:1;pointer-events:auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-items:flex-start;flex-direction:column;padding-bottom:16px;scrollbar-gutter:stable both-edges;width:100vw;min-width:100vw;margin-left:calc(50% - 50vw);height:100%;padding-top:0}
+/* 博客其余区域（卡片/文章流/关于卡）同属图层2：实底材质 + 可调通透度，与顶栏同源 */
+.desktop[data-mode=blog] :is(.widget-c,.blog-main,.ab-card){background:var(--surface-2)}
+/* 第53轮：左右栏「整栏从两侧移出 / 移入」——过渡声明在栏位自身（transform 不产生 backdrop root，
+   玻璃仍能采样到栏外背景）。Hero 逐帧驱动三栏位移时必须关掉过渡，否则会有拖尾。 */
+/* 第53轮：左右栏宽度改由根变量驱动（appearance 已 watch ui.cols.b_l/b_r）——
+   之前由 BlogView 内联 px 下发，导致窄屏 @media 的宽度规则被内联覆盖，且拖拽时只能改组件本地状态 */
+/* 第55轮：进入博客时用 --dur-mid 淡入（不再是 0.72s 的长淡入）；滑出屏幕时的淡出延迟到
+   行程末端（见 kb 态规则）—— 让栏「看得见地滑到屏幕边缘」再消失，而不是半途化开。 */
+.b-left,.b-right{flex-shrink:0;transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-mid) ease}
+.b-left{width:var(--b-l,300px)}
+.b-right{width:var(--b-r,300px)}
+.bv-cols.bv-live .b-left,.bv-cols.bv-live .b-right{transition:none}
 .b-mid{flex:1;min-width:0}
+/* ===== 统一中间区域（第53轮）=====
+   .mid-face = 面：只负责矩形（宽 + 高一起补间）；.mid-body = 内容：只负责显隐。
+   三个页面共用同一套语义（博客中区/关于卡、展示 frame、知识库中栏）：
+   内容先隐（--dur-fast）→ 面变到新矩形，内容在补间中途就淡回（--dur-mid 与几何重叠）；离开的面同步淡出 → 读起来是同一块区域在变形。
+   data-mid-face 只用于「按当前页面找到那块面」（useMidMorph），动画一律走类名。
+   第53轮修订：加上 opacity 过渡 —— 离开的那块面（如 blog→kb 时的 .blog-main）由模式规则置 0，
+   没有过渡就是瞬间消失；有了过渡才是「旧面淡出、新面从同一矩形长出来」。
+   第55轮修订：离开的旧面**瞬间隐去**（0.18s 甚至 0.72s 的淡出都会让旧内容透过还在半透明的新面显示 → 用户看到的「残影」）。
+   第59轮修订（用户诉求）：面在任何切换中都不再改 opacity —— 只隐内容、不改底色。
+   旧实现把面压到 35% 再升回 1，白底被舞台底色透上来，读作「整块区域变灰」；现在面恒不透明，
+   「内容消失/出现」与「背景颜色」彻底解耦。 */
+.mid-face{position:relative;transition:width var(--dur-page) var(--ease-soft),height var(--dur-page) var(--ease-soft)}
+.mid-face .mid-body{transition:opacity var(--dur-mid) var(--ease-out)}
+.mid-face.mid-morphing .mid-body{opacity:0;transition:opacity var(--dur-fast) ease}
+/* 第56轮：同矩形切换（例如首页 ↔ 同高文章）只隐内容、不动面 ——
+   面的透明度变化会让整张卡「闪一下」，而这时几何根本没变；内容仍然整块隐去再整块淡回。 */
+.desktop .mid-face.mid-body-fade .mid-body{opacity:0;transition:opacity var(--dur-fast) ease}
+/* ===== 侧栏组件换套（第53轮）=====
+   移出者留在原槽位向同侧滑出 → 移除后其余组件上移补位；
+   插入者先占位让下方组件下移让位 → 自身延迟一拍从同侧滑入（与左右栏的滑动同向，观感统一）。
+
+   第59轮（用户反馈「左右栏组件动画不一致」）：根因不是类名写错，而是**优先级**——
+   `.widget-c` 在下方自带一条 `transition:transform --dur-fast …`（悬停抬升用），
+   与本段 `(0,1,0)` 同级且更靠后，直接把右侧的 move/enter/leave 过渡覆盖成 0.18s 且丢掉 opacity；
+   左侧 `.lcard` 没有这条规则，所以左右看起来完全不同。
+   修法：wset 规则统一写成 `.wgroup > .wset-*`（0,2,0），稳定压过组件自身的悬停过渡；
+   同时删掉 `html[data-fx=low] .widget-c{transition:none}`（它会在低画质档再次覆盖、把右侧换套动画整条关掉），
+   低画质只关「悬停抬升」，换套动画保留。 */
+.wgroup{display:flex;flex-direction:column;gap:12px}
+.wgroup>:is(.wset-l-move,.wset-l-enter-active,.wset-l-leave-active,.wset-r-move,.wset-r-enter-active,.wset-r-leave-active){transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-page) ease}
+.wset-l-enter-active,.wset-r-enter-active{transition-delay:calc(var(--dur-page) * .34)}
+.wset-l-leave-active,.wset-r-leave-active{pointer-events:none}
+.wset-l-enter-from,.wset-l-leave-to{opacity:0;transform:translateX(calc(-100% - 12px))}
+.wset-r-enter-from,.wset-r-leave-to{opacity:0;transform:translateX(calc(100% + 12px))}
 .wstack{display:flex;flex-direction:column;gap:var(--sp-3)}
-.widget-c{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-wid);box-shadow:var(--sh-card);padding:var(--sp-4)}
+/* 组件卡归图层2（ADR-39）；第47轮：底色必须跟着 --l2-a 走，否则开玻璃后卡片仍是实底白——
+   这正是「图层2玻璃看不出通透」的直接原因（此前只有 .lcard/.kcol 接了 --l2-a）。 */
+.widget-c{background:var(--surface-2);
+  border:1px solid var(--glass-edge);border-radius:var(--r-wid);box-shadow:var(--sh-card),var(--glass-glow,0 0 0 0 transparent);padding:var(--sp-4)}
 /* 第29轮 n2：右栏标题改后代选择器——拆分后组件根不再是 .wt 直子（与左栏 .lcard .wt 同规格统一） */
 .widget-c .wt{font-size:11px;font-weight:800;color:var(--ink-3);letter-spacing:.5px;text-transform:uppercase;display:flex;align-items:center;gap:6px;margin-bottom:10px}
 .widget-c .wt .ic{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:rgba(94,92,230,.12);color:var(--brand);flex-shrink:0}
@@ -275,32 +408,83 @@ a{color:inherit;text-decoration:none}
 .wstage-body .wt-exp{display:none}
 .widget-c.w-prof{text-align:center}
 
-.split{width:var(--split-w,11px);flex:none;align-self:stretch;cursor:col-resize;margin:0;border-radius:99px;position:relative;z-index:3;transition:box-shadow var(--dur-fast),background var(--dur-fast)}
+/* 第41轮 §7.2 全局质感（token 级、克制）：
+   卡片 hover 抬升 1px + 描边高光微亮；组件标题左侧 2px 品牌色细条。
+   微动效受质量档约束：data-fx=low 时整体关闭（低端机不做纯装饰动画）。 */
+.widget-c{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out)}
+/* hover 阴影同样拼上 --glass-glow：玻璃高光改为变量后，类阴影与内高光可叠加，不再互相覆盖 */
+.widget-c:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--brand) 22%,var(--line));
+  box-shadow:var(--sh-card),0 0 0 1px color-mix(in srgb,var(--brand) 9%,transparent),var(--glass-glow,0 0 0 0 transparent)}
+.widget-c .wt::before,.lcard .wt::before{content:'';width:2px;height:11px;border-radius:1px;
+  background:var(--brand);flex-shrink:0;opacity:.9;margin-right:-2px}
+/* 低画质档只关「悬停抬升」（纯装饰）；换套动画属于状态反馈，必须保留 —
+   且不能再写 `transition:none`：那会把 .wset-* 的过渡一起覆盖掉（第59轮右侧动画失效的第二因） */
+html[data-fx=low] .widget-c:hover{transform:none}
+
+.split{width:var(--split-w,11px);flex:none;align-self:stretch;cursor:col-resize;margin:0;border-radius:99px;position:relative;z-index:3;transition:box-shadow var(--dur-fast),background var(--dur-fast),opacity var(--dur-page) ease}
 .split::after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:3px;height:200px;border-radius:99px;background:transparent}
 .split:hover::after,.split.drag::after{background:rgba(94,92,230,.35);width:5px}
 
-.layer-kb{opacity:0;pointer-events:none;visibility:hidden;transform:translateY(10px) scale(.992);z-index:2;transition:opacity var(--dur-mid) var(--ease-out),transform var(--dur-mid) var(--ease-out),visibility var(--dur-mid)}
-.k-left{width:var(--bl);flex-shrink:0;display:flex;flex-direction:column;transform:translateY(60px);opacity:0;transition:transform var(--dur-mid) var(--ease-soft),opacity var(--dur-mid) ease}
-.k-mid{flex:1;min-width:0;opacity:0;transition:opacity var(--dur-mid) ease .08s}
-.k-right{width:var(--br);flex-shrink:0;transform:translateY(60px);opacity:0;transition:transform var(--dur-mid) var(--ease-soft) .05s,opacity var(--dur-mid) ease .05s}
-.desktop[data-mode=kb] .layer-kb{opacity:1;pointer-events:auto;visibility:visible;transform:none}
-.desktop[data-mode=kb] .k-left,.desktop[data-mode=kb] .k-right{transform:translateY(0);opacity:1}
-.desktop[data-mode=kb] .k-mid{opacity:1}
-.desktop[data-mode=kb] .layer-blog{opacity:0;pointer-events:none;visibility:hidden;transform:translateY(-10px) scale(.992)}
-.desktop[data-mode=blog] .layer-kb{opacity:0;pointer-events:none;visibility:hidden;transform:translateY(10px) scale(.992)}
+/* ===== 博客 ↔ 知识库 模式切换（第53轮重做）=====
+   语义：左右两栏「整栏从两侧移出 / 从两侧移入」，中区只做矩形补间 + 内容先隐后显。
+   离开的一侧立即起、进入的一侧错半拍起：两层各有半透明的窗口重叠时，两栏会同向对冲、观感发灰。
+   为什么不再用整层 opacity（第52轮限制仍然成立）：祖先 opacity<1 会被 Chromium 当作
+   backdrop root，玻璃只能采样层内空白 → 「进入后才加载模糊」。故显隐全部落到栏位自身。 */
+.layer-kb{opacity:1;pointer-events:none;z-index:2}
+/* 未激活的知识库三栏：整栏退到屏幕外（左侧向左、右侧向右），中间只淡出（尺寸由中区补间负责）。
+   --edge-x 把「舞台外」再推到「屏幕外」，否则残边会停在视口/图层边界（见 .desktop 处的注释）。
+   第55轮：滑出时的淡出**延迟到行程末端**（62% 处开始、--dur-fast 结束）——
+   栏要「看得见地滑到屏幕边缘」再消失；提前化开会同时踩中「没到边界就消失」和「两层同时半透明＝残影」。 */
+.k-left{width:var(--bl);flex-shrink:0;display:flex;flex-direction:column;opacity:0;transform:translateX(calc(-100% - var(--split-w) - var(--edge-x,0px)));transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-fast) ease calc(var(--dur-page) * .62)}
+/* 中栏（离开 kb）：瞬间隐去。整块「面」的交接必须是「旧的立刻消失、新的从同一矩形长出来」——
+   任何过渡都会让旧内容透过还在半透明的新面显示（这就是用户看到的残影）。 */
+.k-mid{flex:1;min-width:0;opacity:0;
+  /* 必须显式带上 width/height：本规则位于 .mid-face 之后，若只写 opacity 会把宽高过渡整条覆盖 →
+     中区补间退化为瞬间跳变（知识库中栏是「面」的一员，规则要与其同源） */
+  transition:width var(--dur-page) var(--ease-soft),height var(--dur-page) var(--ease-soft),opacity 0s linear}
+.k-right{width:var(--br);flex-shrink:0;display:flex;flex-direction:column;opacity:0;transform:translateX(calc(100% + var(--split-w) + var(--edge-x,0px)));transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-fast) ease calc(var(--dur-page) * .62)}
+.desktop[data-mode=kb] .layer-kb{pointer-events:auto}
+.desktop[data-mode=kb] .k-left,.desktop[data-mode=kb] .k-right{opacity:1;transform:none;
+  transition:transform var(--dur-page) var(--ease-soft) calc(var(--dur-page) * .26),opacity var(--dur-fast) ease calc(var(--dur-page) * .26)}
+.desktop[data-mode=kb] .k-mid{opacity:1;
+  transition:width var(--dur-page) var(--ease-soft),height var(--dur-page) var(--ease-soft),opacity var(--dur-fast) ease}
+/* 博客侧镜像：离开博客模式时左右整栏滑出屏幕（同样末端淡出），中区/分隔条随内容一起隐去 */
+.desktop[data-mode=kb] .b-left{opacity:0;transform:translateX(calc(-100% - var(--split-w) - var(--edge-x,0px)));
+  transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-fast) ease calc(var(--dur-page) * .62)}
+.desktop[data-mode=kb] .b-right{opacity:0;transform:translateX(calc(100% + var(--split-w) + var(--edge-x,0px)));
+  transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-fast) ease calc(var(--dur-page) * .62)}
+/* 离开博客：博客侧的三块「面」**瞬间隐去**（0.18s 的淡出也够让旧内容与新面双曝光 → 残影；
+   整块面的交接只允许「旧的立刻消失、新的从同一矩形长出来」）。宽高过渡必须保留，否则面会跳变。 */
+.desktop[data-mode=kb] :is(.blog-main,.ab-card,.sc-frame,.wb-frame){opacity:0;
+  transition:width var(--dur-page) var(--ease-soft),height var(--dur-page) var(--ease-soft),opacity 0s linear}
+/* 展示/工作台的左栏与博客左右栏同语义：进入知识库时向左滑出屏幕（末端淡出），
+   离开知识库时按各自的过渡回到原位；右区是同一块「中区面」，只做矩形补间 */
+.desktop[data-mode=kb] :is(.sc-side,.wb-side){opacity:0;transform:translateX(calc(-100% - var(--split-w,11px) - var(--edge-x,0px)));
+  transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-fast) ease calc(var(--dur-page) * .62)}
+.desktop[data-mode=kb] :is(.bv-cols,.bv-sc,.wb-root)>.split{opacity:0}
+.desktop[data-mode=kb] .layer-blog{pointer-events:none}
+/* ===== 中区「面」显隐的硬约束（第55轮 / 第59轮）=====
+   ① **面不参与透明度动画**：内容还没回来时，面就是它本来的底色（--surface-2）。此前把面压到 35%，
+      是把「白底被舞台吃透 → 变灰」当成「区域在变形」；用户明确不要这种变灰，现改为恒不透明。
+      代价是补间期间会看到一块「没有内容的区域」——这是预期的：用户要的是「只有内容变化，背景不变」。
+   ② 选择器必须写到 `.desktop .mid-face` 这一级（0,3,0）——各模式规则是
+      `.desktop[data-mode=kb] .k-mid` / `.desktop[data-mode=kb] :is(.blog-main,…)` 这类 (0,3,0)，
+      低于它就赢不了「进入知识库时新面被强制 opacity 1」之类的覆盖。
+   类名由 useMidMorph 在 --dur-fast 后摘除 → 只影响内容显隐，不再牵动底色。 */
+.desktop .mid-face.mid-morphing{transition:width var(--dur-page) var(--ease-soft),height var(--dur-page) var(--ease-soft)}
 .kcol>.kb-main{height:100%;min-height:0}
 .kbar-scroll{flex:1;min-height:0;overflow-y:auto;padding:var(--sp-2)}
 .k-foot{flex-shrink:0;display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line);background:rgba(30,32,50,.02)}
 
 /* 顶栏滑动覆盖开关 */
 .mode-toggle{position:relative;display:flex;align-items:center;height:34px;background:rgba(30,32,50,.08);border-radius:10px;padding:3px;flex-shrink:0}
-.mt-thumb{position:absolute;top:3px;left:3px;height:28px;border-radius:8px;background:#fff;box-shadow:0 2px 6px rgba(31,35,60,.16);transition:left var(--dur-mid) var(--ease-soft),width var(--dur-mid) var(--ease-soft);z-index:1}
+.mt-thumb{position:absolute;top:3px;left:3px;height:28px;border-radius:8px;background:#fff;box-shadow:0 2px 6px rgba(31,35,60,.16);transition:left var(--dur-page) var(--ease-soft),width var(--dur-page) var(--ease-soft);z-index:1}
 .mt-opt{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 16px;height:100%;font-size:13px;font-weight:600;color:var(--ink-2);white-space:nowrap;border-radius:8px;transition:color var(--dur-mid),transform var(--dur-fast)}
 .mt-opt:hover{color:var(--ink)}
 .mt-opt:active{transform:scale(.97)}
 .mt-opt.active{color:var(--ink);font-weight:700}
 .mt-opt svg{width:15px;height:15px}
-.mt-blogo{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,var(--brand),var(--brand-2));display:grid;place-items:center;color:#fff}
+.mt-blogo{width:20px;height:20px;border-radius:6px;background:var(--brand);display:grid;place-items:center;color:#fff}
 .mt-blogo svg{width:11px;height:11px}
 .mt-opt.kb .bi{color:var(--brand)}
 /* 暗色主题：切换控件重新配色——容器转暗色玻璃、滑块改品牌暗面，避免「近白的激活文字落在白色滑块上」不可读 */
@@ -316,11 +500,12 @@ a{color:inherit;text-decoration:none}
 
 /* 顶栏搜索 */
 .top-search{display:flex;align-items:center;gap:7px;width:min(300px,30vw);padding:0 6px 0 11px;height:34px;border-radius:10px;background:rgba(30,32,50,.06);border:1px solid transparent;transition:all var(--dur-mid)}
-.top-search:focus-within{background:var(--paper);border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.16)}
+.top-search:focus-within{background:var(--surface-3);border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.16)}
 .top-search>svg{width:15px;height:15px;color:var(--ink-3);flex-shrink:0}
 .top-search input{flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:13px;height:30px;color:var(--ink)}
 .top-search input::placeholder{color:var(--ink-4)}
-.scope{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;display:flex;align-items:center;gap:4px;flex-shrink:0}
+.scope{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;display:flex;align-items:center;gap:4px;flex-shrink:0;
+  transition:background var(--dur-page) ease,color var(--dur-page) ease}
 /* 搜索范围指示：博客=辅助强调色，知识库=固定绿（与知识库三按钮同源，形成「色彩即范围」的认知） */
 .scope-blog{background:color-mix(in srgb,var(--brand-2) 15%,transparent);color:color-mix(in srgb,var(--brand-2) 62%,#0B1020)}
 .scope-kb{background:color-mix(in srgb,var(--mint) 15%,transparent);color:color-mix(in srgb,var(--mint) 58%,#0B1020)}
@@ -329,9 +514,9 @@ a{color:inherit;text-decoration:none}
 .plugin-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(48,209,88,.18)}
 .set-title{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;color:var(--ink);flex-shrink:0}
 .set-title svg{width:15px;height:15px;color:var(--brand)}
-.avatar{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#FF9F0A,#FF375F);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:0 3px 8px rgba(94,92,230,.3);flex-shrink:0;overflow:hidden;padding:0}
+.avatar{width:30px;height:30px;border-radius:10px;background:var(--warm);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:0 3px 8px color-mix(in srgb,var(--brand) 30%,transparent);flex-shrink:0;overflow:hidden;padding:0}
 .avatar img{width:100%;height:100%;object-fit:cover;display:block}
-.avatar .av-in{display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(135deg,#FF9F0A,#FF375F)}
+.avatar .av-in{display:grid;place-items:center;width:100%;height:100%;background:var(--warm)}
 .auth-role{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;flex-shrink:0}
 .auth-role.role-author{background:rgba(94,92,230,.14);color:var(--brand)}
 .auth-role.role-reader{background:rgba(48,209,88,.13);color:#1a9b3e}
@@ -346,14 +531,31 @@ a{color:inherit;text-decoration:none}
 .pill-pink{background:rgba(255,55,95,.13);color:#e33555}
 .pill-mint{background:rgba(48,209,88,.13);color:#18a043}
 .pill-teal{background:rgba(100,210,255,.18);color:#0a7bb5}
+/* 第51轮（用户第2点）：暗色下徽标不再用高饱和实色——半透明亮色底压在深色卡片上会「发荧光」，
+   与参考项目的克制观感相反。这里把底色 alpha 减半、文字提亮到 300 系，保留类别区分但不刺眼。 */
+:root[data-theme=dark] .pill-blue{background:rgba(130,128,255,.16);color:#B9B7FF}
+:root[data-theme=dark] .pill-green{background:rgba(48,209,88,.15);color:#7BE39B}
+:root[data-theme=dark] .pill-gray{background:rgba(255,255,255,.08);color:var(--ink-2)}
+:root[data-theme=dark] .pill-warm{background:rgba(255,159,10,.15);color:#FFC46B}
+:root[data-theme=dark] .pill-pink{background:rgba(255,55,95,.16);color:#FF8DA3}
+:root[data-theme=dark] .pill-mint{background:rgba(48,209,88,.15);color:#7BE39B}
+:root[data-theme=dark] .pill-teal{background:rgba(100,210,255,.16);color:#8FDDFF}
 .btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;font-size:var(--fs-sm);font-weight:600;transition:all var(--dur-fast);border:1px solid transparent}
 .btn svg{width:15px;height:15px}
-.btn-primary{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;box-shadow:0 8px 18px -6px rgba(94,92,230,.5)}
+/* 填充按钮的底色归图层3（文字/图标不受通透度影响，ADR-39） */
+.btn-primary{background:color-mix(in srgb,var(--brand) calc(var(--l3-a,1) * 100%),transparent);color:#fff;box-shadow:0 8px 18px -6px color-mix(in srgb,var(--brand) 50%,transparent)}
 .btn-primary:hover{filter:brightness(1.06);transform:translateY(-1px)}
-.btn-ghost{background:var(--paper);border-color:rgba(30,32,50,.14);color:var(--ink-2)}
+.btn-ghost{background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent);border-color:rgba(30,32,50,.14);color:var(--ink-2)}
 .btn-ghost:hover{background:rgba(30,32,50,.04);color:var(--ink)}
 .btn:active{transform:scale(.98)}
 .icon-btn{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:var(--ink-2);transition:all var(--dur-fast);flex-shrink:0}
+/* 二级页返回（第60轮）：纯图标箭头辨识度太低，统一为「← 返回」实体按钮；三栏/详情页共用 */
+.back-btn{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 12px;border-radius:8px;flex-shrink:0;
+  font-size:12px;font-weight:700;color:#fff;background:var(--brand);cursor:pointer;
+  border:1px solid var(--brand);box-shadow:0 5px 14px -6px color-mix(in srgb,var(--brand) 55%,transparent);
+  transition:background var(--dur-fast),border-color var(--dur-fast),box-shadow var(--dur-fast),transform var(--dur-fast)}
+.back-btn:hover{background:var(--brand-d);border-color:var(--brand-d);color:#fff;transform:translateX(-1px)}
+.back-btn:active{transform:none}
 .icon-btn:hover{background:rgba(30,32,50,.06);color:var(--ink)}
 .icon-btn:active{transform:scale(.92)}
 .icon-btn svg{width:16px;height:16px}
@@ -369,15 +571,23 @@ a{color:inherit;text-decoration:none}
 
 /* ================= A) 博客 ================= */
 /* 侧栏（左/右栏）内不再留水平内边距：栏间缝隙的唯一来源是 Split（--split-w），
-   否则固定的 14px 会叠加在拖拽条两侧，使首页三栏视觉间距明显偏大、且无法被「主区间距」调节 */
-.blog-side{height:100%;display:flex;flex-direction:column;padding:0 0 12px;overflow-y:auto;gap:12px}
-.lcard{background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none);border:1px solid var(--glass-edge,transparent);border:1px solid var(--line);border-radius:var(--r-wid);box-shadow:var(--sh-card);padding:14px;flex-shrink:0}
+   否则固定的 14px 会叠加在拖拽条两侧，使首页三栏视觉间距明显偏大、且无法被「主区间距」调节。
+   第47轮（用户第6点）：去掉 height:100% + overflow-y:auto——右栏此前被算成「视口高」并内部滚动，
+   最后一张组件卡在 594px 处被裁掉（实测：右栏内容 936px、容器 808px）。改为随内容自然增高，
+   整页由 .layer-blog 统一滚动，页底边界由最高的那一栏决定。 */
+.blog-side{display:flex;flex-direction:column;padding:0 0 12px;gap:12px}
+.lcard{background:var(--surface-2);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none);border:1px solid var(--glass-edge);border-radius:var(--r-wid);box-shadow:var(--sh-card),var(--glass-glow,0 0 0 0 transparent);padding:14px;flex-shrink:0}
+/* 第59轮：左卡补齐与右卡一致的悬停反馈（同类型组件不应「一边会抬、一边不动」） */
+.lcard{transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out)}
+.lcard:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--brand) 22%,var(--line));
+  box-shadow:var(--sh-card),0 0 0 1px color-mix(in srgb,var(--brand) 9%,transparent),var(--glass-glow,0 0 0 0 transparent)}
+html[data-fx=low] .lcard:hover{transform:none}
 .w-prof{text-align:center;padding:16px 14px 16px}
 .w-ava{width:100%;aspect-ratio:1/1;border-radius:calc(var(--r-wid) + 4px);margin:0 auto 12px;background:conic-gradient(from 210deg,#FF9F0A,#FF375F,#8E7BFF,#5AC8FA,#FF9F0A);padding:4px;position:relative}
 .w-ava[data-style="none"]{background:transparent;padding:0;border-radius:var(--r-wid)}
 .w-ava[data-style="none"] img,.w-ava[data-style="none"] .face{border-radius:var(--r-wid)}
 .w-ava[data-style="accent"]{background:var(--brand)}
-.w-ava[data-style="gradient"]{background:linear-gradient(135deg,var(--brand),var(--brand-3))}
+.w-ava[data-style="gradient"]{background:var(--brand)}
 .w-ava img,.w-ava .face{width:100%;height:100%;border-radius:var(--r-wid);background:var(--paper);display:grid;place-items:center;font-size:44px;font-weight:800;color:var(--brand);object-fit:cover}
 .w-name{font-size:16px;font-weight:800}
 .w-bio{font-size:11.5px;color:var(--ink-2);margin:5px 0 12px;line-height:1.55}
@@ -403,8 +613,8 @@ a{color:inherit;text-decoration:none}
 .r-type:hover{color:var(--brand);background:rgba(94,92,230,.06)}
 .r-type.active{background:rgba(94,92,230,.12);color:var(--brand)}
 .br-wrap{padding:14px}
-.pcard{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-.pcard:nth-child(2n){background:linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 88%,var(--brand) 12%))}
+.pcard{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.pcard:nth-child(2n){background:color-mix(in srgb,var(--surface-2) 94%,var(--brand) 6%)}
 .pc-t{font-size:10.5px;font-weight:800;color:var(--ink-3);letter-spacing:.5px;text-transform:uppercase;display:flex;align-items:center;gap:6px;margin-bottom:9px}
 .pc-t .ic{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:rgba(94,92,230,.12);color:var(--brand)}
 .pc-t .ic svg{width:12px;height:12px}
@@ -416,12 +626,21 @@ a{color:inherit;text-decoration:none}
 .br-item .bd{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:15px;color:#fff;flex-shrink:0}
 .br-item .bt{font-size:12px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex:1}
 .br-item .bm{font-size:10.5px;color:var(--ink-3)}
+/* 第41轮 §7.2：最新发表列表项质感 —— hover 左侧品牌色指示条（缩放展开）+ 日期淡入 */
+.br-item{position:relative}
+.br-item::before{content:'';position:absolute;left:0;top:50%;width:2px;height:22px;border-radius:1px;
+  background:var(--brand);opacity:0;transform:translateY(-50%) scaleY(.4);
+  transition:opacity var(--dur-fast) var(--ease-out),transform var(--dur-fast) var(--ease-out)}
+.br-item:hover::before{opacity:1;transform:translateY(-50%) scaleY(1)}
+.br-item .bm{opacity:.7;transition:opacity var(--dur-fast) var(--ease-out)}
+.br-item:hover .bm{opacity:1}
+html[data-fx=low] .br-item::before,html[data-fx=low] .br-item .bm{transition:none}
 .about-t{font-size:12.5px;color:var(--ink-2);line-height:1.75}
 
 /* T28⑤：纸面内边距统一到 16px 节奏（与 bm-inner/cgrid 间距一致，两侧不再大于其他间距） */
-.blog-main{height:auto;overflow:visible;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--paper-shadow);padding:16px;font-size:var(--fs)}
+.blog-main{height:auto;overflow:visible;background:var(--surface-2);border:1px solid var(--glass-edge);border-radius:var(--r-card);box-shadow:var(--paper-shadow),var(--glass-glow,0 0 0 0 transparent);padding:16px;font-size:var(--fs)}
 .bm-inner{display:flex;flex-direction:column;gap:16px}
-.proj-show{position:relative;margin-top:22px;border-radius:16px;overflow:hidden;cursor:pointer;isolation:isolate;background:var(--pj-glow),var(--pj-bg);border:1px solid var(--pj-border);box-shadow:0 18px 42px -24px rgba(31,35,60,.34);transition:transform var(--dur-mid),box-shadow var(--dur-mid),border-color var(--dur-mid)}
+.proj-show{position:relative;margin-top:22px;border-radius:16px;overflow:hidden;cursor:pointer;isolation:isolate;background:var(--pj-bg);border:1px solid var(--pj-border);box-shadow:0 18px 42px -24px rgba(31,35,60,.34);transition:transform var(--dur-mid),box-shadow var(--dur-mid),border-color var(--dur-mid)}
 .proj-show:hover{transform:translateY(-3px);box-shadow:0 26px 52px -22px rgba(31,35,60,.42);border-color:color-mix(in srgb,var(--brand) 30%,var(--pj-border))}
 .proj-grid{display:grid;grid-template-columns:1fr;min-height:230px}
 .proj-body{display:flex;flex-direction:column;justify-content:center;padding:28px 30px 24px;color:var(--pj-ink)}
@@ -436,7 +655,7 @@ a{color:inherit;text-decoration:none}
 .proj-cta svg{width:14px;height:14px}
 .content-tool{display:flex;align-items:center;gap:16px;margin:6px 0 4px}
 .type-seg{display:flex;gap:7px;flex-wrap:wrap;flex:1}
-.type-pill{font-size:12.5px;font-weight:600;color:var(--ink-2);padding:7px 14px;border-radius:99px;background:var(--paper);border:1px solid rgba(30,32,50,.11);transition:all var(--dur-fast);display:flex;align-items:center;gap:6px;cursor:pointer}
+.type-pill{font-size:12.5px;font-weight:600;color:var(--ink-2);padding:7px 14px;border-radius:99px;background:var(--surface-3);border:1px solid rgba(30,32,50,.11);transition:all var(--dur-fast);display:flex;align-items:center;gap:6px;cursor:pointer}
 .type-pill:hover{border-color:var(--brand);color:var(--brand)}
 .type-pill.active{background:var(--brand);border-color:transparent;color:#fff;box-shadow:0 8px 16px -6px color-mix(in srgb,var(--brand) 50%,transparent)}
 .type-pill svg{width:14px;height:14px}
@@ -445,14 +664,14 @@ a{color:inherit;text-decoration:none}
 .ly-btn{width:30px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--ink-3);transition:all var(--dur-fast)}
 .ly-btn svg{width:14px;height:14px}
 .ly-btn:hover{color:var(--ink)}
-.ly-btn.active{background:var(--paper);color:var(--brand);box-shadow:0 2px 6px rgba(31,35,60,.14)}
+.ly-btn.active{background:var(--surface-3);color:var(--brand);box-shadow:0 2px 6px rgba(31,35,60,.14)}
 .cgrid{display:grid;grid-template-columns:1fr;gap:16px;transition:grid-template-columns var(--dur-mid) ease}
 .cgrid.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cgrid.cols-2 .cchead{height:64px}
 .cgrid.cols-2 .cchead .emo{font-size:26px}
 .cgrid.cols-2 .ccard h4{font-size:var(--fs-lg)}
 .cgrid.cols-2 .ccard .cd{-webkit-line-clamp:2}
-.ccard{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;cursor:pointer;transition:transform var(--dur-fast) ease,box-shadow var(--dur-fast) ease;display:flex;flex-direction:column;position:relative}
+.ccard{background:var(--surface-3);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;cursor:pointer;transition:transform var(--dur-fast) ease,box-shadow var(--dur-fast) ease;display:flex;flex-direction:column;position:relative}
 .ccard:hover{transform:translateY(-4px);box-shadow:0 20px 40px -14px rgba(31,35,60,.28)}
 .cchead{position:relative;height:64px;display:grid;place-items:center;color:#fff;overflow:hidden}
 .cchead .emo{font-size:26px}
@@ -471,9 +690,9 @@ a{color:inherit;text-decoration:none}
 .cgrid.cols-1 .ccard.has-cover{flex-direction:row}
 .cgrid.cols-1 .ccard.has-cover .cchead{width:200px;height:auto;min-height:150px;align-self:stretch;flex-shrink:0}
 .cgrid.cols-1 .ccard.has-cover .cb{flex:1;min-width:0}
-.music{background:var(--paper)}
+.music{background:var(--surface-3)}
 .music .eq{display:flex;align-items:flex-end;gap:2.5px;height:14px;margin-left:auto}
-.music .eq i{width:3px;border-radius:2px;background:linear-gradient(180deg,var(--brand),var(--brand-2));opacity:.2;transition:opacity var(--dur-fast)}
+.music .eq i{width:3px;border-radius:2px;background:var(--brand);opacity:.2;transition:opacity var(--dur-fast)}
 .music.playing .eq i{animation:eqb 1s ease-in-out infinite;opacity:1}
 @keyframes eqb{0%,100%{height:3px}50%{height:14px}}
 .music .mw{display:flex;align-items:center;gap:10px}
@@ -486,7 +705,7 @@ a{color:inherit;text-decoration:none}
 .link-ic svg{width:16px;height:16px}
 .link-url{font-size:10.5px;color:var(--brand);font-weight:600;display:flex;align-items:center;gap:3px}
 .pagination{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:24px}
-.pagination button{width:34px;height:34px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink-2);background:var(--paper);border:1px solid rgba(30,32,50,.11);transition:all var(--dur-fast);cursor:pointer}
+.pagination button{width:34px;height:34px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink-2);background:var(--surface-3);border:1px solid rgba(30,32,50,.11);transition:all var(--dur-fast);cursor:pointer}
 .pagination button:hover{border-color:var(--brand);color:var(--brand)}
 .pagination button.active{background:var(--brand);border-color:transparent;color:#fff}
 
@@ -520,17 +739,29 @@ a{color:inherit;text-decoration:none}
 .md-doc th{background:rgba(94,92,230,.08);font-weight:700;color:var(--ink)}
 .md-doc tr:nth-child(2n) td{background:rgba(30,32,50,.03)}
 .md-doc blockquote{border-left:3px solid var(--brand);background:rgba(94,92,230,.08);padding:10px 16px;border-radius:0 10px 10px 0;margin:12px 0;color:var(--ink-2)}
-.md-doc code{background:rgba(30,32,50,.08);border-radius:5px;padding:2px 6px;font-size:var(--fs-sm);color:var(--brand-d);font-family:var(--mono)}
+/* 行内代码：粉底红字（第60轮按用户参考图调整）。底色/字色都用固定色相与 --ink 混合，
+   深色主题下自动转成偏亮的玫瑰色，不会出现「深底深字」读不清。 */
+.md-doc code{background:color-mix(in srgb,#FF375F 9%,transparent);border-radius:5px;padding:2px 6px;font-size:var(--fs-sm);color:color-mix(in srgb,#C7254E 84%,var(--ink));font-family:var(--mono)}
 .md-doc pre{background:#20203a;color:#dce3ff;border-radius:12px;padding:16px 20px;margin:12px 0;overflow:auto;font-size:var(--fs-sm);font-family:var(--mono);line-height:1.7}
 .md-doc pre code{background:transparent;color:inherit;padding:0}
 .md-doc ul,.md-doc ol{padding-left:22px;margin:10px 0}
 .md-doc li{margin:4px 0}
 .md-doc a{color:var(--brand);text-decoration:none;border-bottom:1px solid rgba(94,92,230,.3)}
+/* 正文着色（第60轮）：==高亮== 与 {rose|文字} 等受控语法的渲染样式。
+   底色/字色一律「固定色相 + var(--ink) 混合」：浅色主题得到深而饱和的字色，
+   深色主题自动提亮，避免写死 hex 后暗色下不可读。 */
+.md-doc .md-hl{padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--brand) 18%,transparent);
+  color:var(--ink);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.md-doc .md-c-rose{color:color-mix(in srgb,#E5484D 86%,var(--ink))}
+.md-doc .md-c-blue{color:color-mix(in srgb,#0A6CFF 86%,var(--ink))}
+.md-doc .md-c-green{color:color-mix(in srgb,#1F9D55 88%,var(--ink))}
+.md-doc .md-c-amber{color:color-mix(in srgb,#D97706 88%,var(--ink))}
+.md-doc .md-c-gray{color:var(--ink-3)}
 .md-doc img{max-width:100%;border-radius:12px}
 .md-doc hr{border:none;border-top:1px solid var(--line);margin:20px 0}
 
 /* ================= B) 知识库 ================= */
-.k-nav{flex-shrink:0;display:flex;flex-wrap:wrap;gap:6px;padding:12px 12px;z-index:4;border-bottom:1px solid var(--line)}
+.k-nav{flex-shrink:0;display:flex;flex-wrap:wrap;gap:6px;padding:12px 12px;z-index:4;border-bottom:1px solid var(--kb-inner)}
 .k-nav-btn{flex:none;display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:8px;font-size:12px;font-weight:600;color:var(--ink-2);background:rgba(30,32,50,.06);border:1px solid transparent;transition:all var(--dur-fast)}
 .k-nav-btn svg{width:14px;height:14px;flex-shrink:0}
 .k-nav-btn:hover{background:rgba(30,32,50,.11);color:var(--ink)}
@@ -544,7 +775,10 @@ a{color:inherit;text-decoration:none}
 .g-panel.active{display:block}
 .g-head{display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:800;color:var(--ink-3);letter-spacing:.8px;text-transform:uppercase;padding:14px 6px 8px}
 .g-head .bar{width:14px;height:3px;border-radius:99px;background:var(--brand)}
-.sec-lab{display:flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;color:var(--ink-3);text-transform:uppercase;letter-spacing:.4px;padding:12px 6px 5px}
+/* 第59轮：分区标题加一条上边界 —— 左栏「组导航 / 域 / 文件夹 …」各块之间必须有可见分界，
+   否则全是同一块白底，读者分不清「这是新区域还是上一条的延续」。 */
+.sec-lab{display:flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;color:var(--ink-3);text-transform:uppercase;letter-spacing:.4px;
+  padding:12px 6px 6px;margin-top:2px;border-top:1px solid var(--kb-inner)}
 .sec-lab .ic{display:grid;place-items:center;width:16px;height:16px;border-radius:5px}
 .sec-lab .ic svg{width:9px;height:9px}
 .sec-lab .ic.pub{background:rgba(48,209,88,.16);color:#1a9b3e}
@@ -571,11 +805,56 @@ a{color:inherit;text-decoration:none}
 .ft-chip.active{background:rgba(94,92,230,.12);color:var(--brand)}
 
 .kb-main{height:100%;overflow:hidden;display:flex;flex-direction:column}
+/* ===== 中栏顶栏（第57轮）=====
+   知识库浏览器（记录/收集/LLMwiki）与设置页共用同一条功能顶栏：
+   面包屑/计数 + 子页签 + 搜索/排序/视图 + 组内动作。
+   为什么统一成一条：此前每组各写一套 head/tools（甚至再加一行标题描述），
+   高度、间距、交互各自漂移；现在「文字描述不进顶栏」是硬约束，顶栏只承载可操作的东西。 */
+.mid-top{flex:none;display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 16px;
+  border-bottom:1px solid var(--kb-inner);flex-wrap:wrap;
+  /* 第59轮：顶栏不再与列表体同底色——给一层极浅底 + 下边界，读者能立刻分清「操作区」与「内容区」 */
+  background:var(--kb-tile)}
+.mt-flex{flex:1}
+/* 命令区（第64轮）：高频操作固定在顶栏最左，工具区（搜索/排序/视图）固定在右。
+   「命令在左、上下文居中、工具在右」让布局本身可读；分隔线负责把两类按钮分开。 */
+.mt-cmd{display:flex;align-items:center;gap:6px;flex:none}
+.mt-div{width:1px;height:18px;background:var(--line);flex:none;margin:0 2px}
+.mt-crumbs{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3);min-width:0}
+.mt-crumbs b{font-weight:600;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}
+.mt-crumbs b.on{color:var(--ink);font-weight:700}
+.mt-sep{opacity:.5}
+.mt-count{font-size:10.5px;font-weight:700;color:var(--ink-3);background:var(--surface-3);border:1px solid var(--line);
+  border-radius:99px;padding:1px 7px}
+/* 子页签（知识库 wiki 三视图 / 设置四类子页签共用） */
+.mt-tabs{display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;
+  background:var(--surface-3);flex:none}
+.mt-tb{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:7px;font-size:11.5px;
+  font-weight:600;color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast);white-space:nowrap}
+.mt-tb:hover{color:var(--ink)}
+.mt-tb.active{background:var(--brand);color:#fff}
+.mt-tb svg{width:12px;height:12px}
+/* 设置页子页签（第58轮）：只有 2~3 项，沿用浏览器顶栏的小号页签会显得「字小、条空」。
+   这里把页签放大一号，并用 flex:0 0 auto 锁定为内容宽度 —— 页签组永远不参与拉伸，
+   剩余空间由 .mt-flex 占据（没有 .mt-flex 时自然留白，也不会把每个页签摊开成整条）。 */
+.set-top .mt-tabs{flex:0 0 auto;width:auto;align-self:center}
+.set-top .mt-tb{font-size:13px;padding:7px 15px;gap:6px}
+.set-top .mt-tb svg{width:14px;height:14px}
+.mt-tb-badge{font-size:9.5px;font-weight:700;opacity:.85}
+.mt-search{flex:0 1 260px;min-width:150px;display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;
+  border:1px solid var(--line);border-radius:9px;background:var(--paper-sheen);color:var(--ink-3)}
+.mt-search:focus-within{border-color:var(--brand)}
+.mt-input{flex:1;min-width:0;border:none;outline:none;background:transparent;font-size:12px;color:var(--ink)}
+.mt-clear{display:grid;place-items:center;color:var(--ink-3);cursor:pointer}
+.mt-sel{flex:none;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--surface-3);
+  font-size:11.5px;font-weight:600;color:var(--ink-2);cursor:pointer;outline:none}
+.mt-view{display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;
+  background:var(--surface-3);flex:none}
+.mt-vbtn{display:grid;place-items:center;width:24px;height:22px;border-radius:7px;color:var(--ink-3);cursor:pointer;
+  transition:all var(--dur-fast)}
+.mt-vbtn.on{background:var(--brand);color:#fff}
+.mt-act{flex:none;padding:5px 12px;font-size:12px}
 /* T28⑥：中栏视图互斥由 KbMid 的 v-if/v-else-if 接管，节点存在即显示 */
 .kb-view{position:relative;height:100%;display:flex;flex-direction:column;min-height:0}
-.kb-ed-head{display:flex;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-shrink:0}
-.crumbs{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3);min-width:0;white-space:nowrap;overflow:hidden}
-.crumbs b{color:var(--ink-2);font-weight:600}
 .ed-tool{display:flex;align-items:center;gap:2px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;flex-shrink:0}
 .ed-tool .sep{width:1px;height:20px;background:var(--line);margin:0 8px}
 .editor-textarea{flex:1;overflow-y:auto;padding:28px 42px 100px;min-height:0;border:none;outline:none;resize:none;background:transparent;color:var(--ink);font-size:var(--fs);line-height:1.85;font-family:var(--font)}
@@ -583,20 +862,12 @@ a{color:inherit;text-decoration:none}
 .kb-ed-foot .save{display:flex;align-items:center;gap:6px;color:#1a9b3e;font-weight:600}
 .kb-ed-foot .save svg{width:13px;height:13px}
 
-.reader{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none)}
-.reader-top{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);flex-shrink:0;background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent)}
-.reader-ic{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;color:#fff;box-shadow:var(--paper-shadow);flex-shrink:0}
-.reader-ic svg{width:20px;height:20px}
-.reader-ttl{font-size:var(--fs-lg);font-weight:800}
-.reader-met{font-size:var(--fs-xs);color:var(--ink-3)}
+.reader{flex:1;min-height:0;display:flex;flex-direction:column;background:color-mix(in srgb,var(--glass-bg) calc(var(--l3-a,1) * 100%),transparent);backdrop-filter:var(--glass-filter,none);-webkit-backdrop-filter:var(--glass-filter,none)}
+.reader-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;box-shadow:var(--paper-shadow);flex-shrink:0}
+.reader-ic svg{width:16px;height:16px}
 .reader-pages{flex:1;min-height:0;overflow-y:auto;padding:26px 34px 40px;display:flex;align-items:center;justify-content:center}
 
 .wiki{flex:1;min-height:0;display:flex;flex-direction:column}
-.wiki-top{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:1px solid var(--line);flex-shrink:0;flex-wrap:wrap}
-.wiki-stats{display:flex;gap:18px}
-.ws{text-align:center}
-.ws .n{font-size:20px;font-weight:800;letter-spacing:-.4px}
-.ws .l{font-size:10px;color:var(--ink-3)}
 .wiki-body{flex:1;min-height:0;display:flex}
 .wiki-list{width:238px;flex-shrink:0;border-right:1px solid var(--line);overflow-y:auto;padding:12px 10px}
 .wiki-status{display:flex;gap:5px;flex-wrap:wrap;padding:0 2px 4px}
@@ -609,17 +880,26 @@ a{color:inherit;text-decoration:none}
 .ws-ok{background:rgba(48,209,88,.18);color:#179a3b}
 .ws-run{background:rgba(255,159,10,.18);color:#c86f00}
 .ws-wait{background:rgba(30,32,50,.1);color:var(--ink-2)}
-.wiki-read{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent)}
-.wr-head{display:flex;align-items:center;gap:10px;padding:13px 22px;border-bottom:1px solid var(--line);background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);flex-shrink:0}
-.wr-head .t{font-size:15px;font-weight:800}
-.wr-head .s{font-size:11px;color:var(--ink-3)}
+.wiki-read{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:color-mix(in srgb,var(--glass-bg) calc(var(--l3-a,1) * 100%),transparent)}
 .wr-scroll{flex:1;overflow-y:auto;padding:26px 34px 40px}
-.wr-doc{max-width:600px;margin:0 auto;background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);border:1px solid rgba(30,32,50,.06);border-radius:10px;box-shadow:var(--paper-shadow);padding:34px 42px;min-height:360px}
+.wr-doc{max-width:600px;margin:0 auto;background:color-mix(in srgb,var(--glass-bg) calc(var(--l3-a,1) * 100%),transparent);border:1px solid rgba(30,32,50,.06);border-radius:10px;box-shadow:var(--paper-shadow);padding:34px 42px;min-height:360px}
 .wr-doc .src{font-size:10.5px;font-weight:700;background:rgba(94,92,230,.1);color:var(--brand);padding:3px 10px;border-radius:99px;display:inline-flex;align-items:center;gap:5px;margin-bottom:12px}
 .wr-chunks{display:flex;flex-direction:column;gap:12px;margin-top:18px}
-.wchunk{border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:0 10px 10px 0;padding:11px 14px;background:var(--paper)}
+.wchunk{border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:0 10px 10px 0;padding:11px 14px;background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent)}
 .wchunk .cw{font-size:9px;font-weight:700;color:var(--brand);letter-spacing:.4px;margin-bottom:5px;text-transform:uppercase}
-.wchunk p{font-size:12.5px;color:var(--ink);line-height:1.7}
+/* 图层3 玻璃：容器面数量多、面积小，统一走 backdrop-filter（不逐个挂滤镜管线，ADR-39）。
+   只作用于表面，不影响任何文字。 */
+:root[data-glass3=on] :is(.reader,.wiki-read,.wr-doc,.wchunk,.ds-frame,.rp-card,.rp-tabs,.fdoc.active,.fdoc:hover,.wd-card,.sp-preview-box,.set-nav,.set-panel,.wd-pair-config,.ad-table th,.sp-about){
+  backdrop-filter:blur(var(--g-blur,10px)) saturate(var(--g-sat,1.28)) brightness(1.06);
+  -webkit-backdrop-filter:blur(var(--g-blur,10px)) saturate(var(--g-sat,1.28)) brightness(1.06);
+}
+/* 图层4 玻璃：浮层（弹窗/菜单/下拉）——面积小、层数多，同样只用 backdrop-filter。
+   为什么在这里集中列白名单：浮层散落在各组件 scoped 样式里，逐个挂 useLayerGlass 会
+   反复创建滤镜与监听，成本远高于收益。 */
+:root[data-glass4=on] :is(.cd-card,.rsd-card,.mc-card,.am-card,.ksr,.hd-card,.ctx-menu,.plus-menu,.cm-modal,.ad-card,.wprev){
+  backdrop-filter:blur(var(--g-blur,10px)) saturate(var(--g-sat,1.28)) brightness(1.06);
+  -webkit-backdrop-filter:blur(var(--g-blur,10px)) saturate(var(--g-sat,1.28)) brightness(1.06);
+}
 
 /* 右栏：目录 + AI */
 .k-right{height:100%;display:flex;flex-direction:column;min-height:0}
@@ -636,8 +916,8 @@ a{color:inherit;text-decoration:none}
 .toc-item:hover{color:var(--ink);background:rgba(30,32,50,.03)}
 .toc-item.active{color:var(--brand);border-left-color:var(--brand);background:rgba(94,92,230,.08);font-weight:600}
 .toc-item.lv2{padding-left:22px;font-size:12px}
-.ds-frame{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--glass-sheen),color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent)}
-.ds-titlebar{display:flex;align-items:center;gap:10px;padding:11px 14px;background:var(--paper);border-bottom:1px solid var(--line)}
+.ds-frame{flex:1;min-height:0;display:flex;flex-direction:column;background:color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent)}
+.ds-titlebar{display:flex;align-items:center;gap:10px;padding:11px 14px;background:var(--surface-3);border-bottom:1px solid var(--line)}
 .ds-logo{width:26px;height:26px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:0 4px 10px -3px color-mix(in srgb,var(--brand) 50%,transparent)}
 .ds-name{font-weight:800;font-size:13px}
 .ds-sub{font-size:10.5px;color:var(--ink-3)}
@@ -647,16 +927,16 @@ a{color:inherit;text-decoration:none}
 .msg{display:flex;gap:9px;max-width:97%}
 .msg.user{align-self:flex-end;flex-direction:row-reverse}
 .msg .ava{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:800;flex-shrink:0}
-.msg.user .ava{background:linear-gradient(135deg,#FF9F0A,#FF375F);color:#fff}
-.msg.ai .ava{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff}
+.msg.user .ava{background:var(--warm);color:#fff}
+.msg.ai .ava{background:var(--brand);color:#fff}
 .msg .bubble{padding:10px 14px;border-radius:15px;font-size:12.5px;line-height:1.7}
 .msg.user .bubble{background:var(--brand);color:#fff;border-bottom-right-radius:4px}
-.msg.ai .bubble{background:var(--paper);border:1px solid var(--line);color:var(--ink);border-bottom-left-radius:4px;box-shadow:0 2px 8px rgba(31,35,60,.05)}
+.msg.ai .bubble{background:var(--surface-3);border:1px solid var(--line);color:var(--ink);border-bottom-left-radius:4px;box-shadow:0 2px 8px rgba(31,35,60,.05)}
 .msg.ai .bubble .cm{display:inline-flex;align-items:center;gap:5px;background:rgba(94,92,230,.1);color:var(--brand);padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;margin:0 2px}
 .msg.ai .cookie{font-size:10px;color:var(--ink-3);margin-top:6px;line-height:1.5}
 .msg.ai .sources{font-size:10px;color:var(--brand);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px}
 .chip-src{background:rgba(94,92,230,.1);padding:1.5px 7px;border-radius:99px;font-weight:600}
-.ds-input{display:flex;align-items:flex-end;gap:8px;padding:12px 13px;background:var(--paper);border-top:1px solid var(--line)}
+.ds-input{display:flex;align-items:flex-end;gap:8px;padding:12px 13px;background:var(--surface-3);border-top:1px solid var(--line)}
 .ds-input textarea{flex:1;border:1px solid rgba(30,32,50,.14);border-radius:12px;padding:9px 14px;font-size:12.5px;resize:none;outline:none;background:#f5f5fb;min-height:40px;max-height:110px;line-height:1.5;color:var(--ink)}
 .ds-input textarea:focus{border-color:var(--brand);background:#fff}
 .ds-input .send{width:36px;height:36px;border-radius:11px;background:var(--brand);color:#fff;display:grid;place-items:center;box-shadow:0 6px 14px -4px color-mix(in srgb,var(--brand) 50%,transparent)}
@@ -680,12 +960,12 @@ a{color:inherit;text-decoration:none}
 /* 第30轮：原生 title 提示为系统渲染的矩形，无法加圆角/主题色；由 tooltip.ts 用单一 .tip 元素自绘。
    默认隐藏（opacity:0 + 上浮），.show 时淡入；整体走毛玻璃 + 品牌色描边，深浅主题自适应。 */
 .tip{
-  position:fixed;z-index:200;pointer-events:none;
+  position:fixed;z-index:10000;pointer-events:none;
   max-width:260px;text-align:left;
   padding:8px 12px;
   font-size:12px;line-height:1.5;font-weight:600;
   color:var(--ink);
-  background:color-mix(in srgb,var(--paper) 86%,transparent);
+  background:color-mix(in srgb,var(--surface-4) 86%,transparent);
   border:1px solid color-mix(in srgb,var(--brand) 28%,transparent);
   border-radius:10px;
   box-shadow:0 6px 22px -8px rgba(31,35,60,.28);

@@ -77,8 +77,9 @@ def manifest_scan_kind(kind: str) -> int:
 
 def get_evaluator() -> Any:
     """返回一个实现 Evaluator Protocol 的默认评估器（M5 暂为函数式门面）。"""
-    from ..protocols import Evaluator
+    from ..protocols import Evaluator  # noqa: F401  仅用于契约自检（facade 形状对齐）
     from . import metrics as _metrics
+    from . import quality as _quality
 
     class _Facade:
         def health(self) -> dict[str, Any]:
@@ -86,5 +87,8 @@ def get_evaluator() -> Any:
 
         def metrics(self, eval_set: Any) -> dict[str, Any]:
             return _metrics.metrics(eval_set)
+
+        def quality(self) -> dict[str, Any]:
+            return _quality.quality()
 
     return _Facade()

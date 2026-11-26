@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useKbStore } from '@/stores/kb'
 import { useUiStore } from '@/stores/ui'
@@ -223,7 +223,7 @@ onUnmounted(() => cancelFn.value?.())
 .sources{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
 .chip-src{font-size:10px;color:#179a3b;background:rgba(48,209,88,.12);padding:2px 7px;border-radius:99px}
 .aa-input{position:relative;padding:10px 12px;border-top:1px solid var(--line);flex-shrink:0}
-.aa-input textarea{width:100%;box-sizing:border-box;resize:none;height:52px;padding:9px 40px 24px 10px;border:1px solid var(--line);border-radius:12px;font-size:12.5px;line-height:1.6;outline:none;background:var(--paper);color:var(--ink)}
+.aa-input textarea{width:100%;box-sizing:border-box;resize:none;height:52px;padding:9px 40px 24px 10px;border:1px solid var(--line);border-radius:12px;font-size:12.5px;line-height:1.6;outline:none;background:var(--surface-3);color:var(--ink)}
 .aa-input textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
 .aa-send{position:absolute;right:19px;bottom:17px;width:28px;height:28px;border-radius:9px;border:none;display:grid;place-items:center;color:#fff;background:var(--brand);cursor:pointer;transition:all var(--dur-fast)}
 .aa-send:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px -4px rgba(94,92,230,.6)}

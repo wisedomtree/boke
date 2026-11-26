@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any, AsyncGenerator
 
 from .. import runtime_settings
+from ..config import settings
 from ..models.schemas import AgentAnswer, AgentToolCall, SourceRef
 from . import skills, tools
 
@@ -25,7 +26,7 @@ logger = logging.getLogger("boke.agent.langgraph")
 
 try:  # 依赖是可选的：缺任一离线能力仍可用 demo
     from langchain.agents import create_agent
-    from langchain_core.messages import HumanMessage
+    from langchain_core.messages import HumanMessage, SystemMessage
     from langchain_openai import ChatOpenAI
 
     AVAILABLE = True
@@ -47,9 +48,27 @@ class _SkillBundle:
 _bundles: dict[str, _SkillBundle] = {}
 
 
-def _build_bundle(name: str) -> _SkillBundle:
-    """按 skill 组装编译后的 agent（工具子集 + 能力包系统提示 + 可选 HITL）。"""
-    tool_names = skills.SKILL_TOOLS[name]
+class AgentRunError(RuntimeError):
+    """带分类的 Agent 运行异常，供 agent_service 决定兜底与降级原因。"""
+
+    def __init__(self, kind: str, message: str) -> None:
+        super().__init__(message)
+        self.kind = kind  # input|dependency|permission|budget|internal
+
+
+def classify_error(err: Exception) -> tuple[str, str]:
+    """把底层异常归为可对用户解释的一类；不把技术堆栈直接抛给前端。"""
+    text = f"{type(err).__name__} {err}".lower()
+    if any(k in text for k in ("timeout", "timed out", "connection", "connect",
+                               "rate limit", "429", "502", "503", "unavailable")):
+        return "dependency", "模型服务连接异常，已切换离线兜底"
+    if "permission" in text or "unauthorized" in text or "forbidden" in text:
+        return "permission", "权限不足，操作已中止"
+    return "internal", "Agent 运行异常，已切换离线兜底"
+
+
+def _build_bundle(name: str, tool_names: list[str]) -> _SkillBundle:
+    """按 skill + 当前设置收窄后的工具子集组装 agent。"""
     bundle_tools = skills.resolve_tools(tool_names, tools.ALL_TOOLS)
     writable = skills.WRITABLE[name]
     sys_prompt = skills.build_system_prompt(name)
@@ -64,7 +83,7 @@ def _build_bundle(name: str) -> _SkillBundle:
     interrupt_before: list[str] | None = None
     if writable and settings.agent_hitl:
         try:
-            from langgraph.checkpoint import InMemorySaver
+            from langgraph.checkpoint.memory import InMemorySaver
             checkpointer = InMemorySaver()
             interrupt_before = ["tools"]
         except Exception as e:  # noqa: BLE001
@@ -84,10 +103,13 @@ def _build_bundle(name: str) -> _SkillBundle:
                         checkpointer=checkpointer)
 
 
-def get_agent(skill: str) -> _SkillBundle:
-    if skill not in _bundles:
-        _bundles[skill] = _build_bundle(skill)
-    return _bundles[skill]
+def get_agent(skill: str, caps: dict | None = None) -> _SkillBundle:
+    # 工具开关 / 写策略 / 本轮能力随时可能变，缓存键必须包含本次有效工具集
+    tool_names = skills.effective_tool_names(skill, caps)
+    key = f"{skill}:{'|'.join(tool_names)}"
+    if key not in _bundles:
+        _bundles[key] = _build_bundle(skill, tool_names)
+    return _bundles[key]
 
 
 def _config(bundle: _SkillBundle) -> dict | None:
@@ -98,13 +120,26 @@ def _config(bundle: _SkillBundle) -> dict | None:
 # ---------- SSE 事件映射 ----------
 
 
-async def stream(query: str, scope: str, mode: str, skill: str
-                 ) -> AsyncGenerator[dict[str, Any], None]:
+async def stream(query: str, scope: str, mode: str, skill: str,
+                 caps: dict | None = None) -> AsyncGenerator[dict[str, Any], None]:
     """产出现有契约的 SSE 事件序列。"""
-    bundle = get_agent(skill)
-    inputs = {"messages": [HumanMessage(content=query)]}
+    bundle = get_agent(skill, caps)
+    # 记忆开关 / 档案块上限：每次请求现取，保证设置与审批结果立即可见
+    msgs: list[Any] = []
+    if runtime_settings.get("agent_memory_enabled"):
+        try:
+            from ..knowledge import memory_service
+            block = memory_service.prompt_block()
+            limit = int(runtime_settings.get("agent_memory_profile_limit") or 0)
+            if block and limit > 0:
+                block = block[:limit]
+            if block:
+                msgs.append(SystemMessage(content=block))
+        except Exception as e:  # noqa: BLE001 记忆不可用不应影响对话
+            logger.warning("记忆档案块注入失败，按无记忆运行：%s", e)
+    msgs.append(HumanMessage(content=query))
+    inputs = {"messages": msgs}
     cfg = _config(bundle)
-    tools.reset_sources()
 
     yield {"event": "plan_start", "data": {"query": query, "scope": scope,
                                            "mode": mode, "skill": skill}}
@@ -115,56 +150,95 @@ async def stream(query: str, scope: str, mode: str, skill: str
                                    "total_tokens": 0}
     seen_sources: dict[tuple[str, str, str], SourceRef] = {}
     pending_tool: tuple[str, dict] | None = None
+    degraded_reason = ""
 
-    async for ev in bundle.agent.astream_events(inputs, version="v2", config=cfg):
-        et = ev.get("event")
-        data = ev.get("data") or {}
+    max_steps = max(0, int(runtime_settings.get("agent_max_steps") or 0))
+    max_tokens = max(0, int(runtime_settings.get("agent_max_tokens") or 0))
+    attempts = max(0, int(runtime_settings.get("agent_retry_attempts") or 0)) + 1
+    step_count = 0
+    wrote = False
+    emitted_tool = False
 
-        if et == "on_chat_model_stream":
-            chunk = data.get("chunk")
-            content = getattr(chunk, "content", None) or (chunk or {}).get("content")
-            if content:
-                answer_parts.append(str(content))
-                yield {"event": "delta", "data": str(content)}
-
-        elif et == "on_chat_model_end":
-            # langgraph 把单轮模型完成都映射到此（无 on_llm_end）；用于：
-            #  1) 非流式模型的内容兜底  2) token 用量统计（真实模型带 usage_metadata）
-            out = data.get("output")
-            content = _chat_end_content(out)
-            if content:
-                last_content = content
-            usage = _extract_usage(out)
-            if usage:
-                token_usage["prompt_tokens"] += usage.get("input_tokens", 0) or 0
-                token_usage["completion_tokens"] += usage.get("output_tokens", 0) or 0
-                token_usage["total_tokens"] += usage.get("total_tokens", 0) or 0
-
-        elif et == "on_tool_start":
-            name = ev.get("name", "")
-            args = data.get("input") or data.get("args") or {}
-            pending_tool = (name, _params_of(args))
-
-        elif et == "on_tool_end":
-            name, params = pending_tool or (ev.get("name", ""), {})
+    for attempt in range(attempts):
+        tools.reset_sources()
+        if attempt:
+            # 重试前清空半成品，避免来源与回答重复
+            seen_sources.clear()
             pending_tool = None
-            out = data.get("output")
-            summary = _tool_summary(out)
-            for src in tools._collect_sources():
-                _remember(seen_sources, src)
-            need = (name in bundle.write_names and runtime_settings.get("agent_allow_write"))
-            yield {"event": "tool_call",
-                   "data": {"name": name, "params": params,
-                            "result_summary": summary, "need_approval": need}}
+            step_count = 0
+            last_content = ""       # 上一轮已结束子步骤的兜底文本不应混入新一轮
+        try:
+            async for ev in bundle.agent.astream_events(inputs, version="v2", config=cfg):
+                et = ev.get("event")
+                data = ev.get("data") or {}
 
-        elif et == "on_tool_error":
-            name, params = pending_tool or (ev.get("name", ""), {})
-            pending_tool = None
-            logger.exception("agent tool error: %s", data.get("error", ""))
-            yield {"event": "tool_call",
-                   "data": {"name": name, "params": params,
-                            "result_summary": "执行出错，详情见日志",
-                            "need_approval": False}}
+                if et == "on_chat_model_stream":
+                    chunk = data.get("chunk")
+                    content = getattr(chunk, "content", None) or (chunk or {}).get("content")
+                    if content:
+                        answer_parts.append(str(content))
+                        yield {"event": "delta", "data": str(content)}
+
+                elif et == "on_chat_model_end":
+                    # langgraph 把单轮模型完成都映射到此（无 on_llm_end）；用于：
+                    #  1) 非流式模型的内容兜底  2) token 用量统计（真实模型带 usage_metadata）
+                    out = data.get("output")
+                    content = _chat_end_content(out)
+                    if content:
+                        last_content = content
+                    usage = _extract_usage(out)
+                    if usage:
+                        token_usage["prompt_tokens"] += usage.get("input_tokens", 0) or 0
+                        token_usage["completion_tokens"] += usage.get("output_tokens", 0) or 0
+                        token_usage["total_tokens"] += usage.get("total_tokens", 0) or 0
+                    if max_tokens and token_usage["total_tokens"] > max_tokens:
+                        degraded_reason = f"已达 token 预算 {max_tokens}，提前收尾"
+                        break
+
+                elif et == "on_tool_start":
+                    name = ev.get("name", "")
+                    args = data.get("input") or data.get("args") or {}
+                    pending_tool = (name, _params_of(args))
+                    step_count += 1
+                    if max_steps and step_count > max_steps:
+                        degraded_reason = f"已达步数上限 {max_steps}，提前收尾"
+                        break
+
+                elif et == "on_tool_end":
+                    name, params = pending_tool or (ev.get("name", ""), {})
+                    pending_tool = None
+                    out = data.get("output")
+                    summary = _tool_summary(out)
+                    for src in tools._collect_sources():
+                        _remember(seen_sources, src)
+                    # confirm 策略：写工具只排队不执行，事件上标待确认
+                    need = skills.needs_approval(name)
+                    wrote = wrote or (name in bundle.write_names and not need)
+                    emitted_tool = True
+                    yield {"event": "tool_call",
+                           "data": {"name": name, "params": params,
+                                    "result_summary": summary, "need_approval": need}}
+
+                elif et == "on_tool_error":
+                    name, params = pending_tool or (ev.get("name", ""), {})
+                    pending_tool = None
+                    emitted_tool = True
+                    logger.exception("agent tool error: %s", data.get("error", ""))
+                    yield {"event": "tool_call",
+                           "data": {"name": name, "params": params,
+                                    "result_summary": "执行出错，详情见日志",
+                                    "need_approval": False}}
+            break
+        except Exception as err:  # noqa: BLE001 统一分类，不把堆栈抛给前端
+            kind, reason = classify_error(err)
+            # 只有依赖类错误、且尚未产出可见内容时才自动重试（只读幂等）
+            can_retry = (kind == "dependency" and not wrote and not emitted_tool
+                         and not answer_parts and not seen_sources
+                         and attempt < attempts - 1)
+            if can_retry:
+                logger.warning("Agent 依赖异常，第 %s 次重试：%s", attempt + 1, err)
+                continue
+            raise AgentRunError(kind, reason) from err
 
     sources = _ordered_sources(seen_sources)
     answer = "".join(answer_parts).strip() or last_content.strip()
@@ -172,7 +246,9 @@ async def stream(query: str, scope: str, mode: str, skill: str
     yield {"event": "sources", "data": sources_payload}
     yield {"event": "done", "data": {"answer": answer or "（模型未输出内容）",
                                      "sources": sources_payload,
-                                     "token_usage": token_usage}}
+                                     "token_usage": token_usage,
+                                     "trust": _answer_trust(sources, answer),
+                                     "degraded_reason": degraded_reason}}
 
 
 def _params_of(args: Any) -> dict[str, Any]:
@@ -243,22 +319,36 @@ def _remember(seen: dict, src: Any) -> None:
     r = src if isinstance(src, dict) else src.model_dump(mode="json")
     key = (r.get("source_type", ""), r.get("source_id", ""), r.get("source_chunk_id", ""))
     if key not in seen:
+        trust = r.get("trust") or "library"
         seen[key] = SourceRef(**{k: (r.get(k) or "") for k in (
             "source_type", "source_id", "source_path", "source_content",
-            "source_chunk_id", "kind")}, score=float(r.get("score", 0.0) or 0.0))
+            "source_chunk_id", "kind")}, score=float(r.get("score", 0.0) or 0.0),
+            trust=trust if trust in ("library", "external", "inference", "none") else "library")
 
 
 def _ordered_sources(seen: dict[tuple[str, str, str], SourceRef]) -> list[SourceRef]:
     return list(seen.values())
 
 
-async def run(query: str, scope: str, mode: str, skill: str) -> AgentAnswer:
+def _answer_trust(sources: list[SourceRef], answer: str) -> str:
+    """答案级可信度：全库内=high；有外部/推断=medium；无来源或空答=low。"""
+    if not sources or not (answer or "").strip():
+        return "low"
+    if all(s.trust == "library" for s in sources):
+        return "high"
+    return "medium"
+
+
+async def run(query: str, scope: str, mode: str, skill: str,
+              caps: dict | None = None) -> AgentAnswer:
     """非流式闭包：消费 stream 事件，归并为 AgentAnswer（供同步端点 asyncio.run 调用）。"""
     calls: list[AgentToolCall] = []
     delta = ""
     sources: list[dict] = []
     usage: dict[str, int] = {}
-    async for ev in stream(query, scope, mode, skill):
+    trust = "medium"
+    degraded = ""
+    async for ev in stream(query, scope, mode, skill, caps):
         d = ev["data"]
         if ev["event"] == "tool_call":
             calls.append(AgentToolCall(name=d["name"], params=d.get("params", {}),
@@ -273,5 +363,8 @@ async def run(query: str, scope: str, mode: str, skill: str) -> AgentAnswer:
                 delta = d["answer"]
             sources = d.get("sources", sources)
             usage = d.get("token_usage", {})
+            trust = d.get("trust", trust)
+            degraded = d.get("degraded_reason", "")
     return AgentAnswer(answer=delta, tool_calls=calls, sources=sources,
-                       token_usage=usage, mode=mode)
+                       token_usage=usage, mode=mode, trust=trust,
+                       degraded_reason=degraded)

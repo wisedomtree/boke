@@ -10,13 +10,14 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
-from .db.database import init_db
+from .db.database import db, init_db
 from .logging_conf import setup_logging
 from .auth import require_auth
 from .routers import (
-    about, account, agent, ai, auth as auth_router, blog, collect,
-    eval as eval_router, git, graph, llmwiki, music, personal, search,
-    settings as settings_router, showcase, upload,
+    about, account, admin, agent, ai, auth as auth_router, blog, collect,
+    comments_admin, domains, eval as eval_router, export, git, graph, interactions, links, llmwiki,
+    memory, music, music_account, personal, search, settings as settings_router, showcase,
+    stats, upload, workbench,
 )
 
 setup_logging()
@@ -32,6 +33,12 @@ async def lifespan(app: FastAPI):
                                                  "data_root": str(settings.data_root),
                                                  "llm": "configured" if settings.llm_api_key else "demo"}})
     _warn_open_cors()
+    # 批次 B：清理超保留期的访问明细（追加型日志，非事实源，可安全清理）
+    try:
+        from .knowledge import stats_service
+        stats_service.cleanup()
+    except Exception:  # noqa: BLE001 清理失败不影响启动
+        logger.exception("analytics_cleanup_failed")
     # M1：启动后台增量重建（OKF 事实源 → 派生索引）。进程内 daemon 线程，不阻塞启动；
     # manifest 即断点：无变更时毫秒级跳过，中断后下次按 hash 续建。
     if settings.rebuild_on_startup:
@@ -44,7 +51,25 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Boke API", version="0.1.0", lifespan=lifespan,
-              docs_url="/api/docs", openapi_url="/api/openapi.json")
+              docs_url="/api/docs" if settings.docs_enabled else None,
+              redoc_url="/redoc" if settings.docs_enabled else None,
+              openapi_url="/api/openapi.json" if settings.docs_enabled else None)
+
+# 上传静态资源可长缓存；Vite 产物文件名带 hash，可 immutable；SPA 入口用 no-cache 走协商缓存
+_UPLOAD_PREFIXES = ("/api/static/", "/api/images/")
+_HASHED_ASSET_PREFIXES = ("/assets/",)
+
+
+def _cache_control(path: str) -> str:
+    """按路径分级缓存：动态接口不缓存，上传物 7 天，hash 产物 1 年，页面入口协商缓存。"""
+    if path.startswith(_UPLOAD_PREFIXES):
+        return "public, max-age=604800"
+    if path.startswith(_HASHED_ASSET_PREFIXES):
+        return "public, max-age=31536000, immutable"
+    if path.startswith("/api/"):
+        return "no-store"
+    return "no-cache"
+
 
 # 安全头（本地工具也默认加固）
 @app.middleware("http")
@@ -54,7 +79,7 @@ async def security_headers(request, call_next):
     # SAMEORIGIN：允许展示页 iframe 嵌入同源的上传 HTML（站外仍禁止）
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = _cache_control(request.url.path)
     if settings.xss_sanitize_html:
         response.headers["Content-Security-Policy"] = \
             "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'"
@@ -81,9 +106,11 @@ app.add_middleware(
 )
 
 for r in (personal.router, blog.router, llmwiki.router, search.router,
-          agent.router, graph.router, account.router, collect.router, upload.router,
+          agent.router, graph.router, account.router, collect.router, collect.raw_router, upload.router,
           about.router, showcase.router, ai.router, settings_router.router, auth_router.router,
-          git.router, eval_router.router, music.router):
+          git.router, eval_router.router, music.router, admin.router,
+          interactions.router, comments_admin.router, stats.router, domains.router,
+          links.router, music_account.router, memory.router, workbench.router, export.router):
     app.include_router(r)
 
 # 头像 / 编辑器图片等用户上传文件静态服务（必须先于 "/" 全局挂载注册）
@@ -94,7 +121,20 @@ app.mount("/api/images", StaticFiles(directory=str(settings.images_dir)), name="
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "llm": bool(settings.llm_api_key)}
+    """存活探针：语义永远是 200，db/index 仅作附加诊断，避免探针失败被守护进程误重启。"""
+    db_state = "ok"
+    index_state = None
+    try:
+        with db() as con:
+            con.execute("SELECT 1").fetchone()
+            row = con.execute(
+                "SELECT status FROM index_meta ORDER BY version DESC LIMIT 1").fetchone()
+            index_state = row["status"] if row else "empty"
+    except Exception:  # noqa: BLE001 探针失败只降级字段，不改变 200 语义
+        logger.exception("health_probe_failed")
+        db_state = "error"
+    return {"status": "ok", "llm": bool(settings.llm_api_key),
+            "db": db_state, "index": index_state}
 
 
 @app.exception_handler(Exception)

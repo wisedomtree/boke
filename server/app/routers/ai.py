@@ -7,8 +7,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .. import runtime_settings
 from ..ai import ledger as ledger_service
-from ..ai import wiki_ops, agent_service, call_logs
+from ..ai import activity_log, skills, wiki_ops, agent_service, call_logs
 from ..auth import require_author
 
 router = APIRouter(prefix="/api", tags=["ai"], dependencies=[Depends(require_author)])
@@ -18,6 +19,168 @@ router = APIRouter(prefix="/api", tags=["ai"], dependencies=[Depends(require_aut
 def ai_status() -> dict:
     """Agent 运行时状态（N24/新手知情权）：真实 LLM vs demo、embedder 模式。"""
     return agent_service.capabilities()
+
+
+# ---- Agent 运维层（v2.0 M2）：权限矩阵 / 可信度 / 预算 / 记忆 / 上下文 / 管理任务 ----
+
+@router.get("/ai/capabilities")
+def ai_capabilities() -> dict:
+    """能力清单：技能、工具、工作流、可信度规则、写策略与默认开关。"""
+    return agent_service.capabilities()
+
+
+def _ops_payload() -> dict:
+    return {
+        "writePolicy": skills.write_policy(),
+        "writePolicies": list(skills.WRITE_POLICIES),
+        "allowWrite": bool(runtime_settings.get("agent_allow_write")),
+        "toolsDisabled": sorted(skills.disabled_tools()),
+        "effectiveTools": {sid: skills.effective_tool_names(sid) for sid in skills.SKILLS},
+        "memory": {
+            "enabled": bool(runtime_settings.get("agent_memory_enabled")),
+            "profileLimit": int(runtime_settings.get("agent_memory_profile_limit") or 0),
+        },
+        "context": {
+            "enabled": bool(runtime_settings.get("agent_context_enabled")),
+            "maxTurns": int(runtime_settings.get("agent_context_max_turns") or 0),
+            "keepTurns": int(runtime_settings.get("agent_context_keep_turns") or 0),
+            "maxTokens": int(runtime_settings.get("agent_context_max_tokens") or 0),
+        },
+        "budget": {
+            "maxSteps": int(runtime_settings.get("agent_max_steps") or 0),
+            "maxTokens": int(runtime_settings.get("agent_max_tokens") or 0),
+            "retryAttempts": int(runtime_settings.get("agent_retry_attempts") or 0),
+        },
+        "activity": {
+            "retentionDays": int(runtime_settings.get("agent_activity_retention_days") or 0),
+        },
+        "management": runtime_settings.get("agent_management_jobs") or {},
+    }
+
+
+@router.get("/ai/ops")
+def get_agent_ops() -> dict:
+    return _ops_payload()
+
+
+class AgentOpsPatch(BaseModel):
+    writePolicy: str | None = Field(None, pattern="^(blocked|confirm|auto)$")
+    allowWrite: bool | None = None
+    toolsDisabled: list[str] | None = None
+    memory: dict | None = None
+    context: dict | None = None
+    budget: dict | None = None
+    activity: dict | None = None
+    management: dict | None = None
+
+
+def _int_in(value, lo: int, hi: int, name: str) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{name} 必须是整数") from None
+    if not lo <= n <= hi:
+        raise HTTPException(400, f"{name} 需在 {lo}–{hi} 之间")
+    return n
+
+
+@router.put("/ai/ops")
+def put_agent_ops(body: AgentOpsPatch, _author=Depends(require_author)) -> dict:
+    """局部更新运维设置；只接受白名单字段并做范围校验。"""
+    patch: dict = {}
+    if body.writePolicy is not None:
+        patch["agent_write_policy"] = body.writePolicy
+    if body.allowWrite is not None:
+        patch["agent_allow_write"] = bool(body.allowWrite)
+    if body.toolsDisabled is not None:
+        unknown = [n for n in body.toolsDisabled if n not in skills.TOOL_META]
+        if unknown:
+            raise HTTPException(400, f"未知工具：{', '.join(unknown)}")
+        patch["agent_tools_disabled"] = list(dict.fromkeys(body.toolsDisabled))
+    if body.memory is not None:
+        if "enabled" in body.memory:
+            patch["agent_memory_enabled"] = bool(body.memory["enabled"])
+        if "profileLimit" in body.memory:
+            patch["agent_memory_profile_limit"] = _int_in(
+                body.memory["profileLimit"], 0, 8000, "记忆上限")
+    if body.context is not None:
+        c = body.context
+        if "enabled" in c:
+            patch["agent_context_enabled"] = bool(c["enabled"])
+        if "maxTurns" in c:
+            patch["agent_context_max_turns"] = _int_in(c["maxTurns"], 2, 40, "上下文轮数")
+        if "keepTurns" in c:
+            patch["agent_context_keep_turns"] = _int_in(c["keepTurns"], 0, 40, "保留轮数")
+        if "maxTokens" in c:
+            patch["agent_context_max_tokens"] = _int_in(c["maxTokens"], 1000, 32000,
+                                                        "上下文 token 上限")
+    if body.budget is not None:
+        b = body.budget
+        if "maxSteps" in b:
+            patch["agent_max_steps"] = _int_in(b["maxSteps"], 1, 20, "步数上限")
+        if "maxTokens" in b:
+            patch["agent_max_tokens"] = _int_in(b["maxTokens"], 1000, 32000,
+                                                "token 预算")
+        if "retryAttempts" in b:
+            patch["agent_retry_attempts"] = _int_in(b["retryAttempts"], 0, 3, "重试次数")
+    if body.activity is not None and "retentionDays" in body.activity:
+        patch["agent_activity_retention_days"] = _int_in(
+            body.activity["retentionDays"], 7, 365, "日志保留天数")
+    if body.management is not None:
+        cur = dict(runtime_settings.get("agent_management_jobs") or {})
+        for k, v in body.management.items():
+            if k in ("collect_digest", "kb_inventory", "wiki_curate"):
+                cur[k] = bool(v)
+        patch["agent_management_jobs"] = cur
+
+    if patch:
+        # 上下文保留轮数不得超过总轮数，防止设置组合自相矛盾
+        max_turns = int(patch.get("agent_context_max_turns",
+                                  runtime_settings.get("agent_context_max_turns")) or 0)
+        keep = int(patch.get("agent_context_keep_turns",
+                             runtime_settings.get("agent_context_keep_turns")) or 0)
+        if keep > max_turns:
+            patch["agent_context_keep_turns"] = max_turns
+        runtime_settings.set_many(patch)
+    return _ops_payload()
+
+
+@router.get("/ai/activity")
+def get_agent_activity(kind: str | None = None, status: str | None = None,
+                       since: str | None = None, limit: int = 50,
+                       offset: int = 0) -> dict:
+    if kind is not None and kind not in activity_log.KINDS:
+        raise HTTPException(400, f"kind 必须是 {'/'.join(activity_log.KINDS)}")
+    if status is not None and status not in activity_log.STATUSES:
+        raise HTTPException(400, f"status 必须是 {'/'.join(activity_log.STATUSES)}")
+    return activity_log.list_logs(kind=kind, status=status, since=since,
+                                  limit=limit, offset=offset)
+
+
+@router.delete("/ai/activity")
+def clear_agent_activity(before: str | None = None, _author=Depends(require_author)) -> dict:
+    return {"removed": activity_log.clear(before)}
+
+
+@router.post("/ai/jobs/{job_id}/run")
+def run_agent_job(job_id: str, _author=Depends(require_author)) -> dict:
+    """手动执行管理任务；产物写私有记录草稿，并记一条人类可读活动日志。"""
+    from ..ai import maintenance
+    fn = maintenance.JOBS.get(job_id)
+    if fn is None:
+        raise HTTPException(400, f"未知管理任务：{job_id}")
+    try:
+        r = fn()
+        ok = bool(r.get("ok", True))
+        activity_log.record("maintenance", r["title"], detail=r.get("detail", ""),
+                            status="ok" if ok else "degraded",
+                            refs={"job": job_id,
+                                  "document_id": r.get("document_id", "")})
+        return r
+    except Exception as e:  # noqa: BLE001 任务失败也要留痕
+        activity_log.record("maintenance", f"管理任务失败：{job_id}",
+                            detail=str(e)[:200], status="failed", refs={"job": job_id})
+        raise HTTPException(500, f"管理任务执行失败：{e}") from e
 
 # ---- AI 服务注册表（结构化框架；powered 状态在后端真实能力接入后驱动）----
 _REGISTRY = [

@@ -1,4 +1,4 @@
-import { http } from './client'
+import { http, authHeaders } from './client'
 import type { AgentAnswer, SourceRef } from './types'
 
 export interface AskOpts {
@@ -6,6 +6,8 @@ export interface AskOpts {
   scope?: string
   mode?: string
   skill?: 'general_qa' | 'wiki_maintain' | 'summarize' | 'writing' | string
+  /** 本轮能力开关（查库 / 联网 / 工具 / 工作流），后端据此收窄工具集 */
+  capabilities?: { library?: boolean; web?: boolean; tools?: boolean; workflow?: boolean }
 }
 
 export interface AgentStatus {
@@ -19,8 +21,12 @@ export const agentApi = {
 
   ask: (o: AskOpts) => http.post<AgentAnswer>('/agent/ask', {
     query: o.query, scope: o.scope || 'unified', mode: o.mode || 'balanced',
-    skill: o.skill || undefined, stream: false,
+    skill: o.skill || undefined, stream: false, capabilities: o.capabilities,
   }),
+
+  /** 确认/拒绝 confirm 策略下的写操作；拒绝不产生副作用 */
+  approve: (p: { name: string; params: Record<string, unknown>; approve: boolean }) =>
+    http.post<{ ok: boolean; applied?: boolean; message?: string }>('/agent/ask/approve', p),
 
   // SSE 流式：返回可取消流，逐事件回调
   askStream(o: AskOpts, onEvent: (ev: StreamEvent) => void, onDone: () => void, onErr: (e: Error) => void): () => void {
@@ -29,10 +35,11 @@ export const agentApi = {
       try {
         const res = await fetch('/api/agent/ask/stream', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          // SSE 走裸 fetch，必须显式带登录令牌，否则作者守卫会返回 401
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
           body: JSON.stringify({
             query: o.query, scope: o.scope || 'unified', mode: o.mode || 'balanced',
-            skill: o.skill || undefined, stream: true,
+            skill: o.skill || undefined, stream: true, capabilities: o.capabilities,
           }),
           signal: ctrl.signal,
         })
@@ -64,28 +71,40 @@ export const agentApi = {
 }
 
 export type StreamEvent =
-  | { type: 'begin'; mode: string }
-  | { type: 'tool_call'; name: string; params: Record<string, unknown>; result_summary: string }
+  | { type: 'begin'; mode: string; degraded_reason?: string }
+  | { type: 'tool_call'; name: string; params: Record<string, unknown>; result_summary: string; need_approval?: boolean }
   | { type: 'sources'; sources: SourceRef[] }
   | { type: 'delta'; text: string }
-  | { type: 'done'; answer: string; sources: SourceRef[]; token_usage: Record<string, number> }
+  | { type: 'done'; answer: string; sources: SourceRef[]; token_usage: Record<string, number>;
+      trust?: 'high' | 'medium' | 'low'; degraded_reason?: string }
 
 // 后端事件形如 {event, data}（见 server/ai/agent_service.stream），归一化为扁平 StreamEvent。
 type RawStream = { event: string; data?: unknown }
 function normalizeStream(raw: RawStream): StreamEvent {
   switch (raw.event) {
-    case 'plan_start':
-      return { type: 'begin', mode: ((raw.data as { mode?: string }) || {}).mode || '' }
+    case 'plan_start': {
+      const d = (raw.data || {}) as { mode?: string; degraded_reason?: string }
+      return { type: 'begin', mode: d.mode || '', degraded_reason: d.degraded_reason }
+    }
     case 'tool_call': {
-      const d = (raw.data || {}) as { name: string; params: Record<string, unknown>; result_summary: string }
-      return { type: 'tool_call', name: d.name, params: d.params || {}, result_summary: d.result_summary || '' }
+      const d = (raw.data || {}) as {
+        name: string; params: Record<string, unknown>; result_summary: string; need_approval?: boolean
+      }
+      return { type: 'tool_call', name: d.name, params: d.params || {},
+        result_summary: d.result_summary || '', need_approval: !!d.need_approval }
     }
     case 'sources':
       return { type: 'sources', sources: (raw.data as SourceRef[]) || [] }
     case 'delta':
       return { type: 'delta', text: String(raw.data ?? '') }
-    case 'done':
-      return { type: 'done', answer: '', sources: [], token_usage: ((raw.data as { token_usage?: Record<string, number> }) || {}).token_usage || {} }
+    case 'done': {
+      const d = (raw.data || {}) as {
+        answer?: string; sources?: SourceRef[]; token_usage?: Record<string, number>
+        trust?: 'high' | 'medium' | 'low'; degraded_reason?: string
+      }
+      return { type: 'done', answer: d.answer || '', sources: d.sources || [],
+        token_usage: d.token_usage || {}, trust: d.trust, degraded_reason: d.degraded_reason }
+    }
     default:
       return { type: 'begin', mode: '' }
   }

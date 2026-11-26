@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import type { WidgetItem } from '@/stores/ui'
@@ -102,8 +102,8 @@ defineExpose({ save, revert, dirty })
 .wc-t{font-size:13px;font-weight:800}
 .wc-hint{font-size:11.5px;color:var(--ink-3);line-height:1.6}
 .wc-row{display:flex;gap:6px;align-items:center}
-.wc-ico{width:44px;text-align:center;border:1px solid rgba(30,32,50,.13);border-radius:8px;padding:6px 4px;font-size:14px;outline:none;background:var(--paper)}
+.wc-ico{width:44px;text-align:center;border:1px solid rgba(30,32,50,.13);border-radius:8px;padding:6px 4px;font-size:14px;outline:none;background:var(--surface-3)}
 .wc-ico:focus{border-color:var(--brand)}
-.wc-name{flex:1;min-width:0;border:1px solid rgba(30,32,50,.13);border-radius:8px;padding:6px 10px;font-size:12.5px;outline:none;background:var(--paper);color:var(--ink)}
+.wc-name{flex:1;min-width:0;border:1px solid rgba(30,32,50,.13);border-radius:8px;padding:6px 10px;font-size:12.5px;outline:none;background:var(--surface-3);color:var(--ink)}
 .wc-name:focus{border-color:var(--brand)}
 </style>

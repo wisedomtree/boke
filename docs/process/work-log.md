@@ -2,6 +2,82 @@
 
 按日期追加条目：阶段目标、关键决策、产出物链接、完成摘要。
 
+## 2026-11-20 —— 第68轮：P0 评估基线 + P1 记忆 v1（落地实施）
+
+**触发源**：第67轮设计完成后，用户拍板「优先 P0 评估基线 + 记忆 v1」；同时确认「仅事实需审批」「首个 Expert Pack 做推理模型」「dsh 走原生插件」。
+
+**A. P0 评估基线（后端）**
+- `knowledge/evaluator/metrics.py` 重写：评估集 v2（`layer/scope/gold_chunk_ids/must_have_points`）；新增 Recall@K（chunk 优先）、P50/P95/P99 延迟、逐层指标、可选 trace；新增 `ProductionRetriever` 直接评估 `unified_search`（覆盖个人层）；旧 `hit@K/mrr/ndcg@K` 与 `metrics(None)` 契约保留。
+- 新增 `knowledge/evaluator/eval_set_builder.py`：从真实语料生成分层候选集（标题/小节标题/标识符/标签组合），零 LLM；语料不足返回 `gap_to_target`，不虚构。
+- `routers/eval.py` 增 `POST /run`、`POST /eval-set/bootstrap`；`GET /eval-set` 增分层/目标/缺口字段。
+- `ai/agent_service.py` 的 `capabilities()` 状态真实化：读 `runtime_settings.llm_config()`，输出 retrieval/agent 运行时配置。
+- 实际生成 `~/BokeData/eval/set.json`：当前语料仅 6 文档 / 1 个可检索块，产出 10 条候选（目标 120，缺口 110，如实展示）。
+
+**B. P1 记忆 v1（后端）**
+- `db/database.py` 新增 `memory_item / memory_edge / memory_history / memory_block`（双时间轴、软失效、append-only 历史、指纹唯一索引）。
+- 新增 `knowledge/memory_service.py`：Markdown 事实源 `memory/<scope>/<id>.md`；ADD/INVALIDATE/NOOP 写入；type 分流审批（fact 进 pending，其余自动 active 且置信度 ≤0.79）；`recall`（相关×重要×时间衰减）；档案块生成；规则抽取；巩固/状态/从 Markdown 重建。
+- 新增 `routers/memory.py`（全部作者权限）；`langgraph_agent` 每次请求注入档案块（额外 SystemMessage）；`routers/agent.py` 在 ask/stream 时把用户输入落记忆候选。
+
+**C. 前端**
+- `web/src/api/eval.ts` + `EvalDashboard.vue`：四路指标（含生产链路）、Recall@10/nDCG@10/MRR、P50/P95、分层表、评估集缺口、重跑与两段式生成候选集。
+
+**D. 验证**
+- 新增 `tests/test_m5_eval.py::test_eval_bootstrap_then_run` 与 `tests/test_memory.py`；全量后端测试 **195 passed**；`vue-tsc --noEmit` 通过。
+- 后端已重启加载新路由（`/api/memory/*` 返回 401 而非 404）；前端继续运行于 `http://localhost:5173`。
+- 设计文档与记忆库已同步：`project-memory/02-代码结构.md §4`、`01-功能设计.md §6.4`、`03-决策记录.md ADR-61`、`INDEX.md`。
+
+
+## 2026-11-20 —— 第67轮：AI 三通道 / 组件详情态 / 知识库演进方案（调研 + 设计）
+
+**触发源**：用户三点要求——① 三种 AI 对话目前都未真正实现，需实现路径与计划；② 侧边栏组件放大后要有真实详情内容，组件态 ≠ 窗口态；③ 知识库要重新思考定位（外置专家 + 更懂我 + 换模型可用），并参考 GitHub 项目与 Agent 记忆系统设计，补齐流程与性能评估。
+
+**A. 调研（WebSearch/GitHub）**
+- Agent 记忆：Letta/MemGPT 分层与 sleep-time、Mem0 四动作与 history、Zep/Graphiti 双时间轴、Cognee ECL、A-MEM 原子笔记、HippoRAG PPR、LlamaIndex/LangGraph/Claude 文件式记忆。
+- 知识库/RAG：RAGFlow、Khoj、AnythingLLM、LightRAG、MS GraphRAG、RAGAS/TruLens/Phoenix；混合检索、重排、增量索引与评估的公开数据。
+- 结论：单层向量 RAG 不够；需要「原子 claim → 编译词条 → 记忆/图谱 → 模型无关接口」四层；评估必须先有真实 query 的离线集。
+
+**B. 设计文档**
+- `docs/design/5-backend/ai-agent-design_v1.0.md` 增 §11「三通道实现路径与计划」：boke（配置闭环、会话持久化、步数预算、技能选择、HITL 审批）、dsh（MCP 优先、插件后置、探活/鉴权/Electron 承载）、deepseek-web（边界：不读知识库、剪贴板桥接）；P0–P4 计划与验收。
+- `docs/design/4-frontend/sidebar-widget-framework_v1.0.md` 增 §11「放大面板设计」：inline/window/fullscreen/minimized 四态；`WidgetDef.detail` 元数据与 `mode` prop；Activity/Recent/Stats/Visit/Cats/Tags/Types/Toc 的详情内容清单；数据缺口（content_events、uptime、实时）与 P0–P4。
+- 新增 `docs/design/2-architecture/knowledge-evolution-plan_v1.0.md`：知识库三职责（外置专家 / 个人模型 / 可移植上下文层）、参考项目与借鉴表、L0–L4 目标架构、记忆数据模型与四动作写入/巩固/遗忘、Expert Pack 规范与质量门、模型无关接口（MCP/context pack/模型能力登记）、全流程性能预算与优化清单、八类评估指标、P0–P4 路线、风险与 4 个待拍板决策。
+
+**C. 现状校准**
+- `boke` 已具备真实链路与 SSE，但当前 `llm=demo`（未配 Key）；dsh 为占位；deepseek-web 在 Electron 走 `WebContentsView`，浏览器下引导打开。
+- 统计后端已有 `overview/trend/top-posts/sources/devices/activity`，足够支撑详情态；「每日编辑字数、站点运行时长」需新增事件表与 uptime 字段。
+
+**D. 验证**
+- 本轮仅文档与调研，无代码改动；服务保持运行（后端 8765 / 前端 localhost:5173）。
+
+
+## 2026-11-19 —— 第66轮：设计文档补全（Agent / 知识库框架 / 侧边栏组件）+ Agent 写回技能修复
+
+**触发源**：用户要求「启动服务」并「详细梳理 Agent 功能、知识库功能与框架、侧边栏组件框架，更新到设计文档」。
+
+**A. 服务启动**
+- 后端 `uvicorn app.main:app --host 127.0.0.1 --port 8765`（数据根 `C:\Users\adminT\BokeData`，当前 `llm=demo`）。
+- 前端 `npm run dev` → `http://localhost:5173`（Vite 仅监听 IPv6 回环，用 localhost 访问；127.0.0.1 探测会失败）。
+- 健康检查：`/api/health` 200、前端首页 200。
+
+**B. Agent 修复（`server/app/ai/langgraph_agent.py`）**
+- 补 `from ..config import settings`：原缺失导致 `wiki_maintain`（可写技能）构建时 `NameError`，被 `run/stream` 静默回落 demo，写回能力实际不可用。
+- `InMemorySaver` 导入路径修正为 `langgraph.checkpoint.memory`（原 `langgraph.checkpoint` 路径在 HITL 开启时会失败）。
+- 冒烟：`from app.ai import langgraph_agent` → `AVAILABLE=True`；已重启后端生效。
+
+**C. 设计文档更新**
+- `docs/design/5-backend/ai-agent-design_v1.0.md` 升 V1.2：新增 §10「现状全景」——入口、real/demo 降级、LangGraph 编排与 SSE 事件、8 个工具与 4 个技能、模型配置/重试/熔断、会话与 ledger 的真实含义、API 契约、前端交互、安全边界、9 条已知限制。
+- `docs/design/4-frontend/knowledge-base-design_v1.1.md` 升 v1.2：改写 §4.2 收集（原始文件 + `collect_md` 派生双产物、状态机、格式矩阵、懒转换）、§5 数据与索引（磁盘/SQLite 对应关系），新增 §10「系统框架全景」——三主线、归一化、LLMwiki 管线、分块/向量/BM25/RRF/图谱、目录模型与迁移、派生表与重建、API 契约、前端三栏 IA、六维评测、9 条限制。
+- 新增 `docs/design/4-frontend/sidebar-widget-framework_v1.0.md`：注册表（WidgetDef / 9 个系统组件 / 默认布局 / 扩展步骤）、数据流、WidgetItem 与三套页面方案、本地持久化、配置草稿、WidgetStage 弹窗能力、9 个组件数据来源、音乐子系统耦合、样式图层规则、8 条限制。
+
+**D. 关键结论（文档中已固化的现状）**
+- 记录层当前只有 FTS5 关键词检索，向量召回仅覆盖 LLMwiki；`sqlite_vec` 未落地，运行时回退暴力余弦。
+- Agent 后端无会话持久化、无步数/预算上限；HITL 审批接口仍为 501。
+- 侧边栏组件配置多为预留字段（仅 `types.config.types` 生效），布局只存本地。
+
+**E. 验证**
+- 后端导入冒烟通过；`/api/health` 200；前端 5173 可访问。
+- 未跑全量前端单测（本轮无前端代码改动）。
+
+
 ## 2026-09-09 —— 编辑器迁移设计：Vditor → Milkdown（Crepe）方案定稿（待确认）
 
 **触发源**：用户反馈 Vditor 难用，要求选型调研（isle-editor+turndown / tiptap / milkdown），随后确认采用 Milkdown 并要求输出设计与开发方案。流模式（无新 spec），按流水记录。
@@ -1430,3 +1506,917 @@ outers/llmwiki.py 新增 **GET /api/llmwiki/schema**（schema_manifest()：完�
 - 静态落盘 grep 复核：KbMid 四视图 v-if/v-else-if 链完整、`.kb-view` 无 display:none 残留、`.blog-main` padding:16px、openPostSeq/openDocSeq 守卫、CompileSchema/RetrieveLab/BlogView 定时器清理——全部生效。
 - 教训记录：①同文件并行 SearchReplace 相互覆盖（TRAE 环境仅最后一条存活）——KbMid 首批 4 处并行编辑仅 1 处存活，串行重做后修复；后续同文件编辑一律串行。②work-log 追加锚点须用文件真实末尾特有内容，共尾句（如「服务保持运行」）会匹配到历史轮次导致错插。
 - 服务保持运行：后端 8765 / 前端 5173。
+
+## 第45轮 · 四图层体系 / 设置收拢 / 浮层统一 / 3D 声场地形 / 切页镜像（2026-10-29）
+
+**需求（用户原话摘要）**：①设置项分散，图层2 玻璃应在内容面设置、图层2 通透度不可用，音乐视觉特效归到博客配置的音乐组件；②侧栏管理配置面板 2/3、预览 1/3，配置可「展开」为弹窗；③明确四图层（背景 / 区域面 / 容器面 / 浮层），文字永不透明，KB 右栏与博客音乐组件要纳入图层；④圆盘下两行六键（上 prev/play/next，下 mode/list/volume），圆盘精修；⑤所有组件弹窗同一实现，音乐弹窗要可拖动（其他固定）；⑥可视化看 Mineradio 的 3D 实现，不要自研；⑦玻璃慢一拍、歌单浮层离左缘要有距离；⑧展示/首页/关于切换动画要逆向、不跳脱、区域不消失。
+**方案确认**：圆盘只在侧栏；弹窗保留舞台+药丸；博客组件卡片与区域同层（L2）；按钮只底色随 L3；保留星河为可选项；三层玻璃共用参数。
+
+**实施**：
+- 底座：`ui.ts` 新增 l3/l4 玻璃开关、`musicVisual`、sonic 四参数、`l4Opacity` 与旧 `l3Opacity` 迁移；`App.vue` 根节点统一写 `--l2-a/--l3-a/--l4-a`（玻璃开启封顶 0.6）并设 `data-glass3`；`glass.ts` 删除逐元素 alpha（修「慢一拍」）；`useLayerGlass(el, 'l2'|'l3'|'l4')`。
+- 图层落点：KB 左/中/右 + AiPanel 内部卡片迁 L3，浮层迁 L4；`app.css` 给 L3 容器统一 backdrop-filter；按钮底色随 L3；树形文档 `.fdoc` 命中区/悬停/选中加强；`BlogShowcase.sc-card` 迁 L3。
+- 设置：图层 tab 改为「四图层速查 + L2（通透度/淡色相/玻璃）+ L3（通透度/玻璃）+ L4（通透度/玻璃）+ 共用玻璃参数」；音乐特效整块迁入 `MusicLibraryConfig` 第三 tab「视觉特效」。
+- 侧栏管理：`wd-pair` 改 `2fr:1fr`（去 680px 下限）+ 「展开」→ 图层4 大窗（独立 `wcModalRef`，同时只挂载一个 WidgetConfig）。
+- 播放器：`MusicStage` 舞台可视化三选一（`sonic` 默认 / `star` / `reverb`，互斥挂载），药丸/队列/提示改 `--l4-a`；`GalaxyPlayer` 圆盘下两行六键 + 音量键展开整行滑杆；`GalaxyDisc` 加刻度环/弧形高光/盖面高光/播放呼吸环。`WidgetStage` 改 L4 + 音乐弹窗可拖拽（顶部握把）；`PlaylistPeek` 距左缘 14px、圆角、L4、z94。
+- 3D：vendor `web/src/vendor/sonic-topography-preset.js`（仅 IIFE→ESM + 具名 export，算法原样）+ `.d.ts`；适配层 `composables/fx/sonicStage.ts`（scene/camera `PerspectiveCamera(45)` theta0/phi.22/radius8.4、alpha renderer、ResizeObserver、参数与频谱映射、每 1s 取品牌色、动态 import、WebGL 失败静默降级）。
+- 动画：`BlogView` 三栏↔展示改 380ms 同时交叉淡入 + 18px 方向镜像（离场留流撑高、入场绝对覆盖，中区不空）；首页↔关于同时过渡 + 方向感知上下轻移，`b-mid` 加 `position:relative`。
+
+**验证**：`vue-tsc --noEmit` 通过；`vitest run` 37 passed；`pytest tests -q` 183 passed；`npm run build` 通过（three 独立 chunk）。
+
+**遗留**：3D 地形的相机 phi / 品牌色映射需真机观感微调；主题色若为 rgb/rgba 形式会回落到默认紫/青（`cssHex` 只认 #rrggbb）。
+
+## 第46轮 · 玻璃观感与可读性 / 切换几何恒定 / 弹窗统一 / 药丸内嵌舞台（2026-10-30）
+
+**需求（用户原话，六点）**：①首页到展示的动画消失了；②所有侧边栏组件弹窗统一大小、统一初始位置居中、尺寸有记忆、要有全屏/窗口模式；③音乐组件的药丸应在舞台中，星河与药丸效果按参考项目复刻，弹窗打开后鼠标靠近边缘歌单被虚化遮挡，3D 效果（变化视角、歌词）复刻不到位，需要 DIY 按钮，全屏下歌单要优化，歌单需要专辑封面；④玻璃做不到参考项目那种透亮，且博客↔知识库切换仍能看到明显的「不透明→透明」；⑤博客首页到知识库三栏动效会向上闪一下；⑥玻璃效果下文字发灰、可读性下降。
+
+**A. 需求①：视图切换动画恢复可感知（BlogView.vue / BlogShowcase.vue）**
+- 诊断：第45轮 380ms + 18px 位移在两页底色接近时几乎不可感知，用户观感即「动画消失」。
+- 改为 480ms / 26px / `scale(.996)`，离场同参数反向；展示页内部 `.bv-sc` 再加 520ms 上浮 + 轻微放大（挂载即播）。方向类仍挂在 `.bv-content`（**不要改回动态 transition name**）。
+
+**B. 需求②：弹窗统一（WidgetStage.vue + Icon.ts）**
+- 删除音乐停靠/拖拽握把，全部改居中卡片：初始 880×620（按视口夹取，最小 380×320）。
+- 尺寸记忆 `localStorage['boke.widgetstage.size.v1']`；右下角**自绘缩放柄**（CSS `resize` 不写回内联尺寸，状态一更新会弹回）。
+- 新增「全屏 ↔ 窗口」按钮（新图标 `collapse`，lucide minimize-2 风格）；全屏 `100vw/100vh`、圆角/描边归零。
+
+**C. 需求③：播放器药丸内嵌舞台（MusicStage.vue / PlaylistPeek.vue / TrackCover.vue / LyricsStage.vue / sonicStage.ts / starRiver.ts / MusicLibraryConfig.vue / ui.ts）**
+- 药丸 `.mpl-bar` 绝对定位在 `.mpl-stage` 底部（`--bar-h:92px`），歌词区让出药丸高度；大圆角 44px + 玻璃 + 内高光，进度条自绘（`--p`）。
+- 队列改**左抽屉**、DIY 改**右抽屉**（互斥）；队列与左侧歌单浮层加 `TrackCover`（曲名哈希生成稳定渐变封面，预留 `cover` 字段可切真实封面）。
+- `PlaylistPeek` 在弹窗打开时抬到 `z-index:100`，脱离遮罩的 backdrop-filter，修「歌单被虚化遮挡」。
+- 3D：`sonicStage` 加指针视差（舞台外壳 `pointermove` → theta/phi 偏移，指数平滑）+ 慢方位漂移；新增 `sonicTilt`（0~100 → phi 0.08~0.58）、`sonicDist`（60~160 → 半径倍率）；`starRiver` 同步加轻量视差 + 提高基础亮度。
+- 歌词：`LyricsStage` 加卡拉 OK 填充（`--lp` + `@property` 过渡 + 渐变硬停点，已唱品牌色 / 未唱墨灰），参数 `lyricKaraoke`。
+- 药丸「齿轮」打开 DIY 面板（可视化三选一 + 视角/视距/密度/振幅/自转/辉光 + 歌词填充/行数/发光），与「博客配置 → 音乐组件 → 视觉特效」共用同一份 `ui.fx`。
+
+**D. 需求④：玻璃「透亮」配方（App.vue / glass.ts / app.css）**
+- 通透度按层封顶：L2 46% / L3 55% / L4 60%；新增 `--glass-sheen`（顶部径向白色高光，暗色主题减弱）与 `--glass-edge`（亮玻璃边，默认 `var(--line)`）。
+- 模糊回退与 SVG 折射统一叠加 `brightness(1.07)`；`.kcol` 原「两行 border」的第二行会覆盖玻璃边，改单行 `border:1px solid var(--glass-edge)`。
+- 「不透明→透明」双因修复：① 删除 Desktop 的 `data-transitioning`（它会把 backdrop-filter 强制关 0.48~1.32s）；② 图层显隐去掉 `visibility:hidden`（隐藏层重新可见需一帧重采样玻璃），改纯 `opacity` + `pointer-events:none`，并用 `inert`/`aria-hidden` 移出 Tab 顺序。
+
+**E. 需求⑤：三栏向上闪动（app.css）**
+- 根因：`.stage-wrap` 的 `top` 参与过渡（KB `--st-top:90px` ↔ blog 0），而博客内容自带 74px 上留白被叠加移动。
+- 两种模式 `--st-top` 恒为 0，KB 上留白改由 `.desktop[data-mode=kb] .layer-kb{padding-top:calc(74px + 16px*var(--mgap))}` 承担；`.stage-wrap` 过渡去掉 `top`。
+
+**F. 需求⑥：玻璃下文字对比度（App.vue）**
+- 新增 `mixHex`（输出具体 rgb，避免自定义属性自引用）；玻璃任一层开启时 `--ink-2` 向 `--ink` 混合 35%、`--ink-3` 混合 45%；主墨色与字号不变，文字透明度恒为 1。
+
+**验证**：`npx vue-tsc --noEmit` exit 0；`npx vitest run` 4 files / 37 passed；`npm run build` exit 0（1457 modules，含既有 `settings.ts` 动态/静态双导入警告）。**未做浏览器实拍**（无 Playwright），观感项以代码推理 + 落盘复核为准。
+
+**遗留**：参考项目歌词为逐字 3D 形变引擎（154KB），本轮只做到逐行卡拉 OK；真实专辑封面需上游回传（当前用生成封面兜底）；玻璃 cap/高光与 sonic 相机参数需真机复核后再微调。
+
+## 第47轮 · 音乐弹窗复刻参考项目 / 通透度解封 / 弹窗内容自适应（2026-10-31）
+
+**需求（用户原话，八点）**：①专辑封面没有获取到；②组件弹出的窗口的控制按钮，就用 3 个控制按钮；③所有的位置条要一致，只需要有位置条就行，不需背景，3 秒不触发就消失；④每个窗口的内容大小要适配窗口大小；⑤音乐组件窗口要做到无边的效果（当前有一圈边界），歌词的配置还有所不足（比如歌词的大小、位置等），移动视角也不是参考项目的实现，星河和可视化不是二选一的，星河的效果也还需要优化，视角的移动也需要参考对应项目；⑥博客首页的下边界位置不对，右侧组件被提前截断消失了；⑦图层2 的玻璃效果还需要学习参考项目的实现效果（当前通透度怎么都无法调整到非常通透），去除玻璃参数中的折射强度、边缘色差、饱和度等配置；⑧参考项目位置 `H:\mineradio\Mineradio-paused-main\Mineradio-paused-main`，重点学习其药丸控制器的玻璃效果实现。
+
+**A. 需求①：专辑封面（`server/app/knowledge/_kugou.py` + `web/src/{api/musicAccount.ts, stores/player.ts, components/widgets/TrackCover.vue}`）**
+- 根因：上游封面字段分散且形态不一。新增 `_cover_url(it, albuminfo=None)` 候选链：`trans_param.union_cover → album_img/album_cover/sizable_cover/img/pic/cover → albuminfo.img/cover/sizable_cover`；归一化 `{size}`→`240`、`//`→`https:`、`http:`→`https:`；全缺失返回 `""`，`_song_meta` 输出 `cover: URL | None`。
+- 前端 `AccountSong.cover → MusicTrack.cover → TrackCover`：`showReal = !!cover && !broken`，`watch(cover)` 重置 broken（换曲/失败回退生成封面）。
+
+**B. 需求②④：弹窗 3 按钮 + 内容随窗口自适应（`WidgetStage.vue` + `Icon.ts`）**
+- 统一三按钮：最小化（收成右下角胶囊 `.wstage-mini`，音乐继续播放，点击恢复）/ 全屏↔窗口 / 关闭（`right:78/44/10px`）。
+- 非音乐内容包 `.wstage-zoom`：`contentScale = clamp(0.82,1.45, min(w/880, h/620))`，`zoom` + 反向 `width/height = 100/z %` 补偿（`zoom` 同时改变布局尺寸，不补偿会溢出）。音乐面板例外——内部已用 `cqi` 容器查询逐项适配，二次缩放会打架。
+- 踩坑：`.wstage-zoom>*{flex:1}` 会把统计卡拉成整屏高色块 → 改 `min-height:0`，内容按自然高度排；弹窗内组件自带的「放大」（`.wt-exp`）是冗余入口，`display:none`。
+
+**C. 需求③：滚动条只有位置条（`app.css` + 新增 `composables/useScrollbarAutoHide.ts`）**
+- `::-webkit-scrollbar` 轨道/滑块默认透明，仅 `html[data-scroll]` 显示 8px 圆角滑块；window **捕获阶段** scroll 监听（任意子树滚动都能收到）→ 3s 定时移除属性。
+
+**D. 需求⑤：音乐弹窗无边 + 双画布 + 歌词参数 + 视角复刻（`MusicStage.vue` / `LyricsStage.vue` / `MusicLibraryConfig.vue` / `ui.ts`）**
+- 无边：`.wstage-card.is-music{padding:0;border:0;box-shadow:none}`（旧写法只把 `border-color` 设透明，仍留 1px 缝）；`.mpl-stage` 同圆角 20px，全屏时两者归零。
+- 双画布并存：`.mpl-fx.river`（z0 星河）+ `.mpl-fx.sonic`（z1 地形）+ 回响 z2 + 歌词 z3 + 抽屉 z4 + 错误条 z5 + 药丸 z6；`wantRiver()=starRiver==='on'||musicVisual==='star'`、`wantSonic()=musicVisual==='sonic'`，`watch` 差量注册/注销。
+- 星河优化：粒子 high 1400 / medium 900 / low 520（对齐参考 `BACKGROUND_STAR_RIVER_COUNT`）；6 条带、边缘淡出 18%→10%、约 12% 粒子放大 2 倍作亮星；**亮色主题 NormalBlending + 品牌色压深**（加色混合在浅色纸面会被白底吞掉），暗色仍 AdditiveBlending + 冷色，每帧按 `html[data-theme]` 同步混合模式/色对。
+- 歌词：新增 `lyricSize`（0.7~1.8）/`lyricY`（-140~140px），`LyricsStage` 以 `--lsz/--loff` 驱动；DIY 与「音乐组件 → 视觉特效」写同一份 `ui.fx`；DIY 面板标签/字号/行距全线 `cqi`，面板宽 `clamp(210px,46cqi,340px)`，实测 340×494 无溢出。
+- 视角：新增 `composables/fx/stagePose.ts`（拖拽旋转 0.0032/0.0034 rad px + 惯性 0.90、滚轮 0.0012/px、双击回正、单击涟漪 `min(.25+press/1000*2.6,3)`；`tickStagePose` 按 t 去重、`bindStagePose` 单次绑定、`resetStagePose` 卸载复位）；`sonicStage` 删指针视差，改参考 `cine` 微漂移（theta/phi/radius 正弦 + 节拍冲量）并透传 `visualRotation/visualRotationActive`；星河做限幅位移/微旋（`ry*0.14`、`-rx*0.05`）形成视差层次。
+
+**E. 需求⑥：首页下边界（`app.css`）**
+- `.blog-side` 去掉固定高度与内部滚动（`display:flex;flex-direction:column;padding:0 0 12px;gap:12px`），整页由 `.layer-blog` 统一滚动，页底由最高一栏决定，右栏组件不再被提前截断。
+
+**F. 需求⑦：通透度解封 + 玻璃参数精简（`ui.ts` / `App.vue` / `useL2Glass.ts` / `ui.spec.ts`）**
+- 真根因：三层 setter 下限 40（滑块 `min=0` 被拉回 40）→ 改 0（可全透，CDP 实测根变量 0.2）；`App.vue` 直写 `--l2-a/--l3-a/--l4-a = ui.*Opacity/100`。
+- 删除 `l2GlassScale/l2GlassChroma/l2GlassSaturate`；`params()` 固定 scale 12 / chroma 30 / saturate 1.2，只保留 `l2GlassBlur`/`l2GlassSheen`；`App.vue` watch 依赖同步移除；`ui.spec.ts` 钳制用例改 0~100（原断言 `10 → 40` 会失败）。
+- 附带修：`.widget-c` 底色改接 `--l2-a`（此前卡片仍是实底白，是「玻璃看不透」的直接原因）。
+
+**G. 需求⑧：药丸玻璃对齐参考 `#bottom-bar`（`MusicStage.vue`）**
+- 面 `rgba(0,0,0,calc(.10 * var(--l4-a)))`、`backdrop-filter:blur(12px) saturate(1.8) brightness(1.16)`、`border:0`、`border-radius:50px`、`padding:9px clamp(14px,2.6cqi,20px) 12px`；三层 inset 白高光（2px/10px）+ 三层淡外投影；玻璃开关开启时 `useLayerGlass(barRef,'l4')` 注入 SVG 折射接管。抽屉/药丸控件 `clamp(...,cqi,...)` + `@container wstage`（max-width 560 / min-width 900），窄窗隐藏音量。
+
+**验证**：
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` 4 files / 37 passed；`npm run build` exit 0（1459 modules）；后端 `pytest tests -q` **184 passed in 115.24s**（新增 `test_cover_url_normalizes_and_falls_back`）。
+- CDP 实测（Edge headless 1512×900）：首页右栏卡片底 228 / 侧栏底 422 / 视口 738（无提前截断）；弹窗 card 880×620、`border:0`、radius 20、`.mpl-stage` radius 20、药丸 `border:0`/radius 50、参考阴影；双画布 `{river:1,sonic:1}`，「仅星河」`{river:1,sonic:0}`；DIY 面板 340×494、`scrollHeight==clientHeight`（无溢出）；全屏 card 1486×760、药丸宽 1040；非音乐弹窗 `zoom=1`（窗口）/`zoom=1.23`（全屏），内容自然高度无溢出；星河亮色主题下蓝/青点 + 亮星清晰可见。
+- 截图复核 `r48-music-full.png`：全屏舞台铺满、四角无边界残留、药丸通透居中、DIY 面板完整。
+
+**教训**：
+- 调不动的参数先查 setter/封顶，不要只改 UI（slider min 与 store clamp 不一致时，用户体感是「完全无效」）。
+- `zoom` 会同时改变布局尺寸，必须反向补偿 `width/height`；`flex:1` 给子组件会把固定内容拉变形。
+- CDP 截图脚本必须显式点击目标选项再断言 canvas 数量，`sleep` 截图曾误判「星河没生效」。
+
+**遗留**：`zoom` 依赖 Chromium/Safari（Firefox <126 忽略，仅失去等比缩放）；亮色星河用正常混合而非加色星光（主题适配取舍）；地形 vendor 预设的黑色半球观感仍需真机复核。
+
+## 第48轮 · 全屏偏移 / 墨黑沉浸舞台 / 封面取色与旋转 / 歌词双参数 / 活跃度双数据源（2026-11-01）
+
+**需求（用户原话，九点）**：①播放队列没有获取到专辑封面；②窗口全屏有 bug，画面好像偏向右下角去了，下方右方显示不完整，左侧上方没有被覆盖；③面板中的歌词样式进行更完整的复刻；④DIY 面板和窗口控制按钮重合了；⑤地形颜色采样专辑封面颜色；⑥星河的效果不好，整个舞台的环境需要能够更改，能够改成黑色更为有沉浸感；⑦音乐组件的圆盘改为封面专辑旋转，舞台和组件的歌词调节是不同的；⑧活跃度组件 hover 日期时下方小字行数与默认提示行数不同导致高度变化，把文字都去掉，并添加记录个人登录数，不只发文；⑨组件还没到下边缘就被截断不显示。
+
+**A. 需求②：全屏偏移（`WidgetStage.vue`）**
+- 根因：`.wstage{position:fixed;inset:0;display:grid;place-items:center;padding:16px}`，卡片全屏时 `100vw/100vh` 超出网格可用区（视口 −32px），**溢出子项按起始边对齐** → 卡片落在 `(16,16)`、右/下各溢出 16px，观感即「偏右下、左上没盖住」。
+- 修法：遮罩加 `is-fullwrap`（`padding:0`）+ 卡片 `.is-full{position:absolute;inset:0;width/height:auto!important;border-radius:0;border-width:0;padding:0}`。CDP 复测 card `(0,0,1512,900)`、`wrapPad 0px`（修前 `(16,16,1512,900)`）。
+
+**B. 需求④：DIY 与窗口按钮重合（`MusicStage.vue`）**
+- 右上 3 按钮固定 `top:10px`、高 28px、右缘 `10/44/78px`；旧抽屉统一 `top:12px` 直接压住。
+- 拆分抽屉：`.mpl-queue{top:12px;left:12px}`（左侧不受影响）、`.mpl-diy{top:44px;right:12px}`，两者共用 `bottom:calc(var(--bar-h) + 22px)`；窄窗 `@container wstage (max-width:560px)` 两者都 `top:44px` 且整宽。CDP：`diy (844,184,340,462)`，与三按钮 `overlaps [false,false,false]`。
+
+**C. 需求⑤：地形取色专辑封面（新增 `web/src/composables/fx/coverPalette.ts` + `sonicStage.ts`）**
+- 酷狗封面带 `Access-Control-Allow-Origin: *`，故前端 canvas 采样：24×24 → 跳过 `alpha<200 / s<0.18 / l<0.12|l>0.9` → 色相 15° 分桶、权重 `s*(0.35+l*(1-l)*2.2)` → 选 3 簇**相距 ≥35°** 作 `cool/warm/accent`（`s*1.15`、`l` 收 0.38~0.66）。
+- 守卫：`Map` 缓存 64、`crossOrigin='anonymous'` + `referrerPolicy='no-referrer'` + 4s 兜底、`currentUrl` 比对防异步旧结果覆盖新曲；取不到一律 `null`。
+- `MusicStage`：`watch([current.cover, ui.fx.coverColor]) → setCoverPalette(...)`；`sonicStage.refreshColors()` 每 1s 取 `paletteNow()`，`coverColor==='on'` 命中也才用，否则回落 `--brand/--brand-2/--brand-3`。
+
+**D. 需求⑥：墨黑沉浸舞台（`ui.ts` + `MusicStage.vue` + `MusicLibraryConfig.vue` + `WidgetStage.vue`）**
+- 新增 `ui.fx.stageEnv: 'theme' | 'ink'`（默认 theme）、`coverColor: 'on' | 'off'`（默认 on），`clampFx` 逐字段校验。
+- `.mpl.is-ink`：舞台底色 `#04050A` + 极淡品牌径向；歌词/抽屉/药丸/错误条换深色 `--ink` 系——抽屉 `rgba(14,16,24,.82)`、药丸 `rgba(8,10,16,.55)` + `brightness(.92)`（仍乘 `--l4-a`）；`WidgetStage` 用 `inkMusic` 给 3 按钮/缩放柄换浅色玻璃（否则深色图标在黑底上近乎隐形）。
+- 入口双写：DIY 抽屉「环境」分组（舞台底色 + 地形取色）+「音乐组件 → 视觉特效」页同款分段，均写同一份 `ui.fx`。
+
+**E. 需求⑥：星河加强（`starRiver.ts`）**
+- hero 0.070→0.085、beat 0.010→0.012、`gl_PointSize` 上限 9→11.5；FRAG 增 `core=smoothstep(0.28,0,d)` 米白亮核 `vec3(1,0.98,0.94)*core*(1-uLight)*0.5`；暗场 alpha `0.24+vGlow*0.80+tw*0.34+uBeat*0.12`、gain `0.90+vGlow*0.80+tw*0.38`，暗场 opacity target `0.62+level*0.32`；`isLightTheme()` 改按 `data-theme==='dark'` 直接判非亮，否则看 `closest('.mpl.is-ink')`（墨黑舞台走加色）；暗场色对 `#9BDDFF`/`#C3AEFF`。
+
+**F. 需求⑦：圆盘改封面旋转（`GalaxyDisc.vue` + `GalaxyPlayer.vue` + `TrackCover.vue`）**
+- `GalaxyDisc` 重写：转子＝`.gd-vinyl`（黑胶纹路 + conic 反光 + 深色渐变 + inset 阴影）+ `.gd-cover`（`inset:14%` 圆裁，`TrackCover fill` 铺满 + 高光罩）+ `.gd-hole`；保留刻度环/边沿/扫光/传动带；新增 `.gd-hint` 与自绘 `.gd-pb`（Icon 无 `pause`）。
+- `GalaxyPlayer` 传 `name/artist/cover`，且仅在 `musicOn && tracks.length` 渲染（空队列不出空盘）；`TrackCover` 新增 `fill` 模式（`width/height:100%`，首字字号仍按 `size`）。
+
+**G. 需求③⑦：歌词复刻 + 舞台/组件双参数（`LyricsStage.vue` + `ui.ts` + `MusicStage.vue` + `MusicLibraryConfig.vue`）**
+- 参数分离：`lyricSize/lyricY` 只管舞台；新增 `lyricMiniSize`（0.7~1.8）/`lyricMiniY`（-80~80）管侧栏组件；`lod = compact ? lyricMiniSize : lyricSize`、`loff` 同理 → `--lsz/--loff`。
+- 行距改 `--k` 归一化：`sc = clamp(0.74, 1.04, 1 - a*(compact ? .05 : .075))`、`op = a>half ? 0 : max(0, 1 - a*(compact ? .28 : .34))`、`blur = min(compact ? 1.1 : 2.8, a*(compact ? .4 : .9))`；遮罩淡出 + 当前行品牌柔光 `::before` + 卡拉 OK `--lp` 渐变保留。
+- 双入口都加「调节对象 舞台/组件」分段，`setLyricNum('size'|'y', raw)` 按对象写不同字段（舞台 y ±140、组件 ±80）。
+
+**H. 需求①：队列封面（`PlaylistPeek.vue`）**
+- `<TrackCover ... :cover="t.cover" />`——此前漏传，真实封面永远走不到，只能显示生成封面。
+
+**I. 需求⑧：活跃度双数据源 + 去文字（`stats_service.py` + `routers/stats.py` + `api/stats.ts` + `ActivityWidget.vue`）**
+- 后端 `author_activity(user_id, month)`：`documents` 用 `substr(updated_at,1,10)` + `public=1` 统计发文；`sessions.created_at` 是 **epoch 秒字符串**，用 `int(datetime(...).timestamp())` 算月边界过滤，`datetime.fromtimestamp(int(...)).date()` 归日；返回 `{month, items[{date,posts,logins}], total_posts, total_logins}`；非法 month 回落当月。
+- 路由 `GET /stats/activity?month=`（`require_author`）。踩坑：初版 `con.execute(` 少右括号 → `SyntaxError` 让 146 个测试全挂，修好后 184 passed。
+- 前端：月级 `actCache` + `requested` 守卫 + `watch(monthKey,{immediate:true})`；API 优先、失败回落 `blog.recent`；**删掉 hover 文案/`title`/图例**（高度跳动的真因），只保留 `scale(1.06)`；双徽标「发文/登录」，`lvl()` 按当月峰值三档；`onMounted` 补 `blog.loadMeta()`。
+
+**J. 需求⑨：下边界截断（`web/src/blog/BlogView.vue`）**
+- Lenis 接管 `.layer-blog`，内容异步增高后其内部 `scrollHeight` 仍是旧值 → 滚到底露出「组件被截断」。对 `.bv-content` 挂 `ResizeObserver`，120ms 防抖调 `lenis.resize()`，卸载 `disconnect` + `clearTimeout`。
+
+**验证**：
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` 4 files / **37 passed**；`npm run build` ✓（仅 chunk 体积警告）；`server` 下 `.venv\Scripts\python.exe -m pytest tests -q` **184 passed**。
+- `/api/stats/activity` 实测 `month=2026-11 posts=0 logins=2 days=30`（作者登录后 logins→3）。
+- CDP（Edge headless 1512×900）：全屏 card `(0,0,1512,900)`、`wrapPad 0px`；DIY/队列与三按钮零重叠；活跃度 `cardH 333 → 333`（hover 中/移出不变）、`title:null`、`badges ["0","3"]`；首页滚到底 `lastCard bottom 850 < 900`、右栏底 862（无截断）；墨黑抽屉 `rgba(14,16,24,.82)` + 文字 `rgb(235,237,245)`。
+
+**教训**：
+- `display:grid;place-items:center` 下，**超出容器的子项不会被居中**，而是按起始边对齐——固定定位遮罩若带 padding，全屏子项必然偏移。
+- 表格/热力格的高度变化几乎都来自 hover 文字，**要去掉的是文字本身**，不是给容器写死高度。
+- 异步采样必须带「当前请求」守卫，否则慢请求回来会覆盖新曲目的结果。
+
+**遗留**：队列/圆盘的真实封面在本次空音乐库环境（`/api/music` 0 首、未绑定歌单）无法视觉复核，仅代码层 + 后端封面/CORS 已验证；封面取色依赖上游 CORS 头，换平台可能失效（已静默回落品牌色）；墨黑舞台下星河走加色混合，极亮壁纸/低档设备需真机再看一眼。
+
+## 第49轮 · 墨黑默认 / 药丸可读性 / 星河形状 / 歌词视角 / 全屏动效 / 队列切歌单（2026-11-01）
+
+**需求（用户原话，六点，附参考项目 Mineradio 与 boke 对比截图）**：①实现项目的药丸控制面板上的文字可读性不好；②背景空间我们是白色的，希望像参考项目一样的黑色；③歌词可以被选中，移动时效果不好，要像参考项目中一样随视角变化；④面板全屏时没有动画，很突兀；⑤星河实现有问题，参考项目中的星河是有一定形状的；⑥左侧歌单控制面板添加，可以切换歌单。
+
+**A. 需求②：白背景 → 黑场（`stores/ui.ts`）**
+- 诊断：截图里的「白色」不是样式丢了，而是用户偏好已持久化 `stageEnv:'theme'`，舞台透出的就是博客纸面底色；第48轮只把「墨黑」做成了**可选**，没改默认。
+- 修法：`DEFAULT_FX.stageEnv` 由 `'theme'` 改 `'ink'`；`restore()` 里加一次性迁移 —— 无 `localStorage['boke-stage-env-ink-v1']` 时强制 `fx.stageEnv='ink'` 并打标记（隐私模式写失败也给本次会话生效），随后照常 `persist()`。
+- 实测：舞台底 `rgb(4,5,10)`（`#04050A`），不再透出博客白纸。
+
+**B. 需求①：药丸文字可读性（`MusicStage.vue`）**
+- 根因：墨黑舞台下药丸仍是「品牌色文字 + 半透明浅底」，红/粉小字压在深底 + 透出的星河上，对比度远低于参考项目的白字深药丸。
+- 修法：新增 `.mpl.is-ink .mpl-bar` 高对比分支 —— 局部变量 `--ink:#F5F7FD` / `--ink-2:#D9DDEC` / `--ink-3:#AEB4C9`，底面压深到 `rgba(6,8,14,calc(.74*var(--l4-a,1)))` + `blur(16px) saturate(1.15) brightness(.9)`；再逐项定色：曲名 `#FFFFFF`、歌手 `#B9BFD4`、时间 `#C7CDE0`、按钮图标 `#D9DDEC`。
+- 实测：`barBg rgba(6,8,14,0.74)`、`nameColor rgb(255,255,255)`、`timeColor rgb(199,205,224)`。
+
+**C. 需求③：歌词随视角变化 + 不可选中（`LyricsStage.vue`）**
+- 参考项目歌词是**世界空间里的 3D 平面**（mesh 随相机 quaternion 产生透视/视差），boke 是纯 2D 滚动列表，所以拖动舞台时文字纹丝不动；同时文字可拖选，拖动直接划出选区，观感更差。
+- 修法：`onMounted` 起 rAF，读共享 `stagePose.rotX/rotY` 换算成 `--prx/--pry/--ptx/--pty` 四个 CSS 变量；`.lys` 用 `perspective(1000px) rotateX(var(--prx)) rotateY(var(--pry)) translate3d(...)`、`transform-origin:50% 46%`，形成近似「平面在空间中随视角转动」的层次；`onBeforeUnmount` 取消 rAF；`.lys` 加 `user-select:none;cursor:default`。
+- 实测（CDP 1512×900，从舞台空白起手拖拽 400px）：`--pry=12.80deg`、`--prx=-2.50deg`、`getSelection().toString()===''`。
+- 附带：舞台歌词字号整体改容器查询（`--gap/--fs/--fs-on/--fs-tr` 全 `cqi`，`--fs-on` `clamp(18px,2.4cqi,40px)`），全屏后歌词由约 18px 提到约 36px；`.compact`（侧栏组件）仍是固定 px。
+
+**D. 需求④：全屏补动画（`WidgetStage.vue`）**
+- 根因：`full` 直接切换布尔值，卡片 `width/height` 从 px 变 `100vw/100vh`，CSS 里 `width:auto ↔ px` 无法过渡，所以是硬跳。
+- 修法：FLIP —— `toggleFull` 先记旧矩形，改状态，`nextTick` 后测新矩形，算中心位移 `dx/dy` 与缩放 `sx/sy`，用 `el.animate` 从 `translate(dx,dy) scale(sx,sy) + 圆角 20/0` 补间到 `none`（420ms `cubic-bezier(.22,.68,.24,1)`），重复点击先 `cancel()`；进入全屏圆角 20→0、退出 0→20。
+- 注意：**遮罩 `padding` 不加过渡** —— 全屏卡片是 `position:absolute;inset:0`，与 padding 无关，加了反而在过渡中污染 FLIP 的矩形测量。
+- 实测：进入 `880×620 → 1054×697(140ms) → 1512×900(540ms)`；退出 `scale 1.718 → 961×656 → 880×620`。
+- 踩坑：`toggleFull` 用到 `nextTick` 但 import 没带，`vue-tsc` 报 `TS2304`；补 import 后通过。
+
+**E. 需求⑤：星河要有形状（`composables/fx/starRiver.ts`）**
+- 参考项目（`02-visual/00-pointer-cover-particles.js`）：1400 粒子分 6 带，半径 7.2~22、`y=(bandN-0.5)*13.2`，带内 `ridge` 高斯 + `dust` 随机，靠透视相机形成**有形状的星河带**；boke 旧实现是整屏均匀散点。
+- 修法（重写 VERT，保留 FRAG/混合/`stagePose` 视差）：`lane` 分带 → `isDust = step(0.80, lane)`（约 20% 作散尘）；`bandIdx = floor(lane*3)`；`flow = fract(h2 + uTime*speed)` 顺带流动；`arc = sin(u*1.55 + bandIdx*2.1 + .9)*.62 + sin(u*3.7 + bandIdx*1.2 + uTime*.045)*.18` 做主弧；`gauss` 三值合成做带厚抖动；`thick` 随带序号渐变；`yBand` 叠加 `(bandIdx-1)*uHeight*0.10` 分带错位；`x` 沿带拉开两端；`z` 微扰；`edge` 两端淡出；`ridge=exp(-gauss²*2.6)` 带心提亮；`gl_PointSize` 上限收到 7 防糊。
+- **关键 bug**：重写时漏写 `vec3 pos = vec3(x,y,z)`（后面直接 `modelViewMatrix * vec4(pos,1.0)`），GLSL 编译失败但 TS/`vue-tsc`/`build` 全绿、页面只是「黑场无星」。补声明后星河正常 —— **WebGL 着色器错误只能靠截图发现**。
+
+**F. 需求⑥：队列抽屉内切换歌单（`MusicStage.vue`）**
+- 现状：切歌单必须关掉弹窗 → 进「音乐组件 → 视觉特效/账号」配置页，路径太长。
+- 修法：队列抽屉标题下加 `.mpl-pls` 胶囊行（仅 `auth.isAuthor` 渲染）——首个胶囊「本地(on)」＝`{kind:'local'}`，其余来自 `musicAccountApi.playlists(provider)`；`watch(queueOpen)` 打开时才拉（避免每次挂载都打作者接口）；点选走 `switchSource(next)`（`sameMusicSource` 去重 → `ps.setSource()` → 原在播则续播），`useLocalQueue()`/`usePlaylistQueue(p)` 分别处理；未绑定账号 / 请求失败给「未绑定账号」与「读取中…」提示。
+- 实测（打桩 `/playlists` + 用 pinia 注入作者身份）：`items=["本地(on)","全部歌曲","我喜欢的音乐","夜曲收藏夹"]`、`rowH=30`、无横向溢出、选中态跟随 `ps.source`。
+
+**验证**：
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` 4 files / **37 passed**；`npm run build` ✓（仅 chunk 体积警告，three 独立 chunk 684KB）。
+- 后端本轮未改动，未重跑 `pytest`（上一轮 184 passed）。
+- CDP（Edge headless + `Emulation.setDeviceMetricsOverride` 1512×900）：舞台 `rgb(4,5,10)`；药丸 `rgba(6,8,14,0.74)`；曲名 `rgb(255,255,255)`；`.mpl` `user-select:none`；拖拽后 `--pry=12.80deg / --prx=-2.50deg`、无选区；全屏 FLIP 帧序列见上；星河弧带截图可见。
+
+**教训**：
+- 「背景是白的」先查**偏好持久化值**，再查样式 —— 可选项默认值 + 没有迁移，等于功能做了但用户看到的还是旧值。
+- FLIP 只补间可插值的属性；`width/height: auto ↔ px` 必须用 `scale` 伪装，且测量窗口里不能有正在过渡的 padding。
+- GLSL 报错不会进 TS/build，**改 shader 后必须看一眼截图**。
+- 任何「看起来没变」的深色底文字，先量实际 `rgb()`，不要凭观感调品牌色。
+
+**遗留**：真实账号歌单切换未联调（本环境音乐库为空 + 未绑定酷狗账号，仅打桩验证排版/交互）；墨黑舞台下歌词当前行仍带品牌色柔光，极暗封面上对比度需真机再看；星河带形半径/带数目前写死在 VERT，后续如要「按曲风变形」需抽成 uniform。
+
+## 第51轮 · 玻璃去折射 / 暗色彩块收敛 / 全站文字包边 / 主题方案 / 页面结构文档（2026-11-01）
+
+**需求（用户原话，五点，附两张截图）**：①优化玻璃效果，不需要折射和偏色，当前出现了彩色的条纹，效果很不好；②暗色主题下的配色颜色不好看；③依然是可读性方面的，给所有文字都加入包边，这样在不同环境下可读性都会比较好；④请你理清整个项目的页面结构和调整，给出文档，比如顶栏、侧边栏等、弹窗等，还有所施加的效果；⑤设置中需要有一个保存主题，一键切换不同的配置。
+**三轮确认**：③ 选 A（全站所有文字统一继承一层极轻光晕，设置里给开关）；⑤ 选 A（主题快照只存「外观层」，不动列宽/博客容量/行号/侧栏组件）；② 选 a（只治「高饱和彩块」＝卡片头分类色 + 彩色徽标，不动暗色纸面/底色/背景光斑）。
+
+**A. 需求①：玻璃删掉折射管线（`styles/glass.ts` + `composables/useL2Glass.ts`）**
+- 「彩色条纹」不是参数没调好，而是管线设计必然产物：旧实现每元素一个 SVG `<filter>`，三通道 `feDisplacementMap`（scale 180/170/160）+ `feOffset dx=-90±spread` 各拉一个方向再合流 —— 红/绿/蓝被拉到不同位置，**任何参数组合都会出色散边**，没有「无彩边」的中间态。
+- 修法：整文件重写为纯 `backdrop-filter: blur(Npx) saturate(1.25) brightness(1.07)`（带 `-webkit-` 前缀 + `data-l2-glass="blur"` 标记），删除 `supportsGlassRefract/buildMap/ensureScene/createFilter/syncNode/dropNode/AREA_LIMIT` 与 `--l2-sat`；`useL2Glass` 同步删 `fxLevel` 依赖与 `ResizeObserver`（纯模糊不需要按面积降级、也不需要重采样），`params()` 只剩 `{blur: l2GlassBlur, saturate: 1.25, sheen}`，watch 改为 `[els, enabled, l2GlassBlur, l2GlassSheen]`。
+- 收益：彩边彻底消失，同时省掉每元素 filter/SVG/逐帧采样开销；`l2GlassBlur`/`l2GlassSheen` 语义不变，设置项只改文案（「折射玻璃」→「区域面模糊」）。
+- 实测（CDP）：`svg:false`、`anyUrlFilter:false`、`bf:"blur(11px) saturate(1.25) brightness(1.07)"`、命中 10 个 L2 元素；截图无彩条。
+
+**B. 需求②：暗色高饱和彩块（`blog/PostCard.vue` + `styles/app.css`）**
+- 根因：卡片头把分类高饱和原色（`#0A84FF` 亮蓝、`#FF9F0A` 土黄）按比例铺满，在近黑底上就是大色块；徽标是浅底深字，暗色下对比度也散。
+- 第一版只把占比 56/34 → 22/10，截图仍有明显亮蓝/土黄块；最终改为**先降色度再混近黑**：`dim = color-mix(base 45%, #7A8094)`（灰化到 45%，避免原色在近黑上显脏）、`from = dim 12% + #12131A`、`to = dim 6% + #0B0C11`，只剩一层可辨的色相倾向。
+- 徽标：7 条暗色覆盖（`.pill-blue/green/gray/warm/pink/mint/teal`），底 alpha 减半（.15~.16）+ 同色相浅色文字；实测 `.pill` 底 `rgba(130,128,255,.16)`、字 `rgb(185,183,255)`。
+- 明确不动：暗色 `--paper`/`--app-bg`/`--line` 与背景光斑（改这些会波及整站观感）。
+
+**C. 需求③：全站文字包边（`theme/appearance.ts` + `styles/app.css` + `stores/ui.ts`）**
+- 做法：`computeAppearance` 新增第 6 节输出 `--text-halo`（暗色＝黑晕三段、浅色＝白晕三段 + 极淡冷灰投影），`app.css` 只在 `body` 写一次 `text-shadow: var(--text-halo, none)`，靠继承覆盖全站 —— 组件零改动、无逐元素 DOM 成本。
+- 开关：`ui.textHalo`（默认 `true`）→ `App.vue` 的大 watch 数组追加 `ui.textHalo`，设置页「主区间距」后新增「全站文字光晕」。
+- 取舍：组件自带 `text-shadow`（品牌柔光等）会覆盖根光晕 —— 是刻意的局部优先级，不强行 `!important` 统一。
+
+**D. 需求⑤：主题方案（`stores/ui.ts` + `components/Ui/SettingsPanel.vue`）**
+- 数据：`ThemeSnapshot` 只含外观层（主题/预设/强调色/自定义品牌色/文字色/字号/圆角/密度/留白/主区间距/背景强度·效果·图·不透明度·模糊/三层通透度/L2 色相/玻璃四项/`textHalo`），**不含 `blogCap`、博客容量、阅读行号、侧栏组件**；`SavedTheme{id,name,at,snapshot}`，上限 12、名称上限 24 字符，id 用 `crypto.randomUUID()`。
+- 边界：`normalizeSnapshot` 逐字段钳制（越界值回落默认）、`normalizeSavedThemes` 丢弃坏条目；`saveTheme` 同名返回 `reason:'exists'`（设置页二次确认覆盖）、满额返回 `reason:'limit'`；`applyTheme` 逐字段写回后**单次 `persist()`**；「当前」高亮由 `themeMatches` 归一化后 JSON 比较得出。
+- UI：设置页「显示」tab 顶部「主题方案」区块（名称输入 + 保存 + 列表行：点名称应用 / 「应用」/ × 删除 / 当前标签），文案收敛为「保存」以适配约 330px 面板宽度。
+- 实测（CDP）：保存 → 应用 `ok:true`、`after:violet`、列表 `count:1`、`matched:true`。
+
+**E. 需求④：页面结构文档（`docs/design/4-frontend/page-structure-and-effects_v1.0.md` + `appearance-overhaul_v1.0.md`）**
+- 结构文档：骨架树 → 全局变量（四图层/几何 token `--tb-top/--sw/--mgap/--st-top`）→ 顶栏两模式左右区 → 博客层（Hero 进度驱动 z60 + 三栏构成与效果）→ 知识库层（三栏 + 右栏页签 + 作者门禁）→ 27 项浮层 z-index 表与互斥规则 → 设置入口（4 行 + 11 nav tab + 4 子 tab）→ **设置项 → 变量 → 生效位置 26 行映射** → 5 条维护约定。
+- 规格文档：本轮 5 点的需求/结论表、玻璃根因与新管线、暗色参数表、包边变量与继承点、主题方案数据结构与边界、验证数据、风险与遗留。
+- 约定：外观类改动先查「设置项 → 变量 → 生效位置」表，再动代码；新增浮层需登记 z-index 与 `data-glass4` 白名单。
+
+**验证**：
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` **5 files / 49 passed**（`ui.spec.ts` +3 段：保存→应用→还原且列宽不变 / 同名需 overwrite + 上限 12 / restore 丢弃坏条目；`appearance.spec.ts` +1 段包边）；`npm run build` ✓（1462 modules，仅既有 chunk 体积警告）。
+- CDP（Edge headless + `Emulation.setDeviceMetricsOverride` 1512×900）：`LIGHT` 根 `--text-halo` 三段白晕 + `body.textShadow` 同步 + 浅色卡片头 14%/7%；`GLASS` 见 A；`DARK` 卡片头嵌套 `color-mix(45% + 55% 灰) 12%/6%` + 徽标见 B + 黑晕；`THEME` 见 D；`PANEL` 主题方案 `rows:1`、输入框存在、`active:1`、光晕开关文案「全站文字光晕」；4 张截图人工复核通过。
+
+**教训**：
+- 「彩边」先算管线是否可能无色散，再谈参数 —— 三通道不同位移尺度 = 结构性错误，调参只改变彩边宽度。
+- 暗色降饱和只降占比不够，**先降色度（混灰）再降占比**，否则高饱和原色即使 12% 也显脏。
+- 全局文字效果优先「根节点继承一次」，不要逐组件加 —— 否则下次调整要改上百处。
+- CDP 截图前必须先关 `AuthGate` / `readerSettings` 这类全屏遮罩，否则 4 张截图全是登录框。
+
+**遗留**：无自动化视觉回归（彩边/色块/包边仅靠 CDP 人工复核）；组件自设 `text-shadow` 会覆盖根光晕（有意取舍）；主题快照不含布局，若后续要「连布局一起切」需另开一层方案；`sheen` 参数目前只参与 `--glass-glow` 计算，模糊管线本身不消费（保留兼容）；新增彩块类样式必须同步补暗色变体。
+
+## 第52轮 · 撤销文字包边 / 博客↔知识库切换重做 / 动效整体放慢（2026-11-01）
+
+用户原话三点：
+1. 去除包边效果。
+2. 当前的博客首页到知识库页面的动画需要重新审视，上边栏的变化不要突兀，三栏区域中的诸如透明效果等当前会出现进入后再加载的情况（比如透明模糊效果）。
+3. 修改之前的动画文档。当前的都是硬切换，效果非常不好，动画速度可以慢一点。
+
+**A. 需求①：包边全链路撤销**
+- 删除位置：`theme/appearance.ts` 的 `--text-halo` 输出节与 `AppearanceInput.textHalo`、`app.css` 的 `body{text-shadow}`、`stores/ui.ts` 的 `textHalo` 字段/默认值/setter/`ThemeSnapshot` 字段/`normalizeSnapshot`/`captureTheme`/`applyTheme`/三处 `persist` 与 `restore`、`App.vue` 的 watch、`SettingsPanel` 的「文字包边 → 全站文字光晕」整块。
+- 可读性回到结构保证（ADR-39/44 既有铁律）：「图层 alpha 绝不进文字」+「玻璃只压背景」。没有引入替代投影。
+- `appearance.spec.ts` 的包边用例改为 `expect(vars).not.toHaveProperty('--text-halo')`；`ui.spec.ts` 主题方案用例改用 `setL2Opacity(20)` 断言钳制。旧主题快照里残留的 `textHalo` 被 `normalizeSnapshot` 忽略，无需迁移。
+
+**B. 需求②（前半）：顶栏变化突兀 —— 三处硬切逐个消除**
+- `border-top: none ↔ 1px solid var(--line)` 不可插值，且带来 1px 高度差 → 改 `--tb-edge-top`（博客 `transparent` / KB `var(--line)`），`.topbar` 恒 `border-top:1px solid var(--tb-edge-top)`，**只插值颜色**；`AboutView`/`ShowcaseView` 同步改名。
+- 博客导航 `v-if` 直切 → 常驻 `<nav class="top-nav" :class="{'nav-off': ui.mode!=='blog'}" :inert>`，`.nav-off` 用 `max-width:240px→0` + `margin-left→0` + `opacity→0` 补间。
+- 右簇 `v-if/v-else` 直切 → 单个 `<Transition name="tb-cluster">`，离场者 `position:absolute; right:0` 不占宽，`--dur-mid` 交叉淡入。
+
+**C. 需求②（后半）：玻璃「进入后才加载」—— 真根因是祖先透明度**
+- 现象：切到知识库时，三栏先出现一块不透明的板，动画结束后才变玻璃。
+- 机理：`backdrop-filter` 采样以「最近 backdrop root」为界，**`opacity<1` 的元素会被 Chromium 当作 backdrop root**。旧实现 `.layer-kb` 与三栏各带 opacity 动画 → 淡入期间 `.kcol` 只能采到祖先内部，外界背景被排除。
+- 实证（CDP 对照）：元素**自身** `opacity:.5` → 条纹仍被糊；**祖先** `opacity:.5` → 条纹清晰无模糊。所以约束只针对祖先。
+- 修法：`.layer-kb` **opacity 恒 1**（只切 `pointer-events`），显隐交给 `.k-left/.k-mid/.k-right`（三栏才是挂玻璃的元素）自己淡入；`.layer-blog` 保留 opacity 淡出。
+- 该约束写成 `motion-design.md §5.2 #4` 与 `page-structure-and-effects_v1.0.md` 维护约定第 6 条。
+
+**D. 需求③：动效整体放慢 + 新增页级时长档**
+- token：`--dur-fast:.18s / --dur-mid:.5s / --dur-page:.72s / --dur-slow:1.05s`（`--dur-page` 为新增档）。
+- 为什么新增：模式切换是「整块区域换位置」（顶栏从贴顶无圆角 → 悬浮卡片、舞台从博客容量宽 → 窗口宽），与弹窗共用 0.5s 仍显「滑过去但很快」；0.72s 才读成「推过去」。
+- 为什么整体放慢：`.4s + --ease-out` 前段过快（20% 时间已完成约 60% 位移），实际观感是「一帧跳到位、后面只是收尾」。
+- 编排：离开侧立即、进入侧延迟 `--dur-fast`（两层错半拍，避免中段两层都半透明导致浑浊）；三栏之间**不分档**（作为一块区域整体到位）。
+- 统一到 `--dur-page` 的量：顶栏 `top/width/border-radius/border-top-color/box-shadow`、`.stage-wrap` 宽、`.layer-kb` padding-top、`.bv-content` 宽与 padding-top、三栏 opacity、模式开关滑块 `.mt-thumb`。
+
+**E. 文档（`docs/design/4-frontend/`）**
+- `motion-design.md` 升 **v1.4**：头部修订说明补第52轮三点；§1 曲线表 `ease` 用途加「颜色」；§2 改四档时长表 + 两段「为什么新增 / 为什么放慢」；§3.2 模式切换表重写（两行「层淡出/三栏淡入」替代旧「整层淡入淡出」、新增「`.layer-kb` 不做 opacity」「描边色插值」「导航收起」「右簇交叉淡入」「搜索范围徽标」「模式开关滑块」）+ 编排逻辑注；§3.4 补顶栏/徽标微交互行；**新增 §4.1「禁止硬切」硬约束表**（原 §4.1 抖动根治改为 §4.2）；§5.2 不变式重写为 6 条（新增「玻璃不得有 opacity<1 祖先」「描边恒 1px」）；§8 自查清单改四档 + 三条新检查。
+- `page-structure-and-effects_v1.0.md`：删 `--text-halo` 变量行与「文字包边」设置映射行；几何表补 `--tb-edge-top`；顶栏节补描边/同步时长/导航常驻/右簇 Transition；维护约定第 4 条改写、新增第 6 条（玻璃祖先透明度）。
+- `appearance-overhaul_v1.0.md`：标题划掉「文字包边」、§3 整节标注「第52轮已撤销」（含历史设计 + 撤销原因 + 替代方案）、§4.1 快照结构去 `textHalo`、§4.3 存储去 `textHalo`、§5 拆为「5.1 第51轮 / 5.2 第52轮（含切换三时刻数据表与祖先透明度对照实验）」、§6 风险 2 作废 + 新增风险 5（祖先透明度极易复发）。
+
+**验证**
+- `npx vitest run` **5 files / 49 passed**；`npx vue-tsc --noEmit` exit 0；`npm run build` ✓（仅既有 chunk 体积警告）。
+- CDP（Edge headless 1512×900、作者登录、L2 玻璃开）三时刻：
+  | 时刻 | tbTop | tbWidth | borderTopColor | radius | navMaxWidth | kbPadTop |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 切换前 | 0px | 1480px | `rgba(0,0,0,0)` | `0 0 12px 12px` | 240px | 0px |
+  | 中间帧 | 1.647px | 1464.97px | `rgba(0,0,0,.008)` | `1.235px 1.235px 12px 12px` | 215.294px | 9.265px |
+  | 稳定后 | 16px | 1334px | `rgba(0,0,0,.08)` | `12px` | 0（opacity 0） | 90px |
+- `.layer-kb` 的 `opacity` 全程恒 1；`.k-mid` 在 opacity 未到 1 时 `backdrop-filter` 已生效。
+
+**教训**
+- 「玻璃晚加载」不要先去猜 `backdrop-filter` 本身，**先看目标元素的祖先链有没有 opacity/filter/transform** —— backdrop root 一旦被祖先截断，模糊就只在祖先内部生效。
+- 边框「有 ↔ 无」是最容易被忽略的硬切 + 1px 几何差，恒 1px 只换颜色是标准解法。
+- 「动画太快」很多时候不是时长不够，而是曲线前段太快 + 内容硬切；先补 token 与禁止硬切，再谈调时长。
+- PowerShell 变量在本工具链里不可靠（前后缀会被吞），改多文件时用内联字面量替换更稳。
+
+**遗留**：包边撤销后若某些壁纸下正文偏浅，引导用户调「文字色档位 / 壁纸遮罩」，不要回退成全站投影；`--dur-page` 目前只服务模式切换，觉得仍偏快/偏慢只调 token 一处即可全局生效；玻璃祖先透明度属于「结构级易复发约束」，改动模式层结构必须复核。
+
+
+## 第53轮 · 统一中间区域变形 / 侧栏整块进出 / 展示页可拖拽分隔条（2026-11-01）
+
+用户原话（第53轮最后确认两点后下达开工）：
+1. 打开文章也走同一套中间区域动画。
+2. 一条分隔条（展示页）。
+
+需求在前几轮已对齐的定稿：博客中区 / 关于卡 / 展示 frame / 知识库中栏 = 同一块「面」，只补间矩形（宽 + 高），
+内容只负责「先消失 → 矩形插值 → 再出现」；侧栏整栏画出/画入屏幕、栏内组件换套用 TransitionGroup；
+展示页左列表滑入滑出、右侧 frame 即中区、新增一条可拖拽分隔条；顶栏所有子变化统一 `--dur-page` 并反向镜像。
+
+**A. 核心：`useMidMorph.ts` 统一中区补间（本轮重写）**
+- 唯一入口 `morphMid(el, from = takeMidRect())` + `rememberMid` / `takeMidRect` / `clearMidRect`（模块级单例跨组件传「上一块面的矩形」）。
+- 流程：清残留内联约束 → 量「终值矩形」→ 以旧矩形入场（`flex:0 0 auto` + `overflow:hidden` + 写 `from` px）→ 强制重排 →
+  rAF 交回 CSS 过渡到 `to` px → `transitionend(height)` 或 `dur + 80ms` 兜底 → 释放全部内联（回到 `auto/100%`）。
+- 变化 <2px 直接返回（首页↔关于只在高变时补间，避免白跑）。
+- **新增 `withSettledGeometry(el, fn)`（本轮真根因修复）**：切模式时祖先也在补间 —— `.stage-wrap`/`.bv-content` 的 `width`
+  与 `.layer-kb` 的 `padding-top` 都是 `--dur-page`，`nextTick` 里同步 `offsetWidth` 量到的是**起步值**，
+  中区于是「补一半就停、结束时啪地跳」。做法：临时把祖先 `transition:none` 让它落到终值 → 量目标 → 立即钉回
+  屏幕当前值并恢复过渡（同一任务内、未绘制任何帧，观感不变）。
+- 补间期间只加 `mid-morphing`（`.mid-body` 以 `--dur-fast` 淡出）与 `width/height` 内联，**绝不给祖先 opacity**（ADR-46）。
+
+**B. `app.css`：统一中区语义 + 模式切换整栏进出**
+- 新增 `.mid-face{transition:width/height var(--dur-page) var(--ease-soft)}`、`.mid-face .mid-body{transition:opacity var(--dur-mid)}`、
+  `.mid-face.mid-morphing .mid-body{opacity:0;transition-duration:var(--dur-fast)}`。
+- 新增 `.wgroup` + `.wset-l/.wset-r`：`move` FLIP 补位、leave 留原槽位向同侧滑出、enter 立即占位 + `transition-delay:--dur-page*.34` 同侧滑入。
+- **补 `.b-left{width:var(--b-l)}` / `.b-right{width:var(--b-r)}`**：删掉 BlogView 的内联宽度后，这里没定义宽度 → 中栏被挤到 34px（顺带修复窄屏 `@media` 被内联覆盖）。
+- `.k-mid` 两处规则**显式带上 width/height**：它位于 `.mid-face` 之后，只写 `opacity` 会把宽高过渡整条覆盖 → 补间退化为瞬间跳变。
+- 模式切换块重写：`.layer-blog` 不再整层 opacity（只 `pointer-events`）；`.k-left/.k-right` 整栏 `translateX(±(100% + --split-w))`，
+  进入侧延迟 `--dur-page*.26`；`.b-left/.b-right` 反向镜像；`:is(.blog-main,.ab-card,.sc-side,.sc-frame){opacity:0}`；
+  `.split{transition:box-shadow,background,opacity var(--dur-page)}`。
+
+**C. `BlogView.vue`：单一 watcher + 移除中间层的 `<Transition>`**
+- 删 `midDir/lastView`，保留 `swapDir`（fwd = 三栏→展示，back = 展示→三栏），方向类挂在 `.bv-content` 上。
+- **改为单一监听**（多监听会互相覆盖「上一块面的矩形」）：`watch([midRoleNow, postId], ([role],[prevRole]) => { rememberMid(旧面); nextTick(() => morphMid(新面)) })`——
+  pre-flush 保证「量旧矩形」发生在 DOM 更新前；打开/关闭文章（角色不变）也走同一套补间。
+- **移除 `<Transition name="mid">`**：`enter-active` 只声明 `opacity` 会整条覆盖 `.mid-face` 的宽高过渡（首页→关于 1579→487 一帧跳变的根因）。
+  改为平铺 `BlogMain v-if` / `BlogAbout v-else`，旧面直接卸载、新面以旧矩形入场。
+- `.bv-swap-*` 重写：`enter-active` 绝对定位 + **只声明 `transition:opacity var(--dur-page) ease`**（值不变也要声明时长：
+  Vue 靠它判定过渡时长，才能在 720ms 内保持绝对覆盖，不把中区挤到第二屏）；`leave-to{opacity:0}`；
+  `.bv-dir-fwd .bv-swap-leave-to .b-left/.b-right` 滑出、`.bv-dir-back .bv-swap-enter-from ...` 滑入 + 延迟 `--dur-page*.18`。
+- `onMounted` 预热 `aboutApi.get()`。
+
+**D. 面与内容分层（BlogMain / BlogAbout / BlogShowcase / KbView / KbMid）**
+- `BlogMain`：根 `blog-main mid-face data-mid-face="blog"`，内容包进 `.mid-body`；`<Transition name="post">` 去 `mode="out-in"`，
+  离场者绝对定位、`--dur-fast` 淡出（打开文章时高度补间不被内容过渡抢走）。
+- `BlogAbout`：根 `ab-card mid-face data-mid-face="about"` + `.mid-body`；消费 `aboutApi.peek()` → 有缓存首帧即终态（否则先补到「加载态小高度」再长一次）。
+- `api/about.ts`：模块级缓存 + `peek()`，`get()` 命中缓存直接返回，`update()` 同步刷新。
+- `BlogShowcase`：`.bv-sc` 改 flex 且**去掉 gap**（缝隙只由 `<Split>` 的 11px 提供，否则双倍）；`<Split :model-value="ui.cols.sc_l" @update:model-value="ui.setCol('sc_l', $event)">`
+  （用 `setCol` 才落盘，`v-model` 会绕过持久化）；`.sc-side` 整块滑入/滑出（fwd 入场延迟 `--dur-page*.18`，back 离场）；
+  `.sc-frame mid-face data-mid-face="showcase"` + `.mid-body`。
+- `KbView`/`KbMid`：删 `.k-left/.k-right` 内联宽度（改由根变量 `--bl/--br` 驱动），`<main class="kcol k-mid mid-face" data-mid-face="kb">`，中栏内容根为 `kb-main mid-body`。
+- `BlogLeft`/`BlogRight`：`v-for` 外包 `<TransitionGroup name="wset-l/.wset-r" tag="div" class="wgroup">`（右栏空态卡留在组外）。
+
+**E. 列宽来源统一**
+- `stores/ui.ts` 的 `cols` 增 `sc_l`（默认 300，注释说明独立于 `b_l`）；`theme/appearance.ts` 的 `AppearanceInput.cols` 补 `sc_l`；
+  `appearance.spec.ts` fixture 补 `sc_l: 300`（否则 `vue-tsc` 报缺字段）。
+- 博客/知识库四栏宽度改由根变量 `--b-l/--b-r/--bl/--br` 下发（`App.vue` watch 已含 `ui.cols.*`），组件内不再写内联 `width`。
+
+**F. 文档**
+- `docs/design/4-frontend/motion-design.md` 升 **v1.5**：新增修订段；§3.2 表重写（`.layer-blog` 去 opacity、知识库/博客左右栏整栏滑出滑入、
+  中区矩形、中区内容、左右栏整块、展示页左列表、侧栏组件换套、展示页分隔条）；新增 §3.2.1「统一中间区域」（四个 role 的 DOM 映射 + 机制 6 条：
+  面只负责矩形 / 内容只负责显隐 / 时序 / 钉终值量测 / 不得用 Transition 包住面 / 异步内容预热）；
+  §4.1 增「`*-active` 只声明 opacity 覆盖面宽高过渡」硬切成因行；§4.2 #3 按现状改写（只剩一层 `.bv-swap` 且无 out-in + Vue 时长技巧）、新增 #4（补间期间禁读写内联几何）；
+  新增 §5.4「列宽来源唯一」；§5.2 #6 改为「两栏错半拍、中区不延迟」；§8 自查清单补三条。
+
+**验证**
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` 5 files / 49 passed；`npm run build`（含 `vue-tsc --noEmit` + `vite build`）exit 0，13.19s 产出 dist（仅有既存的「chunk > 800kB」体积告警）。
+- CDP（Edge、1440×900）首页→展示：中区宽度逐帧 `786 → 926.9 → 1026.1 → 1065.1 → 1085.9 → … → 1097`（非整值 ⇒ 真在补间，不是跳变）。
+- 实测踩到的两个坑（已修）：删内联宽度后中栏塌到 34px（app.css 缺宽度定义）；首页→关于先补到「加载态小高度」再长高（about 无缓存）。
+
+**教训**
+- 「切换像换页」的根因往往不是时长，而是**每页各自做淡入淡出**。把跨页块抽成同一块「面」+ 矩形补间，观感立刻变成「区域变形」。
+- 量「目标几何」前先问一句：**祖先此刻是否也在补间？** 同步量测只会量到起步值；钉终值 → 量 → 钉回是通用解法。
+- `Transition` 的 `*-active` 类是 transition 的「整条覆盖」，不是叠加；包住补间元素时必须把几何属性一并写全或干脆不包。
+
+**遗留**
+- `blog ↔ kb` 方向的中区补间**未在 headless 下验证**：`KbView` 由 `v-if="auth.isAuthor"` 控制（`Desktop.vue`），headless 里是访客 → 无 `.k-mid` 可量；需作者登录环境手测。
+- 展示页 `.sc-frame` 高度目前固定为 `calc(100vh - --tb-h - …)`；若后续希望它随内容自然高度（与博客中区完全同口径），需再讨论是否放弃「整屏 frame」的视觉。
+
+## 2026-11-01 —— 第54轮：博客↔知识库动效三处缺陷（残边出屏 / 内容与几何重叠 / 上弹残留）
+
+用户 3 点反馈：① 首页→知识库时左右栏「没有完整移出屏幕，会在边界出现」；② 中区内容「变完才出现」，且首页未加载时区域较小、内容到达后突然变大；③ 博客→知识库有遗留动画，知识库三栏会「向上弹一下」。
+
+**A. 根因（全部用 CDP 逐帧采样确认，Edge 1440×900、author 登录、items=3）**
+
+| 现象 | 实测 | 根因 |
+| --- | --- | --- |
+| 双栏残边 | blog→kb 终态 `.b-left` 右边缘 93、`.layer-blog` 左边界 89（kb→blog 反向 `k-left` 右边缘 5） | 出屏位移只写 `±(100% + --split-w)`＝只离开**舞台**；舞台居中定宽，图层边界离视口还有一段（blog 16 / kb 89） |
+| 内容变完才出现 | `.mid-body` 透明度在补间中恒 0，`transitionend` 后才回升 | `mid-morphing` 挂到补间结束（`transitionend(height)`）才摘 |
+| 未加载时区域小 → 突然变大 | 未加载态 `.blog-main` 177（继承「30px 内边距的小 spinner」），数据到达后一帧到 790 | ① 重挂载时 `blog.load()` 立刻 `loading=true`，把列表换成小占位，中区正好在此时量目标矩形；② 加载占位本身没有高度 |
+| 三栏上弹 | kb→blog 第 16ms：`padding-top` 90 → 0，三栏 y 90 → 0 | `.layer-kb` 的 `padding-top` 与过渡只写在 `.desktop[data-mode=kb]` 状态规则里，退出该状态时规则消失 → 瞬间回弹 |
+
+**B. 修复**
+
+- `styles/app.css`
+  - `.desktop` 新增 `--edge-x:calc((100vw - var(--sw)) / 2)`（舞台边界到视口的距离）。所有「整栏移出」改为
+    `±(100% + var(--split-w) + var(--edge-x))`：`.k-left/.k-right` 基础隐藏态、`.desktop[data-mode=kb] .b-left/.b-right`。
+  - `.layer-kb` 的 `padding-top` 与过渡**移到基础规则**（基础值＝博客内容顶距 `--tb-h + 16px*--mgap`），
+    kb 态只覆盖数值（`16px + …`）；两层三栏切换起点同高，退出时也沿同一条过渡回落。
+  - `.mid-face` 过渡追加 `opacity var(--dur-mid) ease`：离开的面（blog→kb 的 `.blog-main`）淡出，不再瞬消。
+- `composables/useMidMorph.ts`
+  - `mid-morphing` 改为在 `--dur-fast`（180ms）后摘除（`revealTimer`），内容随即以 `--dur-mid` 淡回；
+    `finish`（`transitionend(height)` / `dur + 80ms`）只负责释放 width/height/flex/overflow。
+  - 新增 `morphToken`（`WeakMap<HTMLElement, number>`）代次守卫：连续切换时旧定时器不得把新补间提前显形。
+- `blog/BlogView.vue`、`blog/BlogShowcase.vue`：三栏 ↔ 展示方向的 `b-left/b-right`、`.sc-side` 的 transform 同样补 `± var(--edge-x,0px)`。
+- `stores/blog.ts`：`load(opts?: { silent?: boolean })` —— silent 时不动 `loading` 位、不清列表，用于「已有数据时的静默刷新」。
+- `blog/BlogMain.vue`：`onMounted` 有 `items` 时走 `load({ silent:true })`；首页加载占位从内联 `style="padding:30px"`
+  改为 `.bm-loading`，撑住一块信息流的高度（`min-height:min(46vh,420px)`，实测 3 卡片网格 ≈ 416px @1440×900），居中 spinner。
+
+**验证**
+
+- CDP 逐帧采样（Edge headless + `Page.bringToFront` + `Emulation.setDeviceMetricsOverride(1440×900)`）：
+  - blog→kb 终态：`.b-left` 右边缘 4 < `.layer-blog` 左边界 89（裁剪盒内无任何像素）、`.b-right` 左边缘 1466 > 图层右边界 1351；三栏 y 74 → 90 平滑、`padding-top` 74 → 90。
+  - kb→blog：`.k-left` 右边缘 −11、`.k-right` 左边缘 1451（均在视口外）；`padding-top` 90 → 79.7 → 75.2 → 74.2 → 74（**不再瞬跳 0**）；两栏 y 74 与博客三栏一致。
+  - 内容重叠：kb 中栏 `.mid-body` 透明度 `0.24 → 0.7 → 0.94 → 0.99`（180ms 后即开始回升，矩形仍在补间）；博客中栏 `0.24 → 0.5 → 0.9 → 0.99`。
+  - 加载态：冷启动 `.blog-main` 510（原 176）→ 790；「items 清空 + 关于→首页」898 → 866 → 833 → 797 → 790（原为 454 → 790 一帧跳）。
+- `npm run build`（`vue-tsc --noEmit` + `vite build`）exit 0（12.46s，仅既存 chunk>800kB 告警）；`npm run test` 5 files / 49 passed。
+
+**教训**
+
+- CSS 过渡的「位置」比「数值」更容易出错：写在状态规则里就等于「只在该状态有过渡」，退出时属性瞬间回弹。
+- 「移出屏幕」与「移出容器」是两件事：居中定宽的舞台里，`-100%` 只到舞台外；要靠「舞台到视口的距离」补齐。
+- 量目标矩形前先确认「此刻渲染的是不是终态内容」：加载态要静默刷新或给占位撑高度，否则补间一定补到小矩形。
+
+**遗留**
+
+- 冷启动（`items` 为空）时中区仍会从占位高度（≈510）长到真实高度（790）——那是「内容到达」的布局增长，不是补间；若要完全消除需引入骨架卡（同槽位占位），本轮未做。
+- `--edge-x` 依赖 `--sw`：两模式切换瞬间 `--sw` 已取终值，因此只可能「推得更远」，不会残留；若后续新增第三种模式，需同步检查该变量。
+
+## 2026-11-01 —— 第55轮：中区残影 / 纯白闪 / 蓝框裁切（附用户手绘截图）
+
+用户 4 点反馈（第 4 点「清除决策记录文档」属破坏性操作，与 `AGENTS.md` §1 记忆库必需件冲突，**待确认后再执行**）：① 知识库→博客首页、首页→展示页切换时中区有残影，首页→关于反而没有；② 中区切换时会出现「纯白的画面」，渐隐渐显要流畅；③ 截图蓝框内存在一条隐形裁切带——超长内容没到屏幕边缘就被切掉，两栏滑出也在蓝框外围就消失。
+
+**A. 根因（CDP 慢放 4x + `setTimeout` 采样确认；`Emulation.setDeviceMetricsOverride(1440×900)`、author、items=3、showcase=1）**
+
+| 现象 | 实测 | 根因 |
+| --- | --- | --- |
+| 残影（kb→blog / show→home） | 旧面 `opacity` 在 0.18~0.72s 内渐隐，与 35% 的新面同时可读 | 「面」的交接用了**淡出**。任何长度的淡出都会让旧内容透过还在半透明的新面显示＝双曝光 |
+| 首页→关于无残影 | 两者是同一块 `.blog-main` 内的内容互换，几何不变 | 没有新旧两块面并存 |
+| 纯白闪（进入 kb、进入 show） | `km` 起始 `opacity` 直接是 1（应为 .35）；`sf` 正常 .35 | `.mid-face.mid-morphing` 特异性 (0,2,0) **永远输给** `.desktop[data-mode=kb] .k-mid` (0,3,0) → 面恒不透明，内容未回时就是一块满不透明纸白 |
+| 切回首页 iframe 残影 | `sf` 全程停在 `opacity:1` | `.bv-dir-back .bv-swap-leave-to .sc-frame` 写在 BlogView 的 scoped CSS 里 → 追加 `[data-v-…]`，而 `.sc-frame` 不是 BlogShowcase 的根元素、拿不到父 scope id，规则**永不命中** |
+| 蓝框裁切 | kb 态 `.layer-blog` 为 `[89,0,1262,878]`（舞台宽 1262 + `bottom:22px`） | ① `.layer-blog` 只在 blog 态铺满视口，kb 态退回舞台宽 → `overflow-x:hidden` 在视口内 89px 处切掉滑出中的整栏；② `.stage-wrap{bottom:22px}` 让滚动内容在距屏底 22px 处就被裁 |
+
+**B. 修复**
+
+- `styles/app.css`
+  - `.stage-wrap`：`bottom:22px → 0`。
+  - `.layer-blog`：**两种模式都** `width:100vw; min-width:100vw; margin-left:calc(50% - 50vw)`（裁切盒恒等于视口）。
+  - `.k-mid`、`.desktop[data-mode=kb] :is(.blog-main,.ab-card,.sc-frame)`：`opacity` 过渡改 `0s linear`（旧面瞬失；宽高过渡保留）。
+  - `.desktop[data-mode=kb] .b-left/.b-right`、`.k-left/.k-right` 的淡出延迟到 `calc(var(--dur-page)*.62)`——栏要「看得见地滑到屏幕边缘」再消失。
+  - `.b-left,.b-right` 进入淡入 `--dur-page → --dur-mid`。
+  - 新增（置于所有模式规则之后）：`.desktop .mid-face.mid-morphing{opacity:.35;…}`，把特异性抬到 (0,3,0)。
+- `blog/BlogView.vue`（scoped）
+  - 删除 `.bv-swap-leave-to{opacity:0}`（整层淡出＝残影来源）。
+  - fwd 方向：`.blog-main/.ab-card` 瞬失；`.b-left` 滑出 + 末端淡出；**`.b-right` 用 `--dur-fast` 快淡**（它会被 35% 半透明的 frame 盖住）。
+  - back 方向：`.bv-swap-leave-to :deep(.sc-frame)` 瞬失（非根元素必须 `:deep()`）。
+- `composables/useMidMorph.ts`：`morphMid` 两处提前返回补 `el.style.transition = ''`（否则该面永久失去过渡）。
+- `docs/design/4-frontend/motion-design.md` 升 **v1.7**（§3.2 v1.7 四条修订 / §3.2.1 #8「旧面瞬失 + 新面 35% 起亮」#9「特异性与 `:deep()`」/ §5.2 #9「裁剪盒恒等于视口」/ §8 四条自查）。
+
+**验证**
+
+- CDP 慢放实测（`--dur-page` 临时改 2.4s）：
+  - kb→blog：`t=19 (19ms) bm=.35 / km=0` → 0.35 持到 504ms → .41 → .742 → .968 → 2.4s 归 1；`km` 全程 0；宽度 640→786 连续补间。
+  - blog→kb：`t=16 km=.35` → .634 → .998 → 1；`bm` 全程 0。
+  - home→show：`bm` 62ms 即 0（瞬失），`sf` .418 → .75 → .969 → 1，`br` 503ms 归 0，`bl` 保持 1 到 62% 行程才淡。
+  - show→home（`:deep()` 修复后）：`sf` 62ms 即 0（修复前全程 1）；`bm .35 → 1`。
+  - 裁剪盒：kb 态 `layer-blog=[0,0,1440,900]`、`stage=[89,0,1262,900]`；kb 态 `.b-left` x=-311、`.b-right` x=1451（越出 1440）——原 `[89,0,1262,878]` 的蓝框消失。
+- 截图目视：blog→kb 280ms 是 35% 淡紫卡（能透出新面淡字，无旧内容）、1600ms 已是完整 kb；home→show / show→home 300ms 均无 iframe 残影。
+- `npm run test` 5 files / 49 passed；`npm run build`（含 `vue-tsc --noEmit`）exit 0。
+
+**教训**
+
+- 透明度的**层叠**比时长更致命：只要新旧两块面同时存在且都 <1，就一定会被读成残影。想「柔」只能靠「新的从低透明度长起」，不能靠「旧的慢慢走」。
+- CSS 特异性要按「对手是谁」算：`.desktop[data-mode=kb] .k-mid` 是 (0,3,0)，压它的规则必须同档位、且在源码更后。
+- Vue scoped CSS 只给**子组件根元素**打父 scope id；要命中子组件内部元素必须 `:deep()`，否则规则静默失效（没有报错，最难查）。
+- 「舞台」不等于「屏幕」：任何 `overflow:hidden` 容器都会在舞台边界切掉滑出动画，滚动容器的裁剪盒必须恒等于视口。
+
+**遗留**
+
+- 第 4 点「清除决策记录文档」未执行：`project-memory/03-决策记录.md` 是 `AGENTS.md` §1 规定的记忆库必需件，删除或清空都会破坏记忆协议；待用户确认「删除 / 清空 / 压缩成摘要表」。
+- 慢放验证是在 `--dur-page` 4 倍速下做的，真实 0.72s 下 35% 的停留更短；若后续觉得「入场偏软」，可以调 `.mid-morphing` 的起始透明度，但**不要**把旧面改回淡出。
+
+## 2026-11-01 —— 第56轮：决策记录压缩 / 中区整块显隐 / 三栏进入重排 / 设置结构改造
+
+用户 5 点（第 4 点「知识库导航重构」为架构级，先与用户对齐后再实施）：
+
+1. **决策记录压缩**：明确选「A，压缩成摘要表」。
+2. **中区内容渐隐渐显必须是「整块区域」**，而不是零散元素各自淡入淡出。
+3. **初始页 → 博客首页**：左右栏不是渐显、中区要从下往上移动；三栏显示层级要在银河之上。
+4. **知识库导航重构**（记录/收集/LLMwiki 改为「左栏只到文件夹 → 中栏像文件资源管理器 → 点条目进二级页」）—— 待实施。
+5. **设置结构调整**：① 个性化去掉「知识库布局」，配置进「博客配置 → 博客」；博客配置去掉「侧栏筛选显隐」「文章阅读」；
+   ② 「侧边栏管理」提级到左侧 nav 的「博客配置」与「账号」之间；③ 中区带 tab 切换的，tab 置顶。
+
+**A. 根因**
+
+| 现象 | 根因 |
+| --- | --- |
+| 中区内容「不是整块在渐隐渐显」 | `BlogMain.vue` 的 `<Transition name="post">`：新旧内容各做 `opacity` 补间 + 离场者绝对定位 → 一半旧内容在淡出、一半新内容在淡入，叠加在 `.mid-body` 的全块透明度之上 |
+| 左右栏「不是渐显」 | `BlogView.vue` 的 `.bv-live .b-left/.b-right` 同时补间 `translateX(120px)` 与 `opacity`，横移抢走视线 |
+| 中区「不是从下往上」 | 中栏位移只有 `translateY(18px)`（@900 高≈18px），读作「轻浮一下」而不是「抬入」 |
+| 三栏「不在银河之上」 | `.stage-wrap` 无 `z-index`，被 `.blog-hero`（z60）整层盖住；只有把舞台抬到 60 与 70 之间，三栏才是「浮在银河上方显形」 |
+
+**B. 修复**
+
+- `project-memory/03-决策记录.md`：压缩为 49 行摘要表（`ADR | 主题 | 关键结论 | 轮次 | 状态`，最新在前）+ 文末「现行硬约束 10 条」；同步 `INDEX.md` 的 03 行说明。
+- `composables/useMidMorph.ts`：新增 `BODY_FADE='mid-body-fade'`；**新旧矩形相同**时不再早退，只挂该类（内容整块 `--dur-fast` 隐去、几何不动、`--dur-mid` 显形）；几何补间路径开头清该类，`finish()` 一并清理。
+- `blog/BlogMain.vue`：删除 `<Transition name="post">` 与 `.post-enter/.post-leave` 三条规则（内容显隐只走 `.mid-body`）。
+- `styles/app.css`：`.desktop .mid-face.mid-body-fade .mid-body{opacity:0;transition:opacity var(--dur-fast) ease}`。
+- `blog/BlogView.vue`：`.bv-live .b-left/.b-right` 只留 `opacity`（去横移）；中栏位移改 `translateY(calc(7vh * (1 - var(--hp-mid,0))))`（@900≈63px）。
+- `styles/app.css`：`.desktop[data-hero-on] .stage-wrap{z-index:65}` + `.desktop[data-hero-on] .layer-blog{pointer-events:none}`（三栏压在银河之上，滚轮/拖动/点击仍交给封面）。
+- 设置结构：`SettingsTab` 加 `'sidebar'`、`BlogTab` 去 `'sidebar'`、`PersonalTab` 去 `'kb'`；`SettingsNav` 在「博客配置」与「账号」之间插入「侧边栏管理」；`SettingsPanel` 的 `AUTHOR_ONLY_TABS` 加 `sidebar`、个性化子 tab 减为 3 个、删「知识库布局」区块与 `applyKbSide`；新增 `components/Ui/SettingsSidebar.vue`（侧栏三套方案 + 组件配置 + 图层4 大窗，原 `SettingsBlog` 的 sidebar 分支整体迁出）；`SettingsBlog` 新增「知识库舞台」区块（`ui.pad` + `ui.cols.bl/br`）、删除「侧栏筛选显隐」「文章阅读」；`SettingsPreview` 的侧栏分支改判 `ui.settingsTab === 'sidebar'`、知识库布局预览随配置迁入博客分支；`.set-subtabs/.set-subtab` 提到 `app.css` 全局并加 `position:sticky; top:0; z-index:5`（吸附 `.set-panel-embed`）+ 半透明表面 + 背景模糊。
+- 文档：`motion-design.md` 升 **v1.8**（§3.1 三栏进入三行改写 + v1.8 注 / §3.2.1 #10「内容显隐唯一入口」/ §8 两条自查）；`page-structure-and-effects_v1.0.md` §6 设置入口改为 12 tab 并补第56轮结构调整说明。
+
+**验证**
+
+- `npx vue-tsc --noEmit` exit 0；`npm run test` 5 files / 49 passed；`npm run build` exit 0（仅既有 chunk 体积告警）。
+- 本轮无可用本地 dev server / CDP（5173 / 9222 均未监听），**视觉未做 CDP 采样**；动效与设置改版仅静态验证。若需慢放复核，需先起 dev server + CDP。
+
+**遗留**
+
+- 第 4 点「知识库导航重构」未实施，待确认两点：① 收集 / LLMwiki 的「文件夹」是**新后端实体**还是**本地伪分组**（后者换设备会丢）；② 记录「未归类」桶是否保留。
+
+**教训**
+
+- 「整块区域」是一个**语义**而不是时长：只要新旧内容各自补间透明度，用户就会读成「内容在零散变化」。交叉淡入在中区里没有位置。
+- 层级与动效要一起定：元素「渐显」时如果还被上层整层遮挡，看起来就是「根本没渐显」——先确认 z 序，再调曲线。
+
+## 2026-11-01 —— 第57轮：知识库导航重构（文件夹 → 文件浏览器 → 二级页 + 拖拽归类）
+
+用户对第 56 轮遗留第 4 点的四点答复：**① 做真实子目录 ② 没有归属的要一个固定「未归类」 ③ 保留已发布/未发布两区 ④ 可以把中间区域文件拖动到左侧文件夹归类**。
+
+**A. 决策（ADR-51）**
+
+- 三组（记录 / 收集 / LLMwiki）统一为「**左栏文件夹 → 中栏文件浏览器 → 点条目进二级页**」。左栏不再既当目录又当操作面板。
+- 记录：文件夹仍是**作者层元数据**（`localStorage['boke-kb-folders']`），归属存 `documents.doc_meta.folder`——不动 `rel_path`，移动零成本；左栏保留**已发布 / 未发布两区**，每区各列同一批文件夹。
+- 收集 / LLMwiki：按用户要求做**真实子目录**（`settings.collect_dir` / `settings.llmwiki_raw_dir`），归属即磁盘路径。
+- 固定「未归类」：每组一个，不可删不可改名；空 `folder` 与「删文件夹后残留的历史 id」都归到它，保证条目不丢。
+- Wiki 移动会改 `doc_id`（`uuid5(绝对路径)`）→ 必须**迁移派生索引**，绝不「删除 + 重新摄入」（embedding 可能是远程付费接口）。
+
+**B. 后端**
+
+- 新增 `server/app/knowledge/fs_folders.py`：收集/LLMwiki 共用的真实子目录安全层（段名清洗 `safe_seg`、归属推导 `folder_of`、`resolve_dir` 越界拒绝、`sub_dirs` 递归列目录带 `count`、`make_dir`/`remove_dir`（只删空目录）、`unique_path` 同名加 ` (2)`、`move_file`）。
+- `collect_service.py`：`list_collects()` 带 `folder`；新增 `list_folders/create_folder/delete_folder/move_item`；`save_upload(..., folder)` 用 `resolve_dir` + `unique_path`。
+- `llmwiki_service.py`：`list_wiki_docs()` 带 `folder`；新增 `list_wiki_folders/create_wiki_folder/delete_wiki_folder/move_wiki_doc` + `_migrate_doc_id`（UPDATE `llmwiki_docs` / `chunks.doc_id` / `fts5_wiki_raw` / `index_manifest`，并改写 `chunks.meta.source_id/source_path`）+ `_migrate_wiki_entry`（改已编译词条 frontmatter 的 `id/source_doc_id`）。
+- **修 `ingest_item` 的拍平缺陷**：原实现无条件把文件复制到 `raw/<name>` 根目录，导致「指定文件夹导入 / 重摄入」丢掉子目录归属且留下重复文件。改为**已在 raw 树内则原地摄入**，外部文件才复制进库。
+- `_origin_of` 改为在 `collect_dir` 内 `rglob` 递归查找（子目录里的收集文件也要能判出血缘）。
+- 路由：`collect.py` 增 `GET/POST/DELETE /folders` + `POST /move`、`upload_collect(..., folder: str = Form(""))`；`llmwiki.py` 增 `GET/POST/DELETE /folders` + `POST /docs/{doc_id}/move`、`ingest_files(..., folder)`。
+- 新增 `server/tests/test_kb_folders.py`：3 例（收集文件夹 CRUD / 目录名穿越清洗 / Wiki 移动后派生索引保留）。
+
+**C. 前端**
+
+- 新增 `web/src/kb/KbExplorer.vue`：中栏文件浏览器——面包屑（组 / 发布态 / 文件夹）+ 条目数 + 搜索（名称/分类/标签）+ 排序（记录＝更新时间·名称；词条＝更新时间·名称·分块数；收集＝名称·大小）+ 列表/网格切换；收集另有格式 chips；记录行内右键菜单（打开文件位置 / 删除，均二次确认）；待编译词条行内「编译」。
+- `KbLeft.vue` 重写：**只列文件夹**。记录两区各列 `kb.folders` + 固定「未归类」（`countRec` 只算该状态）；收集/LLMwiki 列真实子目录 + 未归类，支持新建/删除（删除只允许空目录，失败原因 toast）。`.fdir` 兼作拖拽落点（`dragover/dragleave/drop`，`dropKey` 高亮），**只接受同组**；上传/导入落点改取当前文件夹。
+- `KbMid.vue`：记录新增 `kb.recFolder !== null` 分支渲染 `KbExplorer`，否则引导空态；编辑器/阅读器加返回按钮（`dirty` 先确认再 `closeDoc`）；收集去掉旧网格、`!selCollect` 时渲染浏览器；wiki 「阅读」tab 未选中词条时渲染浏览器，`wr-head` 加返回。
+- `stores/kb.ts`：新增 `recFolder/recState/collectFolders/collectFolder/wikiFolders/wikiFolder/drag` 与 `recFolderDocs/collectFolderDocs/wikiFolderDocs`；新增 `loadCollectFolders/loadWikiFolders`、`create*/delete*Folder`（返回错误串）、`moveCollect/moveWiki`、`openRecFolder/closeDoc/openCollectFolder/openWikiFolder/startDrag/clearDrag/selectWiki`；`moveDocFolder` 返回布尔；`wikiSel` 改以 **id** 为键（同名文件可跨文件夹重复）；`save()` 补 `folder`（修「保存已归档文档丢归属」）。
+- `api/collect.ts` 重写（folders CRUD + `move` + 上传带 `folder`）、`api/llmwiki.ts` 补 folders/move/导入带 folder、`api/client.ts` 的 `upload` 增 `fields`、`api/types.ts` 的 `CollectFile/WikiDoc` 增 `folder` + 新增 `FolderNode`、`Icon.ts` 增 `grid/sort`、`TopBar.vue` 命中词条改按 id 查找。
+
+**验证**
+
+- 后端：`server/.venv` 下 `test_kb_folders.py + test_lineage_p5.py` 7 passed；全量 **187 passed**（157s）。注意：系统 `python` 缺 `frontmatter`，必须用 `server/.venv/Scripts/python.exe`。
+- 前端：`npx vue-tsc --noEmit` exit 0；`npm run test` 5 files / **49 passed**；`npm run build` exit 0（仅既有 chunk 体积告警）。
+- 修复过程中的一处类型问题：Pinia getter 内引用另一个 getter（`s.domainDocs`）会打断 state 类型推断 → `recFolderDocs` 改调普通函数 `byDomain(docs, domainSel)`。
+
+**遗留**
+
+- 未做浏览器实机点选（本轮无 dev server / CDP），拖拽与列表/网格为静态验证。
+- 收集/LLMwiki 的文件夹暂只支持**顶层**新建（`FolderReq.parent` 已预留，UI 未暴露二级创建）。
+
+## 2026-11-02 —— 第57轮补正：中栏统一顶栏 / 设置子页签上移 / 知识库三栏层次 / Hero 左右同步
+
+用户对第 57 轮的 5 点验收意见：**① 顶栏的文字描述删掉 ② 记录二级页保持现状 ③ 设置子 tab 范围是全部带 tab 的页 ④ A，在设置的显示添加设置项 ⑤ 侧边栏左右的动画不一样**。
+
+**A. 决策（ADR-52，补充 ADR-51）**
+
+- 中栏顶栏只放「能操作的东西」：面包屑 + 计数、搜索、排序、视图、组内动作；标题与说明文字全部删除（说明文字属于空态引导，不属于浏览器顶栏）。
+- 顶栏做成受控组件 `KbTopBar`，动作以事件回给 `KbMid` 的既有 handler（保留 toast 与隐藏 input），避免把上传/新建逻辑搬两遍。
+- 二级页（记录编辑器/阅读器、收集预览、Wiki 词条阅读）**原样保留**：自带返回与内容操作，不属于「浏览器顶栏」。
+- 设置子页签**一次性上移**到中栏顶栏（`SettingsTopBar`）；页签定义收敛为单一来源 `settingsTabs.ts`，面板与顶栏共用 `resolveSettingsTab`，无子页签的分类保持零高度。
+- 知识库三栏可读性走用户方案 A（左冷深 / 中最亮 / 右次之），新增可调项 `ui.kbDepth`：只在底色上叠冷蓝，文字变量完全不参与。
+- Hero 左右不一致的根因是进入时序错峰（右栏比左栏晚 0.12s），改为同起点、中栏后补。
+
+**B. 前端改动**
+
+- 新增 `web/src/kb/KbTopBar.vue`：`group/wikiTab/browsable/mapAvailable/mapNodes` 入参，`new/upload/web/import/update:wikiTab` 出参；模板为 `.mid-top` → 面包屑 → 组内页签（仅 Wiki）→ 搜索 → 格式下拉（收集）→ 排序 → 列表/网格 → 动作；`browsable=false`（词条阅读 / 地图 / 时间线）时只留页签与导入。
+- `KbExplorer.vue` 精简为**纯列表体**：删掉本地 `q/view/sort/crumbs` 与 `.kbx-head/.kbx-tools/.kbx-chips`，搜索/排序/视图改读 `kb.browse[group]`，数据源改读 `recFolderDocs/collectFolderDocs/wikiFolderDocs`（计数因此与列表恒一致）。
+- `stores/kb.ts`：新增 `BrowseGroup/BrowseSort/BrowseView/BrowsePref` 与 `browse` 状态（按组独立 `q/sort/view`，可持久生效）+ `setBrowseQ/setBrowseSort/setBrowseView`；三个 `*FolderDocs` getter 变为「过滤 + 排序」数据源（保留 getter 名，避免 getter 互引打断 state 类型推断）。
+- `KbMid.vue`：记录 / 收集 / Wiki 三处接入 `KbTopBar`，删除 `.wiki-top/.wiki-sub` 等标题描述块；设置分支改为 `SettingsTopBar + SettingsPanel`；新增 `newRecDoc()`（落在当前记录文件夹，未选文件夹落根）。记录二级页 `.kb-ed-head` / `.reader-top` 未改。
+- 新增 `components/Ui/settingsTabs.ts`（`PERSONAL_TABS/AI_TABS/BLOG_TABS/SIDEBAR_TABS` + `AUTHOR_ONLY_TABS` + `resolveSettingsTab`）与 `components/Ui/SettingsTopBar.vue`（按顶级分类取页签组，点击写回 store）。
+- `SettingsPanel.vue` / `SettingsBlog.vue` / `SettingsSidebar.vue` / `ReaderSettingsDialog.vue`：删除 4 处 `.set-subtabs` 渲染与本地页签数组，改为顶栏子页签；读者设置弹窗补 `SettingsTopBar`（否则弹窗内会退化成无页签）。
+- `app.css`：删除全局 `.set-subtabs/.set-subtab`（含 sticky），新增 `.mid-top` 系列（`.mt-crumbs/.mt-count/.mt-tabs/.mt-tb/.mt-search/.mt-sel/.mt-view/.mt-act`）；`.k-left/.k-right` 底色追加 `color-mix(--surface-2, #2A3A7A var(--kb-depth-l/r))`。
+- `ui.kbDepth` 全链路：`stores/ui.ts`（state 默认 50 / `ThemeSnapshot` / `normalizeSnapshot` / `setKbDepth` / `captureTheme` / `persist` / `applyTheme` / `restore`）、`theme/appearance.ts`（输出 `--kb-depth-l` 0~10% 与 `--kb-depth-r` 0~6%）、`App.vue`（watch 数组加 `ui.kbDepth`，否则滑杆不生效）、`SettingsPanel` 的「个性化 → 显示」新增滑杆与说明。
+- `blog/heroTiming.ts`：`rightInStart` 0.56 → 0.44（与 `leftInStart` 同步），`midInStart` 0.68 保留「两翼 → 中心」节奏。
+
+**验证**
+
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` 5 files / **49 passed**；`npm run build` exit 0（仅既有 chunk 体积 / 动态导入告警）。
+- 过程中 `vite build` 失败过一次：`SettingsTopBar.vue` 首行缺 `<script setup lang="ts">`，首行注释到 `</script>` 之间被当作模板文本解析（`vue-tsc` 不报、只有构建暴露）；补上开标签后通过。
+
+**遗留**
+
+- 未实机验收（本轮无 dev server / CDP）：初始页点击/滚轮、顶栏单行布局、设置页子页签位置（含读者设置弹窗）、`kbDepth` 滑杆即时生效、Hero 左右同步。
+- `theme/appearance.spec.ts` 已补 `--kb-depth-l/r` 断言（0 → `0.00%`、50 → `5.00%/3.00%`、100 → `10.00%/6.00%`，且不改 `--ink`）；单独跑 10 passed，未重跑全量。
+
+
+## 2026-11-02 —— 第58轮：删除 kbDepth 改「框」分栏 / 左栏两总览大文件夹 / 已发布时间线 / LLMwiki 图谱常驻 / 文件类型优先 LLM
+
+用户对第 57 轮补正后的 5 条拍板：**① 切换（记录/收集/LLMwiki/设置）保留现状 ② `ui.kbDepth` 直接删掉 ③ 总览就是已发布就是一个大的文件夹，不需要有什么太大的改动 ④ 日志数据不需要了 ⑤ 文件类型能够让 LLM 处理是最好的**。
+
+**A. 决策（ADR-53，部分取代 ADR-52）**
+
+- 三栏可读性不再用冷色叠底（第 57 轮方案 A 会让面板发灰），改用**一圈可见描边**把「导航 / 内容 / 详情」划开；可点击性靠框的三态表达（静止实线 → hover 加深 → 选中品牌描边 + 左侧品牌竖条）。
+- 记录左栏去掉「已发布/未发布两区」的重复分区：置顶**两个总览大文件夹**（跨文件夹聚合），下面是唯一的文件夹列表 + 固定「未归类」；组切换（记录/收集/LLMwiki/设置）保持现状。
+- **时间线只属于「已发布总览」**（按年月分组，组内固定按更新时间倒序）；其他状态可用但自动回落列表。
+- **LLMwiki 不做时间线、不做日志**，图谱常驻（数据不足时页内空态 + 「重建图谱」，避免误以为功能不存在）。
+- 文件类型优先交 LLM：文本类保留原生预览（md/txt/html/web），pdf/docx/xlsx/pptx 走「后端提取 → LLM 编译 → 阅读整理正文」，不在前端逐种造渲染器。
+
+**B. 前端改动**
+
+- `stores/ui.ts`：`ThemeSnapshot` 的 `kbDepth` 字段、`normalizeSnapshot` 的归一化、state 默认值与 `setKbDepth`、`captureTheme/applyTheme/persist/restore` 全部移除。
+- `theme/appearance.ts`：`AppearanceInput` 去 `kbDepth`，删除整段「4.5) 知识库三栏层次」，不再下发 `--kb-depth-l/--kb-depth-r`。
+- `App.vue`：watch 数组去掉 `ui.kbDepth`（外观变量唯一触发点保持一致）。
+- `components/Ui/SettingsPanel.vue`：删除「知识库三栏层次」整块（滑杆 + 说明）。
+- `theme/appearance.spec.ts`：fixture 去 `kbDepth`；原「随 kbDepth 线性缩放」测试改为反证断言「不再下发 `--kb-depth-l/r`」，防回流。
+- `styles/app.css`：新增根令牌 `--kb-frame: color-mix(in srgb, var(--ink) 14%, transparent)`；`.kcol` 改 `border:1px solid var(--kb-frame)`；`.k-left/.k-right` 删除冷色叠底、恢复继承 `--surface-2`。
+- `kb/KbLeft.vue`：记录区改为「两个总览大文件夹（已发布/未发布）+ 唯一文件夹列表 + 固定未归类」，整块缩进重排；`.fdir` 一套样式重写（实线框 → hover → 选中品牌框 + `inset 3px` 左竖条、`.fdir.big` 总览、`.fdir.drop` 拖拽落点）；左栏按钮补统一 `:focus-visible` 焦点环。
+- `stores/kb.ts`：新增哨兵 `REC_ALL='__all__'`、`recState` 三态、`recFolderId` getter（总览/未归类都映射成根落点）、`openRecAll`；`BrowseView` 增 `timeline`。**顺带修一处运行时隐患**：原 `recState: 'pub' | 'priv' | 'all' as ...` 里的 `|` 是位或、字符串参与运算得 `0`，实际初始值不是 `'all'`，改为正常字面量断言。
+- `kb/KbTopBar.vue`：面包屑两层（组 → 总览/文件夹）；「已发布（全部）」时暴露时间线按钮（`clock` 图标）。
+- `kb/KbExplorer.vue`：新增 `timelineGroups`（`updated_at.slice(0,7)` 年月分组 + 组内固定更新时间倒序）与 timeline 分支；空态文案按 pub/priv/all 区分。
+- `kb/KbMid.vue`：`wikiTab` 收敛为 `'read' | 'map'`，删除时间线相关分支与过期注释；图谱依赖简化为 `wikiDocs.length || hasDomains`，常驻并带空态「重建图谱」。
+
+**验证**
+
+- `npx vue-tsc --noEmit` exit 0。
+- `npx vitest run`：5 files / **50 passed**（含新增反证断言）。
+- `npx vite build` exit 0（1474 modules，仅有既存的 settings.ts 动态/静态混合导入告警）。
+
+**遗留**
+
+- 未实机验收（无 dev server / CDP）：三栏框观感、`.fdir` 三态、设置页页签尺寸、时间线分月显示需人工看一眼。
+- P1 仍未实施（已在设计稿列出）：中栏右键新建文件夹/重命名/移动、多级文件夹树、图谱交互层、文件类型 LLM 提取链路统一入口。
+
+
+## 2026-11-02 —— 第59轮：左栏两区恢复 / 三栏边界三层令牌 / 左右换套动画一致 / Hero 零渐显 / 中区面恒不透明
+
+用户基于第 58 轮实机观感的 5 条修正（原文）：**① 记录中左侧需要有已发布和未发布 ② 三栏可读性不是只用框区分，我的意思是要有区分度，知道组件的边界，区域的边界等等，方便阅读识别 ③ 侧边栏组件的管理，左栏和右栏组件改变的动画当前是不一致的，我需要让右侧的移出、插入动画和左侧都一样。排查类似问题：就是同类型的实现却效果不一致 ④ 初始页，左右栏进入的方式不是从屏幕外进入的，当前是渐显的，我不需要渐显；中间区域的出现也有渐显，我要的效果不需要有渐显的效果 ⑤ 进入博客后，切换页面时，中间区域的内容是渐隐和渐显的，但中区背景是白色，内容渐隐渐显会变灰色。我只需要内容消失，背景颜色不会改变**。
+
+**A. 决策（ADR-54，部分取代 ADR-53 / ADR-49 / ADR-50）**
+
+- **左栏恢复「已发布 / 未发布」两区**：第 58 轮的「唯一文件夹列表」在实机上导致「找不到未发布那批文件夹」，故恢复两区；但用「区标题行 = 总览大文件夹 + 区下缩进文件夹 + 2px 竖向引导线」的新层级语言，避免读成「同一批文件夹列两遍」。
+- **边界从「一层框」升级为「三层令牌」**：`--kb-frame`（栏与栏）/ `--kb-inner`（栏内区块）/ `--kb-tile`（可点块浅底），全部 `color-mix` 自 `--ink`，深浅主题自动跟随。
+- **中区「面」永不改 opacity**：半透明白面会让舞台底色透上来，用户读作「背景变灰」；现在背景色与内容显隐彻底解耦。
+- **Hero 三栏进入纯位移、零渐显**：左右栏从屏幕外滑入、中区自视口下方抬入、分隔条陡壁（视觉等同硬切）。
+- **同类型实现不一致的排查结论**：左右栏换套动画差异的根因是 **CSS 优先级覆盖**，不是类名写错。
+
+**B. 前端改动**
+
+- `styles/app.css`：`--kb-frame` 14% → **20%**，新增 `--kb-inner`（`--ink 9%`）/ `--kb-tile`（`--ink 3.5%`）；`.kcol` 加「贴地影 + 长投影」；`.mid-top` 加底边 + 浅底、`.k-nav` 加底边、`.sec-lab` 加上边（分区标题与上一块分开）；`.mid-face` 删除 `opacity` 过渡、`.desktop .mid-face.mid-morphing` 只保留宽高过渡（**删除 `opacity:.35`**）；新增 `.wgroup{display:flex;flex-direction:column;gap:12px}` 与 `.wgroup>:is(.wset-l-*/ .wset-r-*)`（0,2,0）统一 `transition`；删除 `html[data-fx=low] .widget-c{transition:none}`（低画质档只关 hover 位移）；`.lcard` 补 `transition` + hover（轻抬 + 品牌边 + `--sh-card`）。
+- `blog/BlogView.vue`：`.bv-cols.bv-live` 的左右栏改 `translateX(±(100% + split-w + edge-x) * (1 - hp))`（**去掉 opacity**）；中区改 `translateY(100vh * (1 - hp-mid))`（不再 7vh）；`.split` 改 `opacity:min(1, calc(hp-left * 20))`。
+- `kb/KbLeft.vue`：新增 `pubDocs/privDocs/releaseZones`；`recFolderOn/pickRecFolder` 增 `state` 参数；模板每区 = `.fzone`（区标题 `.fdir.big`）+ `.fzone-list`（`.fdir.sub` 子行，缩进 + 引导线）；删除旧 `.fdir-split`；子行/区标题的框与浅底按三层令牌分档。
+- `kb/KbTopBar.vue`：`folderLabel` 的 `REC_ALL` 分支按 `recState` 显示「已发布 / 未发布」。
+- `kb/KbRight.vue`：`.rel-sec` 改为独立块（`--kb-inner` 边 + `--kb-tile` 底 + 10px 圆角）。
+- `kb/KbExplorer.vue`：`.kbx-item` 加 `--kb-tile` 底与 `--ink 12%` 边。
+- `composables/useMidMorph.ts`：仅订正注释（面恒不透明），逻辑未变。
+
+**C. 根因分析**
+
+- **左右换套不一致**：`.widget-c` 自身后置的 `transition:transform --dur-fast …`（特异性 0,1,0）与 `.wset-r-move/-enter-active/-leave-active`（同为 0,1,0）平级，靠源码顺序取胜 → 右侧 move/enter/leave 被压成 0.18s 且丢失 opacity；左侧 `.lcard` 没有这条规则，所以「右边快、左边慢」。修复：把 transition 写到 `.wgroup>:is(.wset-l-*, .wset-r-*)`（0,2,0），两侧共用同一条声明；同时删除低画质档把 `.widget-c` 过渡整体设 `none` 的规则（它会让换套直接硬切）。
+- **切换时背景变灰**：`.desktop .mid-face.mid-morphing{opacity:.35}` 把整块白面压成半透明，舞台底色透上来；同时 `.mid-face` 基础规则里也声明了 opacity 过渡。两处一并删除，面恒不透明。
+- **「渐显」**：Hero 期左右栏只改 opacity（中区 `7vh` 抬入也带 opacity），三块都有半透明中间态；改为纯位移后，最终不透明度恒为 1。
+
+**验证**
+
+- `npx vue-tsc --noEmit` exit 0。
+- `npx vitest run`：5 files / **50 passed**。
+- `npx vite build` exit 0（1474 modules，仅既存 settings.ts 动态/静态混合导入告警）。过程中曾两次因 `BlogView.vue` 的 `translateX/calc` 少一个右括号导致 PostCSS `Unclosed bracket`，补齐后通过 —— **SFC 样式错误只有 `vite build` 能暴露，`vue-tsc` 不报**。
+
+**遗留**
+
+- 未实机验收（无 dev server / CDP）：三栏三层边界观感、两区层级是否清晰、Hero 中区 `100vh` 上抬速度、页面切换背景是否稳定、左右栏换套是否完全一致 —— 需人工看。
+- P1 仍未实施：中栏右键新建文件夹/重命名/移动、多级文件夹树、图谱交互层、文件类型 LLM 提取链路统一入口。
+
+## 2026-11-18 —— 第60轮：文件夹右键化 / 预览 PDF·Office / 文字着色 / 页签锚点 / 知识库设计审计
+
+用户基于实机操作提出的 8 条（原文）：**① 我需要编写文章时能够实现这样的字符颜色 ② 左侧区域删除文件夹的确认弹窗，没有完整显示，层级搞错了。我需要你去掉删除叉号按钮，右键后需要出现更改命名，删除，新建文件夹和新建文件等 ③ 在文件夹中时，右侧区域就不要显示目录了 ④ 返回按钮不够醒目 ⑤ 收集中目前不能预览 pdf,word 等常见文件，点进去预览后，右侧区域显示上级文件夹中的所有文件方便切换。如果是 md 文件有目录选项 ⑥ llmwiki 中顶栏的阅读和知识图谱的切换按钮位置会改变，这不好 ⑦ 梳理清楚我知识库的整个想法和设计，写一个文档给我审计 ⑧ 理解我的需求后将上述问题修改和写文档**（附参考截图：荧光标题底 + 粉底红字行内代码）。
+
+**A. 决策（ADR-55）**
+
+- **文件夹操作全走右键**：行内「×」既碍眼又易误删，且「重命名」此前完全没有入口。菜单 = 新建文档 / 上传到此处 / 导入到此处 / 新建文件夹 / 重命名 / 删除；重命名就地输入；上传/导入以右键目标为落点（优先于当前文件夹）。
+- **确认弹窗必须 Teleport**：不是 z-index 问题——`.kcol` 的 `backdrop-filter` 会创建 fixed 定位包含块，左栏滚动容器的 `overflow` 再裁剪。
+- **右栏页签条件化**：浏览器态不显示目录（没有正文可列）；进入收集文件预览时给「同文件夹」列表；只有 md/txt 才请求正文做目录。
+- **收集预览分层**：不逐种造渲染器。PDF 走浏览器原生 iframe；docx/pptx/xlsx 后端零依赖提取文本；其余二进制给下载。承接 ADR-53「文件类型优先交 LLM」。
+- **文字着色只用受控语法**：不开启 markdown-it `html:true`、不放开 DOMPurify 的 `style`；用 `==高亮==` 与 `{rose|文字}` 输出固定 class。
+- **页签位置**：靠右对齐不是解——地图模式中栏变宽 145px 且工具组消失；必须锚在面包屑之后，且地图模式保留面包屑。
+
+**B. 前端改动**
+
+- `components/Ui/ConfirmDialog.vue`：外层 `<Teleport to="body">` + 注释写明包含块/裁剪根因。
+- `kb/KbLeft.vue`：删三组行内「×」；三组行统一 `@contextmenu`；新增 `CtxTarget`/`ctx`（含视口内收）`/renaming`/`renameText`/`pendingFolder`；右键菜单 Teleport（`.fctx` z 900，6 项）；就地重命名（Enter/Esc/blur，`commitRename` 先取值再置空）；记录两区只让被右键行进入编辑。
+- `kb/KbRight.vue`：`tocText` 按组取正文 + `showToc`；`showFiles`/`siblings` + 「同文件夹」页签；`watch([showToc, showFiles])` 无页签回落 `ai`。
+- `kb/KbMid.vue`：PDF `<iframe :src="collectApi.rawUrl()">` + `.cf-preview.is-pdf`；Office 纯文本 `<pre class="cf-pv-plain">`；旧二进制「下载原文件」；MD 速查补两条；`:browsable="!selWiki"`。
+- `kb/KbTopBar.vue`：wiki 页签移到面包屑之后 + 注释。
+- `utils/markdown.ts`：`markRule`/`colorRule` + `TEXT_COLORS`，注册在 `emphasis` 之前。
+- `styles/app.css`：行内代码粉底红字；`.md-hl` 与 `.md-c-*` 五色；全局 `.back-btn`。
+- `api/collect.ts`（`rawUrl` / `renameFolder`）、`api/llmwiki.ts`（`renameFolder`）、`stores/kb.ts`（`renameCollectFolder`/`renameWikiFolder` + 子树前缀同步）。
+- 返回按钮三处统一 `.back-btn`（收集详情 / 记录编辑器 / wiki 阅读）。
+
+**C. 后端改动**
+
+- 新增 `knowledge/office_preview.py`：`zipfile` + `ElementTree` 提取 docx/pptx/xlsx 文本（零新依赖）。
+- `knowledge/collect_service.py`：`read_preview` 按 `kind` 分流（text/pdf/binary）+ `resolve_file` + `rename_folder`。
+- `knowledge/fs_folders.py`：`rename_dir`（拒绝根目录/不存在/同名）。
+- `knowledge/llmwiki_service.py`：`rename_wiki_folder` 改名前后快照子树并逐个 `_migrate_doc_id`（**禁止删除+重建**）；`stable_id_for_rel`。
+- `routers/collect.py`：`raw_router` + `GET /raw`（`FileResponse`、`mimetypes`、`inline`、`require_author_qs`）+ `POST /folders/rename`；`routers/llmwiki.py` 同名端点；`main.py` include `collect.raw_router`。
+
+**D. 文档**
+
+- 新增 `docs/design/4-frontend/knowledge-base-design-audit_v1.0.md`：定位 / 三条原则 / 信息架构 / 三条流水线 / 数据与索引 / 交互规范 / 视觉与动效 / 缺口与风险（P0 4、P1 5、P2 3）/ 本轮落地 7 条 / 审计问题 5 问。
+
+**验证**
+
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` 5 files / **53 passed**（markdown 11 条，含新增 3 条着色断言）；`npx vite build` 成功（仅既存 chunk 体积警告）；`pytest` **187 passed**。
+- 接口探测：`/api/kb/collect/raw` 未带令牌 → 401；两个 `folders/rename` GET → 405（路由存在且仅 POST）。
+- 浏览器实测 PASS：左栏无「×」、右键 6 项菜单、docx 文本预览、右栏「同文件夹」、返回按钮带文字、收集浏览态无「目录」、wiki 页签两模式 x 差 **0px**、无 console 报错。
+
+**遗留**
+
+- 无 PDF 样本，PDF 预览未实测（代码路径为原生 iframe + raw 流）。
+- 收集分组暂无 md 样本，「目录页签」只做了代码级验证。
+
+**踩坑记录**
+
+- 首次修页签位置选择「靠右对齐」→ 地图模式中栏变宽 145px、工具组消失，页签右移；改为锚在面包屑之后仍偏 139px，因为地图模式 `browsable=false` 使面包屑消失；最终 `:browsable="!selWiki"` 保留面包屑后两模式差 0px。
+- 一次 Edit 误把 `POST /move` 整块替换为 rename 路由（已补回）；另一次把 `@router.post("/upload")` 与 `async def` 拼成一行（已修复）。
+
+## 2026-11-18 —— 第61轮：文件夹树 / 列表信息密度 / 提示框统一 / 歌单浮层 / 知识库设计文档（含 Agent 架构）
+
+用户 7 条（原文）：**① 避免不必要的辅助说明和标签，让布局本身发挥解释作用，比如设置中的一些说明 ② 当前记录中文件的不同视图还需要优化，比如列表视图中一行可以显示更多内容，比如文件大小，可以添加备注，不同信息也要做一定的区分 ③ 左侧区域的文件夹应该像 ide 中一样有层级，选中文件夹右键创建的是子文件夹，可以进行打开收起层级 ④ 优化创建文件夹时输入文件夹名的输入框，当前有点太小了，并且当前没有圆角设计 ⑤ 优化整个项目中鼠标放置后出现的文字提醒框，当前有些混乱，会出现没有圆角设计也会出现有圆角设计的情况 ⑥ 鼠标靠近左侧区域显示歌单的功能改为任何时候都可以触发，并且在上方可以切换歌单，最下方出现一些控制按钮 ⑦ 知识库审计文档，需要修改为设计文档，梳理并根据我的这个项目设计 agent 的能力，设计一个好的 agent 架构。**
+
+**A. 决策（ADR-56）**
+
+- **文件夹＝树，不再限制层数**：v1.0 设计稿的「不超过两层」废除。记录用 `KbFolder.parentId`（元数据树，不动 `rel_path`），收集 / 词条用真实目录路径段还原；默认展开，显式收起才折叠。
+- **右键目标即父级**：在哪个文件夹上右键「新建文件夹」，输入框就出现在该行下方并缩进一级——创建的是子文件夹，落点可见。父级计数含整棵子树；删父级时子级上提一层。
+- **列表行三层信息**：标题 + 状态徽标 / 元信息胶囊（分类·格式·大小·子路径，标签另色）/ 摘要或就地备注；右侧固定时间列（等宽数字）+ 备注按钮。备注存本地 `boke-kb-notes`（键 `group:key`），属个人批注，不进入事实源。
+- **提示框唯一来源**：原生 `title` 无法圆角，之前「悬停瞬间移除」会漏掉动态渲染 / Vue 重新 patch 的节点。改为 MutationObserver 把 `title` 搬成 `data-tip` 并删除原生属性，从源头断掉系统方形提示。
+- **歌单浮层常开**：不再依赖播放态；顶部切「本地 / 账号歌单」，底部循环 / 上一曲 / 播放暂停 / 下一曲 / 音量。
+- **设置页少讲**：删除各页 `.sp-desc` 与「四图层速查」块，结构由分组与控件自己表达。
+- **Agent 设计成文**：审计稿升级为设计文档 v1.1，新增五类 skill 的能力矩阵、六层架构、工具契约（`risk`/`scope`/确认）、状态机、上下文预算与权限成本模型。
+
+**B. 前端改动**
+
+- `utils/tooltip.ts`：整体重写（MutationObserver + `data-tip`；`closest` 判定；`scroll` capture / `resize` 隐藏）；`styles/app.css` 的 `.tip` z-index 200 → 10000；`kb/KbMid.vue` 删除词条按钮改 `.del-wiki`（`[title]` 选择器失效）。
+- `stores/kb.ts`：`KbFolder.parentId`；`createFolder(..., parentId)`；`removeFolder` 子级上提；新增 `notes/loadNotes/setNote`；`createCollectFolder/createWikiFolder` 增 `parent` 参数。
+- `kb/KbLeft.vue`：`opened/isOpen/toggleOpen`、`recRows`（parentId 拍平）、`dirRows`（路径拍平）、`adding*Parent`；三组模板改 `<template v-for>` + 行内子级输入；`.fdir-caret` 纯 CSS 三角；`.fdir-input/.fdir-add-btn` 重做（32px、10px 圆角、聚焦环）；删除弹窗计数含子树。
+- `kb/KbExplorer.vue`：列表行重构（`.kbx-t/.kbx-mt/.kbx-side`、元信息胶囊、等宽时间、备注按钮）；三组就地备注；记录列表补一行摘要。
+- `components/widgets/PlaylistPeek.vue`：`enabled: () => true`；歌单胶囊懒拉；底部控制条；暂停图标改双竖条（Icon 无 `pause`）。
+- `components/Ui/SettingsPanel.vue`：删 6 处 `.sp-desc` 与「四图层速查」块。
+
+**C. 文档**
+
+- 新增 `docs/design/4-frontend/knowledge-base-design_v1.1.md`（设计文档）：定位 / 五原则（「层级即路径」取代「不超过两层」）/ 信息架构 / 三条流水线 / 数据索引 / 交互视觉 / **Agent 能力边界·矩阵·六层架构·工具契约·状态机·上下文与记忆·权限确认·可观测** / P0–P2 路线 / 已落地对照。
+- 删除旧 `knowledge-base-design-audit_v1.0.md`；同步 `project-memory/01|02|03|INDEX`（ADR-56，硬约束 16–17）。
+
+**验证**
+
+- `npx vue-tsc --noEmit -p tsconfig.json` exit 0。
+- `npx vitest run`：5 files / **53 passed**。
+- `npx vite build` exit 0。
+- 后端本轮零改动，未重跑 pytest。
+
+**遗留 / 待确认**
+
+- 记录备注与文件夹树均存 localStorage，不跨设备；若要同步需迁到 `doc_meta`。
+- 未实机验收：树缩进观感、备注行高、歌单浮层控制条在窄屏的挤压。
+
+## 2026-11-18 —— 第62轮：左栏收纳 / 右键备注 / 主题色返回 / 歌单浮层顶部化
+
+用户 4 条（原文）：**① 左侧区域文件夹太高了，我需要已发布和未发布也需要能够展开收缩 ② 列表视图中间太空了，我需要能够右键添加备注，方便理解这个文件 ③ 博客文章和编写的返回按钮不够明显，按钮颜色改为主题色，博客文章的返回上不要写返回花园 ④ 播放列表上方存在显示 bug，顶部不需要文字提示了，把歌单切换就放在顶部；音量调节左侧加入一个打开播放器面板的按钮。**
+
+**A. 决策（ADR-57）**
+
+- **左栏改为 IDE 式紧凑列表**：文件夹行不再逐行套卡片描边，子文件夹 22px 行高、gap 0、缩进 12px，层级只靠缩进与竖向引导线；`已发布 / 未发布` 标题行补折叠箭头（默认展开）。目标是一屏能看全层级，而不是被两棵「卡片树」撑高。
+- **备注入口右移**：列表行中部留白大，右键比「悬停找小图标」更符合文件管理器的直觉——记录右键菜单加「添加备注 / 编辑备注」，收集与词条右键直接进入备注编辑。
+- **返回按钮统一主题色**：浅底描边在玻璃面上辨识度不足；`.back-btn` 改品牌实底白字，博客文章与博客主区返回改 `btn-primary`，文案统一「返回」。
+- **歌单浮层顶部化**：标题行随长歌单名挤压胶囊导致错位；删除标题与计数，胶囊直接置顶；底部音量左侧补「打开播放器」，先收浮层再开面板（否则 `pk-lift` 会把浮层抬到面板之上）。
+
+**B. 改动**
+
+- `kb/KbLeft.vue`：区标题行 `.fdir-caret` + `v-show="isOpen('zone:'+z.key)"`；`.fdir` / `.fdir-head` / `.fzone-list` 压缩；`.fdir.sub` 仅 hover / 选中才出现底色。
+- `kb/KbExplorer.vue`：`ctxNote` + 菜单项；`startNote` 事件参数改可选；收集 / 词条行 `@contextmenu.prevent.stop` 直接编辑备注。
+- `styles/app.css`：`.back-btn` 品牌实底 + hover 更深 + 阴影。
+- `views/PostView.vue`、`blog/BlogMain.vue`：`btn btn-primary`，文案「返回」。
+- `components/widgets/PlaylistPeek.vue`：删 `.pk-h`；`.pk-pls` 置顶；`openPlayer()` 收起浮层后 `ui.openWidgetPopup('music')`。
+- 设计文档 `knowledge-base-design_v1.1.md` 同步 §3.1 / §3.2 / §6；记忆库同步 01/02/03/INDEX（ADR-57，02 §2.1.5）。
+
+**验证**
+
+- `npx vue-tsc --noEmit -p tsconfig.json` exit 0。
+- `npx vitest run`：5 files / **53 passed**。
+- 后端零改动。
+
+**遗留**
+
+- 未实机验收：紧凑行在窄栏的缩进极限、右键备注在触控板上的可发现性、歌单浮层「打开播放器」与完整面板的衔接。
+
+## 2026-11-18 —— 第63轮：左栏行高回归 / 备注同行 / 收集预览多格式
+
+用户 3 条（原文）：**① 左侧区域是 bug，高度是之前的高度，但是出现了 bug ② 备注放到中间区域显示，不要另起一行 ③ 收集中的预览功能需要有更好的显示效果，做好多种文件类型的适配，可以去 GitHub 上找是不是有相关可以融合的。**
+
+**A. 决策（ADR-58）**
+
+- **左栏「巨大行距」不是间距，而是元素本身高 84px**：像素扫描显示每行 pitch 104–105px、选中卡 105px、非选中行透明——若是 gap/padding，未选中行也该占位可见。用无头 Edge 探针页量测：`sub heights = 24, 84, 84, 84, 84`，首行（`.fdir-caret.open`）24px，其余（`.fdir-caret.empty`）84px。
+- **根因是类名冲突**：叶节点占位箭头写了 `class="fdir-caret empty"`，被全局空状态 `.empty{display:flex;flex-direction:column;gap:10px;padding:40px 16px}` 命中 → 箭头变 84px 高的纵向 flex 块。**scoped 只隔离样式作用域，不隔离类名**，故改名 `.blank`（不叫 `.empty-ph` 之类仍可能撞名的词）。
+- **备注是「这条记录的信息」不是「第二段内容」**：独占一行会把整个列表行高从两行撑到三行，改为 `.kbx-mt`（元信息胶囊行）的最后一个 flex 项，左侧品牌细竖线 + 剩余宽度单行省略；编辑态 input 同样同行。
+- **预览要「按类型分派」而不是「都转纯文本」**：纯文本堆叠丢失标题层级、表格与图片，长文档不可读。图片/音视频浏览器原生最合适；PDF 原生 iframe 保排版；HTML 用 `sandbox=""` iframe（保原页样式又隔离脚本/同源）；Office 走结构化提取（零依赖，离线可用），**不引入 docx-preview / SheetJS / pdf.js 等前端库**（体积与离线约束优先）。旧二进制保留下载出口。
+
+**B. 改动**
+
+- `kb/KbLeft.vue`：`fdir-caret empty` → `fdir-caret blank`（模板 + 样式选择器全量替换）。
+- `kb/KbExplorer.vue`：三组（记录/收集/词条）的备注展示与编辑移入 `.kbx-mt`；`.kbx-note` 改 inline-flex（品牌竖线 + `flex:1 1 120px` + 省略），删除旧 `.kbx-note-ed`。
+- **新增** `kb/CollectPreview.vue`：按 `kind` 分派渲染（`image` / `video` / `audio` / `pdf` / `html` / `docx` / `xlsx` / `pptx` / `web` / `text` / `binary`），自持 `collectApi.content()` 拉取（`seq` 竞态守卫）+ 页签 + 骨架屏；占满中栏剩余高度。
+- `kb/KbMid.vue`：删旧 `.cf-preview` 整块与 `collectPreview*` 状态、`DOMPurify`/类型导入，改为 `<CollectPreview :file="selCollect" />`。
+- `api/collect.ts`：`PreviewKind` 增 `image/audio/video/docx/xlsx/pptx` 与前端方言 `web`；新增 `DocxBlock`/`SheetData`/`SlideData`，响应体补 `kind/blocks/sheets/slides`。
+- `server/app/knowledge/office_preview.py`：重写为结构化提取——`docx_blocks`（标题级别 / 段落 / 列表 / 表格，按 body 顺序）、`xlsx_sheets`（按 `r` 引用还原空列，400 行 × 40 列上限）、`pptx_slides`（分页标题 + 行）、`structured()` 统一入口，异常静默返回 `{}`。
+- `server/app/knowledge/collect_service.py`：`_ALLOWED` 扩图片/音视频后缀；`read_preview` 按后缀定 `kind`（文本/HTML/PDF/媒体/Office/二进制）。
+
+**验证**
+
+- `npx vue-tsc --noEmit` exit 0；`npx vitest run` 53 passed；`npx vite build` exit 0。
+- 后端：`python -m py_compile` 两文件通过；用真实 `mind.docx` 验证标题/列表/段落/表格结构正确，合成 xlsx/pptx 验证页签与分页解析（含空列补位）。
+- 左栏行高：无头浏览器探针复测 `sub heights` 全部 24px。
+
+**遗留**
+
+- 超长 docx（>400 段）与超大 xlsx 受上限截断，未做「加载更多」。
+- 旧版 `.doc` / `.ppt`（非 OOXML）仍为二进制下载兜底。
+- 未实机验收：暗色主题下预览白纸对比、Word 表格列宽在窄栏的自适应。
+
+---
+
+## 第64轮：知识库行/栏/卡片规格统一 + 视图信息分层（ADR-59）
+
+**A. 用户诉求**
+
+- 左栏文件夹行高必须与「已发布 / 未发布」一致；当前点击/悬停没有区分度。
+- 记录、收集、LLMwiki 的返回统一到顶部左上角；列表/网格/时间线高度尽量一致（具体问题具体分析）。
+- 不同视图的信息重要性不同：网格里标签等低价值信息可去掉，大小、备注更重要；顶部功能按钮主要排左侧，高频的新建/返回/保存优先，布局本身要能解释功能并有视觉引导。
+
+**B. 改动**
+
+- `kb/KbLeft.vue`：区标题 / 文件夹 / 未归类 / 子级全部 **32px**（`.fdir-head` min-height 30 + 1px 边框）；三态固定（静止砖块 / hover 加深 / 选中品牌底 + 品牌边 + 2px 竖条），`hover` 不覆盖 `on`；区标题加 `zone-pub` / `zone-priv` 状态底；补 `.fdir.sub.drop` 与区标题 drop 覆盖；顺手修正遗留的 `.fdir-caret:not(.empty)` → `:not(.blank)`。
+- `styles/app.css`：`.mid-top` 50→52px；新增 `.mt-cmd`（命令区）与 `.mt-div`；删除 `.kb-ed-head` / `.reader-top` / `.reader-ttl` / `.reader-met` / `.wr-head` / `.crumbs` 旧样式；`.reader-ic` 42→30；glass3 白名单同步移除旧头。
+- `kb/KbTopBar.vue`：动作区移到最左（`.mt-cmd`），顺序按频率「上传/新建/导入」；新增 `detail` prop + `back` emit，详情态第一枚按钮为返回；工具区仍靠右。
+- **新增** `kb/KbDetailBar.vue`：统一 52px 二级页头（back / actions / lead / title+subtitle / meta），替换记录编辑、记录阅读、收集预览、词条阅读四套自建头；wiki 双栏保留，但返回上移到页签栏最左（详情栏 `hide-back`）。
+- `kb/KbMid.vue`：四处二级页改用 `KbDetailBar`；删除 `.cf-detail*`、`.cf-nm`、`.cf-mt` 与旧头选择器；新增 `.rd-ops` / `.wr-ops` 承接图标操作。
+- `kb/KbExplorer.vue`：三组列表统一 56px；记录摘要改 `.kbx-ex-h` 横向占位（保留摘要但不加高）；网格卡片 118px 等高、备注 `.kbx-note-grid` 独占 2 行且点击可编辑；网格移除记录标签、收集路径/格式重复、词条来源名；收集格式后缀 `fmtBadge`/`.kbx-ext` 删除；DualTrack 纳入列表元信息行/网格 footer。
+
+**验证**
+
+- `npx vue-tsc --noEmit` exit 0；`npm test` 全部通过；`npm run build` exit 0。
+- 未实机截图验收：窄栏下记录编辑栏 3 个按钮的换行、超长标题 `.kdb-ttl` 的省略、网格备注 2 行在暗色主题下的对比。
+
+**遗留**
+
+- 记录列表摘要在极窄中栏会被压到接近 0 宽（`flex:1 1 0` + 省略），后续可按容器宽度决定是否隐藏。
+- 网格卡片固定 118px；若后续备注支持多行编辑，需要重新评估卡片高度。
+
+## 第65轮：收集归一化 + 原料统一管线 + 网格/左栏二次修订（ADR-60）
+
+**A. 用户诉求**
+
+- 网格视图太高，备注不需要，标题应显示更多。
+- 左栏文件夹之间区分度不高。
+- 重新定义收集：收集与记录本质相同，都是 LLMwiki 的原料；收集要把他人/既有文档转成方便大模型读取的 Markdown，需区分「处理前原始文件」与「处理后 md」，再统一进入 RAG 与图谱。
+
+**B. 关键决策（已与用户确认）**
+
+- 归一化产物放独立镜像目录 `collect_md/`（可删库重建，不污染原始收集目录）。
+- 转换时机：首次打开详情时懒转换；源文件 mtime 更新后自动重转。
+- 「摄入 LLMwiki」同时开放给记录与收集，共用同一条管线。
+- 收集详情用「原始预览 / Markdown」双页签呈现。
+
+**C. 改动**
+
+- **新增** `knowledge/normalize_service.py`：`state()` 只读状态（native/ready/missing/unsupported/error）、`ensure_markdown()` 懒转换写镜像、`preview()` 去 frontmatter、`markdown_body()` 供摄入；docx/pptx/xlsx 复用 `office_preview`，csv/html/weblink 标准库处理，pdf 用 pypdf；媒体与旧版 Office 明确不支持；空文本直接报错不落盘。
+- `config.py`：新增 `collect_md_dir` 并纳入 `ensure_dirs()`；`requirements.txt` 增 `pypdf>=4.0`。
+- `collect_service.py`：清单补 `md_status/md_size`；`import_to_kb` 与 `import_to_wiki` 都先归一化，raw 统一写 `<stem>.md`；双轨状态按 stem 对齐；移动/重命名/删除同步搬运镜像。
+- `llmwiki_service.py`：`_origin_of` 按 stem 回找收集原始文件，返回真实相对路径（docx/pdf 转出的 md 也能回溯源头）。
+- `routers/collect.py`：新增 `POST /kb/collect/normalize`；`schemas.CollectFile` 补 `md_status/md_size`。
+- `KbMid.vue`：收集详情双页签 + 首次打开自动转换 + 状态提示；不支持格式禁用转存/摄入；记录阅读页新增「摄入 LLMwiki」。
+- `KbExplorer.vue`：网格 118→84px、标题两行、备注移出网格；收集列表/网格增加归一化徽标。
+- `KbLeft.vue`：子文件夹彩色方块改彩色文件夹图标；区子树改区色引导线内嵌面板；子级计数改小胶囊。
+- **新增** `server/tests/test_collect_normalize.py`。
+
+**D. 验证**
+
+- `npx vue-tsc --noEmit` exit 0；`npm run build` exit 0；`npm test` 全部通过。
+- 后端全量 `pytest` 通过；新增归一化单测覆盖 md/txt、html、csv、媒体、空文本、源文件更新重转。
+- 手动冒烟：html/csv 转换、frontmatter 剥离、`collect_md/` 落盘、图片判 unsupported 均符合预期。
+
+**E. 遗留**
+
+- 扫描件 PDF 仍无法提取文本（需 OCR）；docx/pptx 的复杂版式（文本框、嵌套表）只能保结构、不保视觉。
+- 列表 `md_status` 来自清单快照，转换完成后需重拉列表才刷新为「已转 MD」（当前详情页状态实时）。
+- 同一 stem 的不同格式文件摄入后会共用 `<stem>.md`，极端同名场景需后续加路径哈希。
+

@@ -38,8 +38,8 @@
 | l2Tint（0~30） | SettingsPanel | `--l2-tint` → `--glass-bg` 色彩混合（app.css L15） | 内容面淡品牌色相 | ✅ |
 | bgImage / bgImageOpacity / bgBlur | SettingsPanel | Desktop.vue L79-80 `.bg-wall`（z-index:0） | 壁纸层 | ⚠️ 链路存在；KB 可见（`.has-wall` 底色让位，app.css L89-90/177-178）；**博客初始页被 Hero 满屏遮挡** → P1 |
 | heroFx（0~100） | SettingsPanel | BlogHero.vue L134/L137（粒子数联动） | 初始页粒子密度 | ⚠️ 浅色有效；**深色 watch 直接跳过** → P4 |
-| heroBlur（0~30） | SettingsPanel | `--hero-blur`（BlogHero.vue `.bh-bg` 的 `backdrop-filter`） | 初始页背景玻璃磨砂强度：**只模糊身后**的壁纸/页面底色，星球/文字/播放器等前景不受影响 | ✅ 与图层1/2/3 解耦 |
-| heroTransparency（0~100，-1=未手动调整） | SettingsPanel | `faceAlpha = ui.heroTransparency >= 0 ? 1 - v/100 : (有壁纸 ? 0 : 主题默认)` → `--hero-face-a`（BlogHero.vue L26-30、L286） | 初始页玻璃面**自身**浓淡：100=全透（露出身后壁纸/页面底色）/ 0=不透明纯色面；**与图层1/2/3 完全解耦**，未设置壁纸时同样可调（旧实现的两处「不可用」根因：滑杆 `:disabled="!ui.bgImage"`、`.has-wall` 下强制 `.bh-bg{background:transparent}`，均已移除） | ✅ |
+| heroBlur（0~30） | ~~SettingsPanel~~ | ~~`--hero-blur`（BlogHero.vue `.bh-bg` 的 `backdrop-filter`）~~ | **已下线（ADR-27）**：`.bh-bg` 玻璃底整层移除，Hero 改为完全透明、底色交页面 `.bg-base` | ⛔ 已移除 |
+| heroTransparency（0~100，-1=未手动调整） | ~~SettingsPanel~~ | ~~`faceAlpha` → `--hero-face-a`（BlogHero.vue）~~ | **已下线（ADR-27）**：同随 `.bh-bg` 移除；初始页不再有玻璃面，消除「玻璃面中性色与主题底色不符」的串味 | ⛔ 已移除 |
 
 ### 1.3 数据流（现状）
 

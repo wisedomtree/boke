@@ -3,17 +3,27 @@ from __future__ import annotations
 
 import html as _html
 import re
-import shutil
 import urllib.parse
 from pathlib import Path
 
 from ..config import settings
-from . import llmwiki_service
+from . import fs_folders, llmwiki_service, normalize_service, office_preview
 from .personal_service import create_doc
 from ..models.schemas import DocUpsert
 
 _ALLOWED = {".md", ".markdown", ".txt", ".pdf", ".doc", ".docx", ".ppt", ".pptx",
-            ".xls", ".xlsx", ".html", ".htm", ".weblink"}
+            ".xls", ".xlsx", ".html", ".htm", ".weblink",
+            # 第63轮：图片/音视频纳入收集——浏览器原生就能预览，不需要任何三方库
+            ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif",
+            ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg",
+            ".mp4", ".webm", ".mov", ".m4v"}
+
+# 预览方式按扩展名分组：前端据此选 img/video/audio 标签（找 raw 流，不再走后端解析）
+_MEDIA = {
+    "image": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif"},
+    "audio": {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg"},
+    "video": {".mp4", ".webm", ".mov", ".m4v"},
+}
 
 
 def _fmt(suffix: str) -> str:
@@ -53,13 +63,21 @@ def list_collects() -> list[dict]:
         suffix = f.suffix.lower()
         if suffix not in _ALLOWED:
             continue
+        rel = str(f.relative_to(base)).replace("\\", "/")
+        nd = normalize_service.state(rel)
         item: dict[str, object] = {
             "name": f.name,
             "format": _fmt(suffix),
-            "path": str(f.relative_to(base)).replace("\\", "/"),
+            "path": rel,
+            # 所属文件夹（真实子目录的相对路径；根目录为空 = 未归类）
+            "folder": fs_folders.folder_of(rel),
             "size": f.stat().st_size,
-            "in_wiki": f.name in indexed,
-            "compiled": f.name in compiled,
+            # 归一化状态：native=原文即 Markdown / ready=已转换 / missing=待转换 / unsupported
+            "md_status": nd.get("status", ""),
+            "md_size": nd.get("md_size", 0) or 0,
+            # 摄入 LLMwiki 后 raw 统一叫 <stem>.md，因此按 stem 对齐双轨状态
+            "in_wiki": (f.stem + ".md") in indexed or f.name in indexed,
+            "compiled": (f.stem + ".md") in compiled or f.name in compiled,
         }
         if suffix == ".weblink":                      # web 收藏：带出原链接供前端「打开」
             item["url"] = _read_weblink(f).get("url", "")
@@ -68,17 +86,102 @@ def list_collects() -> list[dict]:
     return out
 
 
+def list_folders() -> list[dict]:
+    """收集目录的真实子目录清单（左栏只展示文件夹，文件在中栏浏览器里看）。"""
+    return fs_folders.sub_dirs(settings.collect_dir, _ALLOWED)
+
+
+def create_folder(name: str, parent: str = "") -> dict:
+    settings.ensure_dirs()
+    return fs_folders.make_dir(settings.collect_dir, name, parent)
+
+
+def delete_folder(rel: str) -> None:
+    fs_folders.remove_dir(settings.collect_dir, rel)
+    # 派生层跟随删除；失败静默（残余 md 不会出现在收集列表里）
+    if rel and (settings.collect_md_dir / rel).is_dir():
+        try:
+            fs_folders.remove_dir(settings.collect_md_dir, rel)
+        except OSError:
+            pass
+
+
+def rename_folder(rel: str, name: str) -> dict:
+    """重命名收集的真实子目录（文件路径前缀随之变化，前端需重拉清单）。"""
+    settings.ensure_dirs()
+    r = fs_folders.rename_dir(settings.collect_dir, rel, name)
+    old_md = settings.collect_md_dir / rel
+    new_md = settings.collect_md_dir / r["path"]
+    if old_md.is_dir() and old_md != new_md:
+        try:
+            new_md.parent.mkdir(parents=True, exist_ok=True)
+            old_md.rename(new_md)
+        except OSError:
+            pass  # 派生层迁移失败不影响原始目录改名，重开详情时会重新转换
+    return r
+
+
+def move_item(rel: str, folder: str) -> dict:
+    """把收集文件移入目标文件夹（真实落盘移动，不是前端分组）。"""
+    dest = fs_folders.move_file(settings.collect_dir, rel, folder)
+    new_rel = str(dest.relative_to(settings.collect_dir.resolve())).replace("\\", "/")
+    # 已转换的 Markdown 跟着原始文件走，避免再次打开时重复转换
+    src_md = settings.collect_md_dir / normalize_service.md_rel(rel)
+    dst_md = settings.collect_md_dir / normalize_service.md_rel(new_rel)
+    if src_md.is_file():
+        dst_md.parent.mkdir(parents=True, exist_ok=True)
+        src_md.replace(dst_md)
+    return {"path": new_rel, "name": dest.name, "folder": fs_folders.folder_of(new_rel)}
+
+
 def read_preview(rel: str) -> dict:
-    """返回收集文件的文本预览：md/txt/html 可读，web(weblink) 渲染链接卡片，二进制格式标记不可预览。"""
+    """返回收集文件的预览数据。
+
+    前端按 kind 决定渲染方式（第63轮扩充）：
+    - text：md/txt 原文（前端按 markdown / 纯文本排版）；
+    - html：原文交给前端放进 sandbox iframe，保留网页自身样式且与主应用隔离；
+    - docx/xlsx/pptx：结构化载荷（标题/表格/工作表/分页）+ 纯文本兜底；
+    - pdf：浏览器原生阅读器（前端用 raw 流做 iframe），后端不解析二进制；
+    - image/audio/video：浏览器原生标签（img/video/audio）直读 raw 流；
+    - binary：doc/ppt/xls 等旧二进制格式，只能下载后本机打开。
+    """
     p = _resolve(rel)
     suffix = p.suffix.lower()
     fmt = _fmt(suffix)
     if fmt == "web":
         return _web_preview(p, rel)
-    if suffix in (".md", ".markdown", ".txt", ".html", ".htm"):
+    if suffix in (".md", ".markdown", ".txt"):
         text = p.read_text(encoding="utf-8", errors="replace")
-        return {"path": rel, "name": p.name, "format": fmt, "text": text, "preview": True}
-    return {"path": rel, "name": p.name, "format": fmt, "text": "", "preview": False}
+        return {"path": rel, "name": p.name, "format": fmt, "text": text, "preview": True, "kind": "text"}
+    if suffix in (".html", ".htm"):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        return {"path": rel, "name": p.name, "format": fmt, "text": text, "preview": True, "kind": "html"}
+    if suffix == ".pdf":
+        # 不在后端渲染，只给前端一个「可预览」信号；体积/字体/分页全交给浏览器
+        return {"path": rel, "name": p.name, "format": fmt, "text": "", "preview": True, "kind": "pdf"}
+    for kind, exts in _MEDIA.items():
+        if suffix in exts:
+            return {"path": rel, "name": p.name, "format": fmt, "text": "", "preview": True, "kind": kind}
+    if suffix in (".docx", ".xlsx", ".pptx"):
+        data = office_preview.structured(p)
+        text = str(data.get("text") or "")
+        body = {"path": rel, "name": p.name, "format": fmt, "text": text,
+                "preview": bool(text.strip()), "kind": suffix.lstrip(".")}
+        for key in ("blocks", "sheets", "slides"):
+            if key in data:
+                body[key] = data[key]
+        if not text.strip():
+            body["kind"] = "binary"
+        return body
+    return {"path": rel, "name": p.name, "format": fmt, "text": "", "preview": False, "kind": "binary"}
+
+
+def resolve_file(rel: str) -> Path:
+    """解析收集文件的真实路径（供 raw 流接口使用）；越界/不存在由 _resolve 抛错。"""
+    p = _resolve(rel)
+    if not p.is_file():
+        raise ValueError("文件不存在")
+    return p
 
 
 def _web_preview(p: Path, rel: str) -> dict:
@@ -157,16 +260,20 @@ def dump_demo_collects() -> int:
     return count
 
 
-def save_upload(raw: bytes, filename: str) -> dict:
-    """上传文件到 collect 目录，返回清单项。"""
+def save_upload(raw: bytes, filename: str, folder: str = "") -> dict:
+    """上传文件到 collect 目录（可指定目标文件夹），返回清单项。"""
     settings.ensure_dirs()
     name = Path(filename or "file").name        # 防路径穿越
     suffix = Path(name).suffix.lower()
     if suffix not in _ALLOWED:
         raise ValueError(f"不支持的格式：{suffix or '未知'}")
-    dest = settings.collect_dir / name
+    dest_dir = fs_folders.resolve_dir(settings.collect_dir, folder)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = fs_folders.unique_path(dest_dir / name)
     dest.write_bytes(raw)
-    return {"name": dest.name, "format": _fmt(suffix), "path": dest.name, "size": len(raw)}
+    rel = str(dest.relative_to(settings.collect_dir.resolve())).replace("\\", "/")
+    return {"name": dest.name, "format": _fmt(suffix), "path": rel,
+            "folder": fs_folders.folder_of(rel), "size": len(raw)}
 
 
 def add_web_clip(url: str, title: str = "") -> dict:
@@ -243,12 +350,16 @@ def _resolve(rel: str) -> Path:
 
 
 def import_to_kb(rel: str, title: str = "") -> dict:
-    """转存为记录：把 collect 文本文件复制到 kb 并创建文档。"""
+    """转存为记录：收集先归一化为 Markdown，再落成一篇记录。
+
+    这样 docx/pptx/xlsx/html/pdf 也能变成「我可继续编辑的 md」，
+    与记录本身的形态一致，而不是只能转存 md/txt。
+    """
     p = _resolve(rel)
-    suffix = p.suffix.lower()
-    if suffix not in (".md", ".markdown", ".txt"):
-        raise ValueError("仅 md/txt 可转存为记录")
-    content = p.read_text(encoding="utf-8", errors="replace")
+    try:
+        content = normalize_service.markdown_body(rel)
+    except ValueError as e:
+        raise ValueError(f"无法转为 Markdown：{e}") from e
     doc = create_doc(DocUpsert(
         kind="note",
         title=(title.strip() or p.stem)[:300],
@@ -261,11 +372,18 @@ def import_to_kb(rel: str, title: str = "") -> dict:
 
 
 def import_to_wiki(rel: str) -> dict:
-    """摄入 LLMwiki：复制到 raw 目录并分块索引。"""
+    """摄入 LLMwiki：先归一化为 Markdown，再写入 raw 并分块索引。
+
+    原文不直接进入 raw：raw 只收 LLM 可读的 Markdown，
+    这样直切块不会被二进制/版式噪声污染，`_extract_text` 也无需支持更多格式。
+    """
     p = _resolve(rel)
-    suffix = p.suffix.lower()
-    if suffix not in (".md", ".markdown", ".txt", ".pdf"):
-        raise ValueError("仅 md/txt/pdf 可摄入 LLMwiki")
-    dest = settings.llmwiki_raw_dir / p.name
-    shutil.copy2(p, dest)
+    try:
+        body = normalize_service.markdown_body(rel)
+    except ValueError as e:
+        raise ValueError(f"无法摄入：{e}") from e
+    # 统一命名 <stem>.md：收集列表的 in_wiki 双轨状态按 stem 对齐
+    dest = settings.llmwiki_raw_dir / f"{p.stem}.md"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(body, encoding="utf-8")
     return llmwiki_service.ingest_item(dest, copy=False)

@@ -2,6 +2,7 @@
 
 > 状态：**探讨稿待确认**。本项目在《knowledge-dual-track-pipeline_v0.1》（精选双轨）之上，新增「文件即事实源 OKF bundle / 核心接口化可替换框架 / 数据化可观测」三种能力。
 > **v0.1 → v0.2 为批判性重审**：用户否决后追加两轮深度调研（向量存储选型、文件源一致性/并发/性能/安全），推翻了原方案两处并补齐设置/文件结构/系统架构/交互与数据流/安全/性能。**重审结论见 §2，需要你重新拍板的见 §16。**
+> ⚠️ **实施状态（2026-11-27）**：M4 `sqlite_vec` 尚未落地，运行时默认 `bruteforce`；选择 `sqlite_vec` 会告警并回退。实际行为以 `server/app/config.py`、`knowledge/storage/base.py` 与 `system-architecture_v2.0.md` §6.3 为准。
 
 ---
 

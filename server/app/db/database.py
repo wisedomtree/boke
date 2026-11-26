@@ -23,8 +23,16 @@ CREATE TABLE IF NOT EXISTS documents (
     created_at  TEXT,
     updated_at  TEXT,
     body_hash   TEXT,                         -- 增量索引用
-    doc_meta    TEXT                          -- 扩展元数据 JSON
+    doc_meta    TEXT,                         -- 扩展元数据 JSON
+    domain      TEXT,                         -- 主域名称（派生投影；事实源 = frontmatter.domain）
+    domains     TEXT,                         -- 从属域 JSON（派生投影；事实源 = frontmatter.domains）
+    related     TEXT                          -- 双向链接 JSON（派生投影；事实源 = frontmatter.related）
 );
+CREATE INDEX IF NOT EXISTS idx_documents_title ON documents(title);
+-- 博客列表公开查询形态（WHERE public=1 ORDER BY updated_at DESC）与分类筛选。
+-- 当前 list_docs 仍走磁盘扫描，这两条索引是 P1 SQL 下推的预置，P0 阶段无性能收益。
+CREATE INDEX IF NOT EXISTS idx_documents_public_updated ON documents(public, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_documents_category ON documents(category);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS fts5_docs USING fts5(doc_id, title, body);
 
@@ -144,6 +152,21 @@ CREATE TABLE IF NOT EXISTS ai_call_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_logs_ts ON ai_call_logs(ts DESC);
 
+-- Agent 运维层（v2.0 M2）：人类可读活动日志。
+-- 与技术明细 ai_call_logs 分层：本表一次运行/一次管理任务/一次写操作一条，不记工具级流水。
+CREATE TABLE IF NOT EXISTS agent_activity_log (
+    id          TEXT PRIMARY KEY,
+    ts          TEXT NOT NULL,
+    kind        TEXT NOT NULL,                  -- chat|maintenance|write|error|system
+    title       TEXT NOT NULL,                  -- 一句话，给人看
+    detail      TEXT,                           -- 最多两句补充
+    status      TEXT NOT NULL,                  -- ok|degraded|failed
+    run_id      TEXT,
+    refs        TEXT,                           -- JSON：来源 / 文档 id
+    duration_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_agent_activity_ts ON agent_activity_log(ts DESC);
+
 -- 音乐信息表（第 19 轮 C1）：初始页 GalaxyPlayer 曲目管理事实源。
 -- 音频文件存放在 music_dir，表内存储引用文件名与歌词文本及元数据，支持多首增删改查。
 CREATE TABLE IF NOT EXISTS music_tracks (
@@ -159,7 +182,251 @@ CREATE TABLE IF NOT EXISTS music_tracks (
     updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_music_sort ON music_tracks(sort);
+
+-- 第三方音乐账号绑定（第 42 轮）：扫码登录后落 token 等凭据，供音乐组件读取账号歌单。
+-- 与 sessions 同理【不登记进 table_registry】：凭据表不进通用后台 CRUD，避免越权读取/改写。
+-- credential / device 为密文（app/_secret.py 的 DPAPI 封装）；provider 单账号（每平台仅一个绑定）。
+CREATE TABLE IF NOT EXISTS music_accounts (
+    provider    TEXT PRIMARY KEY,            -- 'kugou'（后续可扩展）
+    userid      TEXT NOT NULL,               -- 平台账号 id
+    nickname    TEXT,                        -- 昵称（展示用）
+    avatar      TEXT,                        -- 头像 URL
+    credential  TEXT NOT NULL,               -- 凭据密文（token 等 JSON）
+    device      TEXT,                        -- 设备 cookie 密文（JSON，保持同一设备指纹）
+    status      TEXT NOT NULL DEFAULT 'active',  -- active|invalid
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+
+-- 数据后台写审计（传统企业后台的"谁在何时改了哪张表哪一行"）：
+-- 与 ai_call_logs 同为 append-only 记录表，不作为事实源，可安全清理。
+CREATE TABLE IF NOT EXISTS admin_audit_logs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts         TEXT NOT NULL,
+    operator   TEXT NOT NULL,                  -- 操作者 user id
+    username   TEXT,                           -- 操作者用户名（冗余，免联表展示）
+    table_name TEXT NOT NULL,
+    pk         TEXT,                           -- 受影响行主键（复合键以 / 连接）
+    action     TEXT NOT NULL,                  -- insert|update|delete
+    changes    TEXT,                           -- JSON：{字段: {old, new}}；insert/delete 记录整行
+    ip         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_ts ON admin_audit_logs(ts DESC);
+
+-- ===== 批次 B：多用户互动（评论 / 屏蔽词 / 点赞 / 访问埋点） =====
+-- 评论：两层结构（顶层 + 回复），状态机 pending|published|rejected|hidden|deleted。
+-- post_id / user_id 均为软引用（不建外键）：documents 是派生索引会被重建，users 可被删除，
+-- 建级联外键会在重建或删用户时连带清空业务数据。详见设计 §4.1。
+CREATE TABLE IF NOT EXISTS post_comments (
+    id           TEXT PRIMARY KEY,                -- uuid hex
+    post_id      TEXT NOT NULL,                   -- documents.id（软引用）
+    user_id      TEXT NOT NULL,                   -- 评论者 users.id（软引用）
+    parent_id    TEXT,                            -- 被回复的评论 id；顶层为 NULL
+    root_id      TEXT NOT NULL,                   -- 所属顶层评论 id；顶层等于自身
+    content      TEXT NOT NULL,
+    content_hash TEXT,                            -- 同楼短窗重复内容去重
+    status       TEXT NOT NULL DEFAULT 'pending', -- pending|published|rejected|hidden|deleted
+    flagged      INTEGER NOT NULL DEFAULT 0,      -- 命中屏蔽词或异常频次
+    flag_words   TEXT,                            -- 命中词 JSON 数组
+    reviewed_by  TEXT,
+    reviewed_at  TEXT,
+    review_note  TEXT,
+    edited_at    TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_comments_post   ON post_comments(post_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_comments_status ON post_comments(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_comments_root   ON post_comments(root_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_comments_user   ON post_comments(user_id, created_at);
+
+-- 屏蔽词库：action=flag 标记待审 / block 直接拒绝。作者维护，空库起步。
+CREATE TABLE IF NOT EXISTS comment_banned_words (
+    id         TEXT PRIMARY KEY,
+    word       TEXT NOT NULL UNIQUE,
+    action     TEXT NOT NULL DEFAULT 'flag',      -- flag|block
+    note       TEXT,
+    created_at TEXT NOT NULL
+);
+
+-- 点赞：文章级，actor_key 区分登录用户 u:<uid> 与访客 v:<vid>，复合主键天然幂等。
+CREATE TABLE IF NOT EXISTS post_likes (
+    post_id    TEXT NOT NULL,                     -- documents.id（软引用）
+    actor_key  TEXT NOT NULL,                     -- 'u:<uid>' | 'v:<vid>'
+    user_id    TEXT,                              -- 登录时冗余，便于分析
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (post_id, actor_key)
+);
+CREATE INDEX IF NOT EXISTS idx_likes_post ON post_likes(post_id);
+
+-- 访问埋点：只存 ip_hash 与粗粒度 device/os/browser，不存原始 IP / 完整 UA / 完整 referrer。
+-- 追加型日志，非事实源，可按保留期清理。
+CREATE TABLE IF NOT EXISTS page_views (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    page       TEXT NOT NULL,                     -- home|post:<id>|showcase|about
+    post_id    TEXT,
+    user_id    TEXT,
+    visitor_id TEXT,
+    session_id TEXT,
+    device     TEXT,                              -- desktop|mobile|tablet|bot
+    os         TEXT,
+    browser    TEXT,
+    referrer   TEXT,                              -- 仅 host
+    ip_hash    TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_views_created ON page_views(created_at);
+CREATE INDEX IF NOT EXISTS idx_views_post    ON page_views(post_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_views_session ON page_views(session_id, page, created_at);
+
+-- ===== 动态域（knowledge-system-blueprint v1.0 / P0）=====
+-- 事实源边界铁律：域实体与人工归属是【用户意图】（落 data/domains/*.md 与条目 frontmatter），
+-- 下列五张表全部是【派生索引】，可整体删除后由事实源 + 内容重算（domain_index.rebuild_all）。
+CREATE TABLE IF NOT EXISTS domains (
+    id          TEXT PRIMARY KEY,                 -- 稳定域 id（dom_xxx，创建即固定，不因重算变）
+    slug        TEXT UNIQUE,                      -- 对应 domains/{slug}.md 文件名
+    name        TEXT NOT NULL,
+    summary     TEXT,
+    color       TEXT,
+    icon        TEXT,
+    pinned      INTEGER NOT NULL DEFAULT 0,       -- 钉住：禁止自动合并/分裂
+    parent_id   TEXT,                             -- 谱系：分裂来源
+    merged_into TEXT,                             -- 谱系：合并去向
+    lifecycle   TEXT NOT NULL DEFAULT 'candidate',-- candidate|active|deprecated
+    stability   REAL NOT NULL DEFAULT 0,
+    sort        INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT,
+    updated_at  TEXT
+);
+
+-- 归属：manual 是条目 frontmatter 的镜像（重算绝不覆盖）；auto 为机器推断可丢弃重建。
+CREATE TABLE IF NOT EXISTS domain_members (
+    doc_id     TEXT NOT NULL,                     -- documents.id（软引用，不建外键：documents 可重建）
+    domain_id  TEXT NOT NULL,
+    role       TEXT NOT NULL DEFAULT 'primary',   -- primary|secondary
+    confidence REAL NOT NULL DEFAULT 0,
+    source     TEXT NOT NULL DEFAULT 'auto',      -- auto|manual
+    updated_at TEXT,
+    PRIMARY KEY(doc_id, domain_id)
+);
+CREATE INDEX IF NOT EXISTS idx_dm_domain ON domain_members(domain_id, role);
+CREATE INDEX IF NOT EXISTS idx_dm_doc    ON domain_members(doc_id);
+
+-- 域间关系（派生，可重建）：连接强度 = 跨域链接 + 标签共现 + 语义桥
+CREATE TABLE IF NOT EXISTS domain_edges (
+    from_domain TEXT NOT NULL,
+    to_domain   TEXT NOT NULL,
+    weight      REAL NOT NULL DEFAULT 0,
+    reason      TEXT,
+    PRIMARY KEY(from_domain, to_domain)
+);
+
+-- 标签派生表（事实源 = 条目 frontmatter.tags；documents.tags JSON 列仍是快捷投影）
+CREATE TABLE IF NOT EXISTS tags (
+    id    TEXT PRIMARY KEY,
+    name  TEXT NOT NULL UNIQUE,
+    color TEXT,
+    count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS entry_tags (
+    doc_id TEXT NOT NULL,
+    tag_id TEXT NOT NULL,
+    PRIMARY KEY(doc_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS idx_entry_tags_tag ON entry_tags(tag_id);
+
+-- 双向链接（派生；目标按【标题】解析，改名不改文；未命中则 to_doc 悬空为 NULL）
+CREATE TABLE IF NOT EXISTS links (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_doc   TEXT NOT NULL,
+    to_title   TEXT NOT NULL,
+    to_doc     TEXT,
+    anchor     TEXT,
+    type       TEXT NOT NULL DEFAULT 'ref',
+    created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_links_from  ON links(from_doc);
+CREATE INDEX IF NOT EXISTS idx_links_title ON links(to_title);
+
+-- 域发现运行记录（P3）：一次触发落一条，兼具【节流状态】与【可观测性】两职。
+-- 追加型日志，非事实源，可安全清理；候选域与 auto 归属均由本次运行产出（可重建）。
+CREATE TABLE IF NOT EXISTS domain_discovery_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at  TEXT NOT NULL,
+    finished_at TEXT,
+    status      TEXT NOT NULL,                 -- ok|skipped|error
+    reason      TEXT,                          -- disabled|throttled|below_min_docs|...
+    docs        INTEGER DEFAULT 0,
+    clusters    INTEGER DEFAULT 0,
+    candidates  INTEGER DEFAULT 0,
+    adopted     INTEGER DEFAULT 0,             -- 与既有域杰卡德匹配、沿袭 id 的簇数
+    duration_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_discovery_runs_ts ON domain_discovery_runs(started_at DESC);
+
+-- ===== 记忆系统（knowledge-evolution-plan §4 / P1 记忆 v1）=====
+-- 事实源是 memory/<scope>/<id>.md；下列表是可重建的派生索引。
+-- 双时间轴：valid_from/valid_to 是事实时间，created_at/updated_at 是系统时间；
+-- 冲突只 INVALIDATE（写 valid_to），绝不物理删除。
+CREATE TABLE IF NOT EXISTS memory_item (
+    id           TEXT PRIMARY KEY,
+    scope        TEXT NOT NULL DEFAULT 'personal',   -- personal | expert:<domain> | project:<id> | session:<id>
+    type         TEXT NOT NULL,                       -- fact|preference|decision|procedure|insight|question
+    statement    TEXT NOT NULL,                       -- 一句话事实/偏好（可独立成立）
+    detail       TEXT,
+    confidence   REAL NOT NULL DEFAULT 1.0,           -- 0~1；推断类必须低于事实类
+    source_ref   TEXT,                                -- doc_id#anchor / conversation_id#msg / manual
+    valid_from   TEXT,
+    valid_to     TEXT,                                -- NULL=至今
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    last_used_at TEXT,
+    use_count    INTEGER NOT NULL DEFAULT 0,
+    status       TEXT NOT NULL DEFAULT 'active',      -- pending|active|invalidated|archived|rejected
+    hash         TEXT NOT NULL,                       -- scope+type+规范化 statement 的指纹（去重）
+    tags         TEXT,                                -- JSON 数组
+    domain       TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_hash ON memory_item(hash);
+CREATE INDEX IF NOT EXISTS idx_memory_status ON memory_item(status, type);
+CREATE INDEX IF NOT EXISTS idx_memory_scope ON memory_item(scope, status);
+
+-- 记忆间关系（派生）：support/contradict/derived_from/related；同样带有效期
+CREATE TABLE IF NOT EXISTS memory_edge (
+    src_id     TEXT NOT NULL,
+    dst_id     TEXT NOT NULL,
+    relation   TEXT NOT NULL DEFAULT 'related',
+    weight     REAL NOT NULL DEFAULT 1.0,
+    valid_from TEXT,
+    valid_to   TEXT,
+    PRIMARY KEY (src_id, dst_id, relation)
+);
+
+-- 变更日志（append-only）：ADD/UPDATE/INVALIDATE/NOOP/APPROVE/REJECT
+CREATE TABLE IF NOT EXISTS memory_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    memory_id   TEXT NOT NULL,
+    op          TEXT NOT NULL,
+    before_json TEXT,
+    after_json  TEXT,
+    actor       TEXT,
+    ts          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memory_history_mid ON memory_history(memory_id, ts DESC);
+
+-- 常驻档案块：注入系统提示的短文本（如个人画像），有 token 上限
+CREATE TABLE IF NOT EXISTS memory_block (
+    id          TEXT PRIMARY KEY,
+    label       TEXT NOT NULL,
+    value       TEXT,
+    token_limit INTEGER NOT NULL DEFAULT 1200,
+    read_only   INTEGER NOT NULL DEFAULT 0,
+    updated_at  TEXT
+);
 """
+
+
+_dirs_ready = False  # 进程内一次性目录检查标记（见 db()）
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
@@ -174,7 +441,12 @@ def _connect(db_path: Path) -> sqlite3.Connection:
 
 @contextmanager
 def db() -> sqlite3.Connection:
-    settings.ensure_dirs()
+    # 目录检查只在进程内首次连接前做一次：db() 是高频路径，每次 10 次 mkdir 属无谓 syscall。
+    # 并发下最多多执行一次 ensure_dirs()，幂等且无副作用。
+    global _dirs_ready
+    if not _dirs_ready:
+        settings.ensure_dirs()
+        _dirs_ready = True
     con = _connect(settings.sqlite_path)
     try:
         con.execute("BEGIN")
@@ -207,6 +479,16 @@ def _migrate(con: sqlite3.Connection) -> None:
         con.execute("ALTER TABLE llmwiki_docs ADD COLUMN compiled_hash TEXT")
     # 精选模型：旧单轨 kind='llmwiki' 视为已编译产物（v0.3 迁移，幂等）
     con.execute("UPDATE chunks SET kind='compiled' WHERE kind='llmwiki'")
+    # 动态域（P0）：documents 表增量新增域/链接投影列（旧库不丢数据；缺列会致查询报错）
+    dcols = {r["name"] for r in con.execute("PRAGMA table_info(documents)")}
+    if dcols:
+        for col, ddl in (
+            ("domain", "ALTER TABLE documents ADD COLUMN domain TEXT"),
+            ("domains", "ALTER TABLE documents ADD COLUMN domains TEXT"),
+            ("related", "ALTER TABLE documents ADD COLUMN related TEXT"),
+        ):
+            if col not in dcols:
+                con.execute(ddl)
     # 多用户（redesign-multiuser-music-hero T2.1）：users 表增量新增资料/偏好列，旧库不丢数据
     ucols = {r["name"] for r in con.execute("PRAGMA table_info(users)")}
     if ucols:

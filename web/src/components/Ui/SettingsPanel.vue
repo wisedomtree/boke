@@ -1,6 +1,7 @@
-<script setup lang="ts">
+﻿﻿<script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { useUiStore, type Accent, type ApiKeyItem, type BgEffect, type Density, type Fs, type Radius, type SettingsTab, type StylePreset } from '@/stores/ui'
+import { useUiStore, type Accent, type ApiKeyItem, type BgEffect, type Density, type Fs, type PersonalTab, type Radius, type SettingsTab, type StylePreset, type TextTier } from '@/stores/ui'
+import { PRESETS } from '@/theme/presets'
 import { useAccountStore } from '@/stores/account'
 import { useAuthStore } from '@/stores/auth'
 import { http, ApiError } from '@/api/client'
@@ -10,24 +11,25 @@ import { settingsApi } from '@/api/settings'
 import Icon from '@/components/Ui/Icon'
 import ConfirmDialog from '@/components/Ui/ConfirmDialog.vue'
 import SettingsBlog from '@/components/Ui/SettingsBlog.vue'
+import SettingsSidebar from '@/components/Ui/SettingsSidebar.vue'
 import InfraSettings from '@/components/Ui/InfraSettings.vue'
 import EvalDashboard from '@/components/Ui/EvalDashboard.vue'
+import SettingsAdmin from '@/components/Ui/SettingsAdmin.vue'
+import SettingsComments from '@/components/Ui/SettingsComments.vue'
+import SettingsDashboard from '@/components/Ui/SettingsDashboard.vue'
 import RetrieveLab from '@/components/Ui/RetrieveLab.vue'
 import HarnessZone from '@/components/Ui/HarnessZone.vue'
+import AgentOpsZone from '@/components/Ui/AgentOpsZone.vue'
 import CompileSchema from '@/components/Ui/CompileSchema.vue'
+import { resolveSettingsTab } from '@/components/Ui/settingsTabs'
 
 const ui = useUiStore()
 const account = useAccountStore()
 const auth = useAuthStore()
 
-// 空 tab 视为「个性化」，保证进入设置后有可展示的面板；
-// 读者（非作者）误入作者专属 tab 时矫正为「个性化」（在呈现层矫正，不改 store 语义：
-// ui.spec 要求未登录时 setSettingsTab('infra') 原样保留；作者流程不受影响）
-const AUTHOR_ONLY_TABS: ReadonlySet<string> = new Set(['ai', 'retrieve', 'compile', 'blog', 'infra', 'eval'])
-const tab = computed(() => {
-  const t = ui.settingsTab === '' ? 'personal' : ui.settingsTab
-  return !auth.isAuthor && AUTHOR_ONLY_TABS.has(t) ? 'personal' : t
-})
+// 空 tab 视为「个性化」；读者（非作者）误入作者专属 tab 时在呈现层矫正。
+// 归一化逻辑与顶栏（SettingsTopBar）共用同一个函数，保证「顶栏显示的子页签」与「面板内容」一致。
+const tab = computed(() => resolveSettingsTab(ui.settingsTab, auth.isAuthor))
 
 const accents: { k: Accent; c: string }[] = [
   { k: 'violet', c: '#5E5CE6' },
@@ -49,10 +51,11 @@ const fonts: { k: Fs; t: string }[] = [
 ]
 // 当前字号基准 px（与 App.vue FS_BASE 对齐，用于字号块实时预览）
 const FS_PX: Record<Fs, number> = { xs: 12, sm: 13, md: 14, lg: 16, xl: 18 }
-const glassTypes: { k: 'glass' | 'liquid' | 'solid'; t: string; d: string }[] = [
-  { k: 'glass', t: '玻璃', d: '磨砂通透' },
-  { k: 'liquid', t: '液态玻璃', d: '圆润+描边' },
-  { k: 'solid', t: '实底', d: '不透明' },
+// 个性化三子标签（初始页 / 显示 / 图层）的页签条已上移到中栏顶栏（SettingsTopBar），
+// 定义见 settingsTabs.ts 的 PERSONAL_TABS。
+// 音乐视觉特效候选值：仅保留初始页 3D 相关（音乐可视化/歌词/队列已迁到「博客配置 → 侧边栏管理 → 音乐组件」）
+const fxFieldShapes: { k: 'circle' | 'square'; t: string; d: string }[] = [
+  { k: 'circle', t: '圆形', d: '同心环 · 推荐' }, { k: 'square', t: '方形', d: '网格 · 原版' },
 ]
 // 预设风格：控制黑白灰主色调与整体质感（纸面/墨色/描边/阴影），强调色仍独立可调
 const stylePresets: { k: StylePreset; t: string; d: string }[] = [
@@ -61,6 +64,26 @@ const stylePresets: { k: StylePreset; t: string; d: string }[] = [
   { k: 'graphite', t: '石墨', d: '暖灰哑光' },
   { k: 'pearl', t: '珍珠', d: '暖白柔和' },
 ]
+// ---- 文字颜色（仅作者设置页）----
+// 四档文字色按主题分别保存；未自定义时回落到当前预设，保证「预设切换即可整体换气质」。
+const textTiers: { k: TextTier; t: string; d: string }[] = [
+  { k: 'ink', t: '主文字', d: '标题 / 正文' },
+  { k: 'ink2', t: '次要', d: '辅助说明' },
+  { k: 'ink3', t: '弱化', d: '元数据 / 占位' },
+  { k: 'ink4', t: '最弱', d: '分隔 / 禁用' },
+]
+const presetInk = computed<Record<TextTier, string>>(() => {
+  const p = PRESETS[ui.stylePreset] || PRESETS.apple
+  const v = ui.theme === 'dark' ? p.dark : p.light
+  return { ink: v.ink, ink2: v.ink2, ink3: v.ink3, ink4: v.ink4 }
+})
+function textColorOf(tier: TextTier): string {
+  return ui.textColors[ui.theme][tier] || presetInk.value[tier]
+}
+function onTextColorPick(tier: TextTier, ev: Event) {
+  ui.setTextColor(ui.theme, tier, (ev.target as HTMLInputElement).value)
+}
+
 // 记录侧「AI 对话」可切换的外部服务（仅 DeepSeek Harness 与 DeepSeek 官网；Boke Agent 为 LLMwiki 的 AI 管理员，不作为对话服务）
 // 三服务统一为品牌系：Boke Agent=紫品牌 / Harness=蓝 brand-2 / 官网=青 brand-3
 const aiSvcList: { id: 'dsh' | 'deepseek-web'; name: string; kindLabel: string }[] = [
@@ -137,12 +160,7 @@ function pickChunkSize(v: number) { ui.setAiChunkSize(v); pushAgent() }
 function pickChunkOverlap(v: number) { ui.setAiChunkOverlap(v); pushAgent() }
 function setEmbedModel(v: string) { ui.setAiEmbedModel(v); pushAgent() }
 function setSchema(patch: Parameters<typeof ui.setAiSchema>[0]) { ui.setAiSchema(patch); pushAgent() }
-// AI 设置三子块页签
-const aiZones: { k: 'boke' | 'website' | 'harness'; t: string; d: string; ic: 'chat' | 'link' | 'kb' }[] = [
-  { k: 'boke', t: 'Boke Agent', d: '温度/工具/Skill/API · 全链路', ic: 'chat' },
-  { k: 'website', t: 'DeepSeek 官网', d: '内嵌 · 扫码登录', ic: 'link' },
-  { k: 'harness', t: 'DeepSeek Harness', d: '连通性 · 插件桥后续', ic: 'kb' },
-]
+// AI 设置三子块页签已上移到中栏顶栏（SettingsTopBar），定义见 settingsTabs.ts 的 AI_TABS。
 // 检索与生成：全流程流水线梗概
 const pipelineStages: { key: string; t: string; done: boolean }[] = [
   { key: 'chunk', t: '切分', done: true },
@@ -379,18 +397,61 @@ async function setAvatarStyle(k: AccountStyle) {
   const ok = await account.save()
   if (ok) ui.toast('边框样式已保存')
 }
-// 初始页「透明度」滑杆回显：未手动调整(-1)时按当前上下文回显默认观感——
-// 有壁纸时玻璃面全透(=100)；无壁纸时按主题默认遮罩浓度（浅色 28% / 深色 26%）
-const heroTransparencyShown = computed(() =>
-  ui.heroTransparency >= 0 ? ui.heroTransparency : (ui.bgImage ? 100 : (ui.theme === 'dark' ? 26 : 28))
-)
 // 滑杆填充比例：让自定义轨道按当前值着色（按 min~max 区间线性计算）
 function rangeStyle(v: number, max = 100, min = 0) {
   const p = ((v - min) / (max - min)) * 100
   return { '--p': Math.max(0, Math.min(100, p)).toFixed(1) + '%' } as Record<string, string>
 }
-function applyKbSide(side: 'bl' | 'br', v: number) {
-  ui.setCol(side, v)
+// 开启某层玻璃时把该层通透度一次性拉到 50%：
+// 通透度滑杆默认停在 90%+（实底观感），直接开玻璃几乎看不出变化，会让用户以为「开关没生效」。
+// 只在「开启」且明显偏实的时候调整一次，之后完全由用户自己控制（不再二次干预）。
+function toggleGlass(layer: 'l2' | 'l3' | 'l4') {
+  if (layer === 'l2') {
+    const on = !ui.fx.l2GlassEnabled
+    ui.setFx({ l2GlassEnabled: on })
+    if (on && ui.l2Opacity > 55) ui.setL2Opacity(50)
+  } else if (layer === 'l3') {
+    const on = !ui.fx.l3GlassEnabled
+    ui.setFx({ l3GlassEnabled: on })
+    if (on && ui.l3Opacity > 55) ui.setL3Opacity(50)
+  } else {
+    const on = !ui.fx.l4GlassEnabled
+    ui.setFx({ l4GlassEnabled: on })
+    if (on && ui.l4Opacity > 55) ui.setL4Opacity(50)
+  }
+}
+
+// ---- 主题方案（第51轮）：保存/应用/删除整套外观快照 ----
+// 交互取舍：点名称即应用（「一键切换」），删除走二次确认；同名保存先询问是否覆盖，
+// 因为「误点一次保存」不该悄悄抹掉一套已经调好的主题。
+const themeName = ref('')
+const activeThemeId = computed(() => ui.savedThemes.find((t) => ui.themeMatches(t))?.id || '')
+function saveThemeNow(overwrite = false) {
+  const r = ui.saveTheme(themeName.value, overwrite)
+  if (r.ok) {
+    themeName.value = ''
+    ui.toast(overwrite ? '已覆盖主题方案' : '已保存主题方案')
+    return
+  }
+  if (r.reason === 'limit') { ui.toast('最多保存 12 套主题，请先删除一套'); return }
+  const nm = themeName.value.trim()
+  cnf.value = {
+    t: '覆盖同名主题',
+    m: `已存在名为「${nm}」的主题方案，确定用当前外观覆盖它？`,
+    danger: true,
+    run: async () => { ui.saveTheme(nm, true); themeName.value = ''; ui.toast('已覆盖主题方案') },
+  }
+}
+function useTheme(id: string) {
+  if (ui.applyTheme(id)) ui.toast('已切换到该主题方案')
+}
+function delTheme(id: string, name: string) {
+  cnf.value = {
+    t: '删除主题方案',
+    m: `确定删除「${name}」？该方案保存的外观配置将一并移除。`,
+    danger: true,
+    run: async () => { ui.deleteTheme(id); ui.toast('已删除主题方案') },
+  }
 }
 // 侧栏组件管理（首页/详情/关于 + 展示页 + 关于页）已拆到 SettingsBlog
 </script>
@@ -400,24 +461,20 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
     <!-- ============ 个性化 ============ -->
     <template v-if="tab === 'personal'">
       <div class="sp-title">个性化</div>
-      <div class="sp-desc">外观、分层玻璃与布局，即改即存。初始页与全局配色联动。</div>
 
-      <div class="sp-block sp-block-grp">
-        <div class="spb-grp">初始页</div>
-        <div class="set-hint">仅作用于博客初始页 Hero 的动效呈现。</div>
-      </div>
-
+      <!-- ===== 初始页 ===== -->
+      <template v-if="ui.personalTab === 'hero'">
       <div class="sp-block">
-        <div class="spb-t">初始页</div>
+        <div class="spb-t">初始页动效</div>
         <div class="set-row"><span class="set-t">动效强度</span><span class="set-v">{{ ui.heroFx }}%</span></div>
         <input class="set-range" type="range" min="0" max="100" :value="ui.heroFx" :style="rangeStyle(ui.heroFx)"
           @input="ui.setHeroFx(Number(($event.target as HTMLInputElement).value))" />
         <div class="set-hint">初始页「数字星球→银河系」的粒子密度。越高越绚烂；深色主题同步增强星轨浓度。</div>
-        <div class="set-row"><span class="set-t">透明度</span><span class="set-v">{{ heroTransparencyShown }}%</span></div>
-        <input class="set-range" type="range" min="0" max="100" :value="heroTransparencyShown"
-          :style="rangeStyle(heroTransparencyShown)"
-          @input="ui.setHeroTransparency(Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-hint">初始页玻璃面的浓淡：越高越透（露出身后的壁纸/页面底色），越低越接近纯色面。此项与图层1/2/3 的调节完全独立。</div>
+        <div class="set-row"><span class="set-t">滚轮灵敏度</span><span class="set-v">{{ ui.heroWheelSens }} px</span></div>
+        <input class="set-range" type="range" min="200" max="2000" step="50" :value="ui.heroWheelSens"
+          :style="rangeStyle(ui.heroWheelSens, 2000, 200)"
+          @input="ui.setHeroWheelSens(Number(($event.target as HTMLInputElement).value))" />
+        <div class="set-hint">滚满整个进入动画所需的滚动距离：数值越小越灵敏（一次滚动就进入得越快）。滚到中途松手即定格在当前进度，点击或回车继续进入，向上滚回顶部即回到初始页。</div>
       </div>
 
       <div class="sp-block">
@@ -455,9 +512,63 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
         <div class="set-hint">按身份分别记忆；进入初始页自动播放，侧栏播放器同步生效。</div>
       </div>
 
-      <div class="sp-block sp-block-grp">
-        <div class="spb-grp">外观与质感</div>
-        <div class="set-hint">配色、字形与背景氛围：作用于博客与知识库的全局观感。</div>
+      <div class="sp-block">
+        <div class="spb-t">引力场与 3D 视角</div>
+        <div class="set-row"><span class="set-t">引力场形状</span>
+          <span class="set-v">{{ ui.fx.fieldShape === 'circle' ? '圆形' : '方形' }}</span></div>
+        <div class="seg">
+          <button v-for="f in fxFieldShapes" :key="f.k" class="seg-btn" :class="{ active: ui.fx.fieldShape === f.k }"
+            @click="ui.setFx({ fieldShape: f.k })">
+            <span class="seg-t">{{ f.t }}</span><small class="seg-d">{{ f.d }}</small>
+          </button>
+        </div>
+        <div class="set-hint">圆形为同心环 + 辐射线，方形为原版网格；两者均自适应画布居中。</div>
+        <div class="set-row">
+          <span class="set-t">边缘渐隐</span>
+          <button class="switch" :class="{ on: ui.fx.fieldEdgeFade === 'on' }"
+            @click="ui.setFx({ fieldEdgeFade: (ui.fx.fieldEdgeFade === 'on' ? 'off' : 'on') as 'on' | 'off' })"><i></i></button>
+        </div>
+        <div class="set-hint">关闭为硬边（原版观感）；开启后场向外围平滑淡出，避免生硬截断。</div>
+        <div class="set-row"><span class="set-t">拖动灵敏度</span><span class="set-v">{{ ui.fx.heroDrag.toFixed(2) }}×</span></div>
+        <input class="set-range" type="range" min="0" max="3" step="0.1" :value="ui.fx.heroDrag"
+          :style="rangeStyle(ui.fx.heroDrag, 3)"
+          @input="ui.setFx({ heroDrag: Number(($event.target as HTMLInputElement).value) })" />
+        <div class="set-hint">左键按住拖动可切换视角（只转视角、不进入首页）；0 即禁用拖动。ctrl + 滚轮调节远近，滚轮 / 单击进入首页。</div>
+        <div class="set-row"><span class="set-t">01 律动强度</span><span class="set-v">{{ ui.fx.heroPulse.toFixed(2) }}</span></div>
+        <input class="set-range" type="range" min="0" max="2" step="0.05" :value="ui.fx.heroPulse"
+          :style="rangeStyle(ui.fx.heroPulse, 2)"
+          @input="ui.setFx({ heroPulse: Number(($event.target as HTMLInputElement).value) })" />
+        <div class="set-hint">「01」数字自身的呼吸律动（来自自身节拍，不接音乐）；0 即完全静止。低质量档自动简化为单层缩放。</div>
+      </div>
+      </template>
+
+      <!-- ===== 显示 ===== -->
+      <template v-else-if="ui.personalTab === 'display'">
+      <div class="sp-block">
+        <div class="spb-t">主题方案</div>
+        <div class="set-hint" style="margin-bottom:8px">
+          把当前整套外观（主题 / 预设风格 / 强调色 / 文字色 / 圆角 / 密度 / 字号 / 主区间距 / 背景 / 四层通透度 / 玻璃 / 文字包边）存成一套方案，一键切换。
+          阅读布局（列宽、博客容量、行号、侧栏组件）不在此列，切主题不会打乱你的阅读位置。
+        </div>
+        <div class="th-save">
+          <input class="th-input" v-model="themeName" maxlength="24" placeholder="主题名称"
+            @keyup.enter="saveThemeNow()" />
+          <button class="btn btn-primary th-save-btn" @click="saveThemeNow()">保存</button>
+        </div>
+        <div v-if="!ui.savedThemes.length" class="set-hint" style="margin-top:8px">
+          还没有保存的主题。先把颜色和质感调到满意，再点「保存」。
+        </div>
+        <div v-else class="th-list">
+          <div v-for="t in ui.savedThemes" :key="t.id" class="th-row" :class="{ active: t.id === activeThemeId }">
+            <button class="th-nm" @click="useTheme(t.id)" :title="'应用「' + t.name + '」'">
+              {{ t.name }}<small v-if="t.id === activeThemeId">当前</small>
+            </button>
+            <button class="btn btn-ghost th-btn" @click="useTheme(t.id)">应用</button>
+            <button class="icon-btn danger" title="删除该主题" @click="delTheme(t.id, t.name)">
+              <Icon name="close" :size="12" />
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="sp-block">
@@ -489,6 +600,33 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
           </button>
         </div>
         <div class="set-hint">控制黑白灰主色调与质感（纸面/墨色/描边/阴影）；强调色独立可调。</div>
+      </div>
+
+      <!-- 文字颜色：仅作者可见（访客的调整一律临时，不提供文字色持久化入口） -->
+      <div v-if="auth.isAuthor" class="sp-block">
+        <div class="spb-t">文字颜色</div>
+        <div class="set-row">
+          <span class="set-t">自定义文字颜色</span>
+          <button class="switch" :class="{ on: ui.textColors.enabled }"
+            @click="ui.setTextColorsEnabled(!ui.textColors.enabled)"><i></i></button>
+        </div>
+        <div class="tc-note">
+          文字颜色与图层通透度、玻璃开关<b>完全无关</b>；按浅色/深色主题分别保存，当前正在编辑「{{ ui.theme === 'dark' ? '深色' : '浅色' }}」。
+        </div>
+        <div class="tc-list" :class="{ off: !ui.textColors.enabled }">
+          <div v-for="t in textTiers" :key="t.k" class="tc-row">
+            <span class="tc-chip" :style="{ background: textColorOf(t.k) }"></span>
+            <span class="tc-nm">{{ t.t }}<small>{{ t.d }}</small></span>
+            <span class="tc-hex">{{ ui.textColors[ui.theme][t.k] || '跟随预设' }}</span>
+            <input class="tc-color" type="color" :value="textColorOf(t.k)" :disabled="!ui.textColors.enabled"
+              @input="onTextColorPick(t.k, $event)" />
+            <button class="icon-btn" title="跟随预设" :disabled="!ui.textColors[ui.theme][t.k]"
+              @click="ui.setTextColor(ui.theme, t.k, '')"><Icon name="close" :size="12" /></button>
+          </div>
+        </div>
+        <div class="set-hint">关闭开关时四档全部回落到当前预设「{{ stylePresets.find(p => p.k === ui.stylePreset)?.t }}」。</div>
+        <button class="btn btn-ghost" style="padding:6px 12px;font-size:12px;margin-top:6px"
+          @click="ui.resetTextColors(ui.theme)">恢复当前主题预设</button>
       </div>
 
       <div class="sp-block">
@@ -537,12 +675,10 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
         </div>
         <div class="set-hint">开启后背景光斑缓慢漂移；关闭后光斑静止。完全素净请将背景风格强弱拉到 0。</div>
       </div>
+      </template>
 
-      <div class="sp-block sp-block-grp">
-        <div class="spb-grp">分层玻璃</div>
-        <div class="set-hint">三层通透度体系：背景壁纸（图层1）→ 内容面（图层2）→ 顶栏（图层3），层级越低越靠后。</div>
-      </div>
-
+      <!-- ===== 图层 ===== -->
+      <template v-else-if="ui.personalTab === 'layer'">
       <div class="sp-block">
         <div class="spb-t">图层1 · 背景壁纸</div>
         <div class="set-row">
@@ -562,73 +698,79 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
         <input class="set-range" type="range" min="0" max="100" :value="ui.bgImageOpacity" :disabled="!ui.bgImage"
           :style="rangeStyle(ui.bgImageOpacity)"
           @input="ui.setBgImageOpacity(Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-row"><span class="set-t">玻璃模糊</span><span class="set-v">{{ ui.bgImage ? ui.bgBlur + 'px' : '—' }}</span></div>
+        <div class="set-row"><span class="set-t">模糊</span><span class="set-v">{{ ui.bgImage ? ui.bgBlur + 'px' : '—' }}</span></div>
         <input class="set-range" type="range" min="0" max="30" :value="ui.bgBlur" :disabled="!ui.bgImage"
           :style="rangeStyle(ui.bgBlur, 30)"
           @input="ui.setBgBlur(Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-hint">图层1 = 背景。上传后即可调节不透明度与玻璃模糊；未上传时使用默认渐变底色。网格/知识库即时可见，博客初始页 Hero 亦透出此壁纸。</div>
+        <div class="set-hint">图层1 = 壁纸。上传后即可调节不透明度与模糊；未上传时使用默认底色。网格/知识库即时可见，博客初始页 Hero 亦透出此壁纸。</div>
       </div>
 
-      <div class="sp-block">
-        <div class="spb-t">图层 · 玻璃效果</div>
-        <div class="seg">
-          <button v-for="g in glassTypes" :key="g.k" class="seg-btn" :class="{ active: ui.glassType === g.k }"
-            @click="ui.setGlassType(g.k)">
-            <span class="seg-t">{{ g.t }}</span>
-            <small class="seg-d">{{ g.d }}</small>
-          </button>
-        </div>
-        <div class="set-hint">玻璃=磨砂通透 / 液态玻璃=更圆润 / 实底=大容器不透明。细节按钮与文字恒为实底。</div>
-      </div>
+      <!-- 四图层归属已由各区块标题与分组位置表达，不再重复一张速查表（第61轮：少讲，让布局说话） -->
 
       <div class="sp-block">
-        <div class="spb-t">图层 · 内容面通透度（图层2）</div>
-        <div class="set-row"><span class="set-t">内容面通透度</span><span class="set-v">{{ ui.l2Opacity }}%</span></div>
-        <input class="set-range" type="range" min="40" max="100" :value="ui.l2Opacity" :style="rangeStyle(ui.l2Opacity, 100, 40)"
+        <div class="spb-t">图层2 · 区域面（顶栏 + 三栏 + 组件卡片）</div>
+        <div class="set-row"><span class="set-t">通透度</span><span class="set-v">{{ ui.l2Opacity }}%</span></div>
+        <input class="set-range" type="range" min="0" max="100" :value="ui.l2Opacity" :style="rangeStyle(ui.l2Opacity, 100, 0)"
           @input="ui.setL2Opacity(Number(($event.target as HTMLInputElement).value))" />
         <div class="set-row"><span class="set-t">淡色相</span><span class="set-v">{{ ui.l2Tint }}%</span></div>
         <input class="set-range" type="range" min="0" max="30" :value="ui.l2Tint" :style="rangeStyle(ui.l2Tint, 30)"
           @input="ui.setL2Tint(Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-hint">内容面（三栏/顶栏等）通透度 + 淡色相；细节恒实底。</div>
+        <div class="set-row">
+          <span class="set-t">区域面模糊</span>
+          <button class="switch" :class="{ on: ui.fx.l2GlassEnabled }"
+            @click="toggleGlass('l2')"><i></i></button>
+        </div>
+        <div class="set-hint">区域面（顶栏 / 三栏区域 / 博客组件卡片）的实底通透度 + 淡色相；开启玻璃后叠加背景模糊，参数三层共用（见下方）。</div>
       </div>
 
       <div class="sp-block">
-        <div class="spb-t">图层 · 顶栏通透度（图层3）</div>
-        <div class="set-row"><span class="set-t">顶栏 / 重点容器通透度</span><span class="set-v">{{ ui.glass }}%</span></div>
-        <input class="set-range" type="range" min="0" max="80" :value="ui.glass" :style="rangeStyle(ui.glass, 80)" :disabled="ui.glassType === 'solid'"
-          @input="ui.setGlass(Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-hint">浮于内容之上、需优先辨识的层（顶栏）；0=全不透明。</div>
-      </div>
-
-      <div class="sp-block sp-block-grp">
-        <div class="spb-grp">知识库布局</div>
-        <div class="set-hint">作者默认，访客不可见。控制知识库三栏舞台的留白与左右栏宽度。</div>
-      </div>
-
-      <div class="sp-block">
-        <div class="spb-t">两侧留白</div>
-        <div class="set-row"><span class="set-t">留白宽度</span><span class="set-v">{{ ui.pad }}px</span></div>
-        <input class="set-range" type="range" min="10" max="190" :value="ui.pad" :style="rangeStyle(ui.pad, 190, 10)"
-          @input="ui.setPad(Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-hint">知识库舞台左右留白（默认 100px）。</div>
+        <div class="spb-t">图层3 · 容器面（卡片内区块 / 按钮底色）</div>
+        <div class="set-row"><span class="set-t">通透度</span><span class="set-v">{{ ui.l3Opacity }}%</span></div>
+        <input class="set-range" type="range" min="0" max="100" :value="ui.l3Opacity" :style="rangeStyle(ui.l3Opacity, 100, 0)"
+          @input="ui.setL3Opacity(Number(($event.target as HTMLInputElement).value))" />
+        <div class="set-row">
+          <span class="set-t">容器玻璃</span>
+          <button class="switch" :class="{ on: ui.fx.l3GlassEnabled }"
+            @click="toggleGlass('l3')"><i></i></button>
+        </div>
+        <div class="set-hint">区域内带容器的部分（列表项、输入框、代码块、填充按钮的底色）。容器数量多、面积小，与区域面共用同一套模糊参数。</div>
       </div>
 
       <div class="sp-block">
-        <div class="spb-t">左右栏宽度</div>
-        <div class="set-row"><span class="set-t">左栏宽度</span><span class="set-v">{{ ui.cols.bl }}px</span></div>
-        <input class="set-range" type="range" min="200" max="420" step="4" :value="ui.cols.bl" :style="rangeStyle(ui.cols.bl, 420, 200)"
-          @input="applyKbSide('bl', Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-row"><span class="set-t">右栏宽度</span><span class="set-v">{{ ui.cols.br }}px</span></div>
-        <input class="set-range" type="range" min="200" max="420" step="4" :value="ui.cols.br" :style="rangeStyle(ui.cols.br, 420, 200)"
-          @input="applyKbSide('br', Number(($event.target as HTMLInputElement).value))" />
-        <div class="set-hint">左栏（记录/收集/LLMwiki 树）与右栏（目录/AI）默认对称 300px，也可在界面直接拖拽调整。</div>
+        <div class="spb-t">图层4 · 浮层（弹窗 / 菜单 / 歌单）</div>
+        <div class="set-row"><span class="set-t">通透度</span><span class="set-v">{{ ui.l4Opacity }}%</span></div>
+        <input class="set-range" type="range" min="0" max="100" :value="ui.l4Opacity" :style="rangeStyle(ui.l4Opacity, 100, 0)"
+          @input="ui.setL4Opacity(Number(($event.target as HTMLInputElement).value))" />
+        <div class="set-row">
+          <span class="set-t">浮层玻璃</span>
+          <button class="switch" :class="{ on: ui.fx.l4GlassEnabled }"
+            @click="toggleGlass('l4')"><i></i></button>
+        </div>
+        <div class="set-hint">所有覆盖性内容（组件弹窗、下拉菜单、左侧歌单浮层）共用同一层的通透度与玻璃开关。</div>
       </div>
+
+      <div class="sp-block">
+        <div class="spb-t">玻璃参数（图层2 / 3 / 4 共用）</div>
+        <div class="set-hint" style="margin-bottom:6px">三层各自开关、共用同一套参数：调一次全体生效。第51轮起玻璃只做「模糊 + 轻微提亮」——原折射管线会把背景拆成红蓝色差，产生彩虹条纹，已整条移除。</div>
+        <template v-if="ui.fx.l2GlassEnabled || ui.fx.l3GlassEnabled || ui.fx.l4GlassEnabled">
+          <div class="set-row"><span class="set-t">模糊</span><span class="set-v">{{ ui.fx.l2GlassBlur }}px</span></div>
+          <input class="set-range" type="range" min="0" max="30" :value="ui.fx.l2GlassBlur"
+            :style="rangeStyle(ui.fx.l2GlassBlur, 30)"
+            @input="ui.setFx({ l2GlassBlur: Number(($event.target as HTMLInputElement).value) })" />
+          <div class="set-row"><span class="set-t">边缘高光</span><span class="set-v">{{ ui.fx.l2GlassSheen.toFixed(2) }}</span></div>
+          <input class="set-range" type="range" min="0" max="1" step="0.05" :value="ui.fx.l2GlassSheen"
+            :style="rangeStyle(ui.fx.l2GlassSheen, 1)"
+            @input="ui.setFx({ l2GlassSheen: Number(($event.target as HTMLInputElement).value) })" />
+        </template>
+        <div v-else class="set-hint">三层玻璃均关闭；打开任一层后此处可统一调参。</div>
+      </div>
+      </template>
+
     </template>
 
     <!-- ============ 账号 ============ -->
     <template v-else-if="tab === 'account'">
       <div class="sp-title">账号</div>
-      <div class="sp-desc">作者编辑名片与用户管理，读者编辑个人资料；密码即时生效。</div>
 
       <!-- 作者：沿用 account.md 名片表单 -->
       <template v-if="auth.isAuthor">
@@ -862,7 +1004,6 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
     <!-- ============ AI 设置（三块竖切：Boke Agent / DeepSeek 官网 / Harness）============ -->
     <template v-else-if="tab === 'ai'">
       <div class="sp-title">AI 设置</div>
-      <div class="sp-desc">BokeAgent · 官网 · Harness 三块。</div>
 
       <!-- 记录右栏「AI 对话」默认服务（原「知识编译」中的默认对话服务，归并至此避免重复） -->
       <div class="sp-block">
@@ -875,14 +1016,6 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
           </button>
         </div>
         <div class="set-hint">记录右栏「AI 对话」打开时默认使用的服务；随时可在对话内通过左上角功能菜单切换。</div>
-      </div>
-
-      <div class="set-subtabs">
-        <button v-for="z in aiZones" :key="z.k" class="set-subtab" :class="{ active: ui.aiZone === z.k }"
-          @click="ui.setAiZone(z.k)">
-          <Icon :name="z.ic" :size="13" /><span class="seg-t">{{ z.t }}</span>
-          <small class="seg-d" style="display:none">{{ z.d }}</small>
-        </button>
       </div>
 
       <!-- ---- Boke Agent ---- -->
@@ -971,6 +1104,11 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
         </div>
       </template>
 
+      <!-- ---- Agent 运维（v2.0 M3）：权限矩阵 / 默认能力 / 记忆上下文 / 预算 / 管理任务 / 活动日志 ---- -->
+      <template v-else-if="ui.aiZone === 'ops'">
+        <AgentOpsZone />
+      </template>
+
       <!-- ---- DeepSeek 官网 ---- -->
       <template v-else-if="ui.aiZone === 'website'">
         <div class="sp-block">
@@ -1026,7 +1164,6 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
     <!-- ============ 检索与生成 ============ -->
     <template v-else-if="tab === 'retrieve'">
       <div class="sp-title">检索与生成</div>
-      <div class="sp-desc">切分→向量化→Query→检索→增强→后处理全流程。绿=已接线。</div>
 
       <!-- 全流程流水线示意图 -->
       <div class="pipe">
@@ -1106,7 +1243,6 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
     <!-- ============ 知识编译 ============ -->
     <template v-else-if="tab === 'compile'">
       <div class="sp-title">知识编译</div>
-      <div class="sp-desc">素材编译进 LLMwiki 的权限、Schema 与切片。</div>
 
       <div class="sp-block">
         <div class="spb-t">写回权限</div>
@@ -1155,11 +1291,25 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
       <SettingsBlog />
     </template>
 
+    <!-- 侧边栏管理（第56轮提级）：内容量远大于其他设置页，独立成一个顶级页签由右侧预览同步展示排序 -->
+    <template v-else-if="tab === 'sidebar'">
+      <SettingsSidebar />
+    </template>
+
       <template v-else-if="tab === 'infra'">
         <InfraSettings />
       </template>
       <template v-else-if="tab === 'eval'">
         <EvalDashboard />
+      </template>
+      <template v-else-if="tab === 'admin'">
+        <SettingsAdmin />
+      </template>
+      <template v-else-if="tab === 'comments'">
+        <SettingsComments />
+      </template>
+      <template v-else-if="tab === 'dashboard'">
+        <SettingsDashboard />
       </template>
 
   </div>
@@ -1167,26 +1317,22 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
 
 <style scoped>
 .set-panel-embed{flex:1;min-width:0;overflow:auto;padding:22px 26px 40px}
-.set-subtabs{display:flex;gap:3px;margin-bottom:16px;padding:4px;border-radius:13px;background:rgba(30,32,50,.05);border:1px solid rgba(30,32,50,.06)}
-.set-subtab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:9px 4px;border-radius:10px;font-size:12.5px;font-weight:700;color:var(--ink-2);background:transparent;border:1px solid transparent;cursor:pointer;transition:all var(--dur-fast);white-space:nowrap}
-.set-subtab svg{width:13px;height:13px}
-.set-subtab:hover{color:var(--ink);background:rgba(30,32,50,.05)}
-.set-subtab.active{background:var(--paper);color:var(--brand);border-color:rgba(94,92,230,.16);box-shadow:0 3px 10px -3px rgba(31,35,60,.25)}
+/* .set-subtabs / .set-subtab 已提到全局（app.css）：三处设置面板共用同一套「滚动置顶」规则 */
 .ava-prev{width:64px;height:64px;border-radius:16px;overflow:hidden;flex-shrink:0;background:conic-gradient(from 210deg,#FF9F0A,#FF375F,#8E7BFF,#5AC8FA,#FF9F0A);padding:3px}
 .ava-prev[data-style="none"]{background:transparent;padding:0}
 .ava-prev[data-style="none"] img,.ava-prev[data-style="none"] .ava-ph{border-radius:16px}
 .ava-prev[data-style="accent"]{background:var(--brand)}
 .ava-prev[data-style="gradient"]{background:linear-gradient(135deg,var(--brand),#FF375F)}
 .ava-prev img,.ava-prev .ava-ph{width:100%;height:100%;border-radius:13px;display:block;object-fit:cover}
-.ava-prev .ava-ph{background:var(--paper);display:grid;place-items:center;font-size:24px;font-weight:800;color:var(--brand)}
-.link-item{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);margin-bottom:8px}
+.ava-prev .ava-ph{background:var(--surface-3);display:grid;place-items:center;font-size:24px;font-weight:800;color:var(--brand)}
+.link-item{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);margin-bottom:8px}
 .link-item .fld{margin:0;min-width:0}
 .link-fld{flex:1}
 .link-fld input{width:100%}
 .link-icon{width:28px;height:28px;border-radius:9px;background:rgba(30,32,50,.06);color:var(--ink-2);display:grid;place-items:center;flex-shrink:0;margin-top:18px}
 .icon-btn.ghost{opacity:.45}
 .icon-btn.ghost:hover{opacity:1}
-.ak-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);transition:border-color var(--dur-fast)}
+.ak-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);transition:border-color var(--dur-fast)}
 .ak-item:hover{border-color:rgba(94,92,230,.3)}
 .ak-bd{flex:1;min-width:0}
 .ak-nm{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink)}
@@ -1195,35 +1341,61 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
 .ak-prov{font-size:10.5px;font-weight:600;color:var(--ink-3);background:rgba(30,32,50,.06);padding:2px 8px;border-radius:99px}
 .ak-mt{font-size:11px;color:var(--ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ak-ops{display:flex;gap:2px;flex-shrink:0}
-.wgt-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.wgt-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3)}
 .wgt-info{flex:1;min-width:0}
 .wgt-nm{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink)}
 .wgt-desc{font-size:11px;color:var(--ink-3);margin-top:3px;line-height:1.5}
 .wgt-ops{display:flex;align-items:center;gap:2px;flex-shrink:0}
-.wgt-slot{border:1px solid rgba(30,32,50,.13);border-radius:7px;font-size:11px;padding:4px 6px;outline:none;background:var(--paper);color:var(--ink-2);margin-right:2px}
+.wgt-slot{border:1px solid rgba(30,32,50,.13);border-radius:7px;font-size:11px;padding:4px 6px;outline:none;background:var(--surface-3);color:var(--ink-2);margin-right:2px}
 .wgt-slot:focus{border-color:var(--brand)}
 .switch.sm{width:34px;height:19px}
 .switch.sm i{width:15px;height:15px}
 .switch.sm.on i{left:17px}
 .wprev-mask{position:fixed;inset:0;background:rgba(15,17,28,.45);z-index:60;display:grid;place-items:center}
-.wprev{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px -18px rgba(0,0,0,.45);padding:16px;min-width:340px;max-width:520px}
+.wprev{background:var(--surface-4);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px -18px rgba(0,0,0,.45);padding:16px;min-width:340px;max-width:520px}
 .wprev-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .wprev-head b{font-size:13.5px}
 .wprev-body.left{width:300px}
 .wprev-body.right{width:320px}
-.sp-about{border:1px solid rgba(30,32,50,.13);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7;outline:none;background:var(--paper);color:var(--ink);resize:vertical;font-family:var(--mono);min-height:150px}
+.sp-about{border:1px solid rgba(30,32,50,.13);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7;outline:none;background:var(--surface-3);color:var(--ink);resize:vertical;font-family:var(--mono);min-height:150px}
 .sp-about:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+/* 文字颜色：一行一档，色块 + 名称 + 当前值 + 取色器 + 回到预设 */
+.tc-note{font-size:11px;line-height:1.65;color:var(--ink-3);margin:6px 0 9px}
+.tc-list{display:flex;flex-direction:column;gap:6px;transition:opacity var(--dur-fast) ease}
+.tc-list.off{opacity:.55}
+.tc-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface-3)}
+.tc-chip{width:18px;height:18px;border-radius:5px;border:1px solid rgba(0,0,0,.12);flex-shrink:0}
+.tc-nm{flex:1;min-width:0;font-size:12px;font-weight:600;color:var(--ink)}
+.tc-nm small{display:block;font-size:10px;font-weight:500;color:var(--ink-3);margin-top:1px}
+.tc-hex{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);white-space:nowrap}
+.tc-color{width:22px;height:22px;padding:0;border:none;border-radius:6px;background:none;cursor:pointer;flex-shrink:0}
+.tc-color:disabled{cursor:not-allowed}
+.tc-color::-webkit-color-swatch-wrapper{padding:0}
+.tc-color::-webkit-color-swatch{border:1px solid rgba(0,0,0,.15);border-radius:6px}
+/* 主题方案（第51轮）：名称输入 + 保存按钮一行；列表点名称即应用，右侧删除 */
+.th-save{display:flex;gap:8px;align-items:center}
+.th-input{flex:1;min-width:0;height:34px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);color:var(--ink);font-size:12.5px;outline:none;transition:border-color var(--dur-fast)}
+.th-input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.th-input::placeholder{color:var(--ink-3)}
+.th-save-btn{height:34px;padding:0 14px;font-size:12.5px;flex-shrink:0}
+.th-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.th-row{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3)}
+.th-row.active{border-color:rgba(94,92,230,.4);box-shadow:0 0 0 3px rgba(94,92,230,.1)}
+.th-nm{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--ink);text-align:left;background:none;border:none;cursor:pointer;padding:2px 0}
+.th-nm:hover{color:var(--brand)}
+.th-nm small{font-size:10px;font-weight:700;color:var(--brand);background:rgba(94,92,230,.12);padding:1px 7px;border-radius:99px}
+.th-btn{padding:4px 11px;font-size:11.5px;flex-shrink:0}
 /* 图层1壁纸预览 */
 .wall-prev{height:90px;border-radius:12px;background-size:cover;background-position:center;border:1px solid var(--line);box-shadow:var(--paper-shadow);margin-top:4px}
 /* 首页精选项目选择 */
 .hp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.hp-card{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper);cursor:pointer;transition:all var(--dur-fast);text-align:left}
+.hp-card{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);cursor:pointer;transition:all var(--dur-fast);text-align:left}
 .hp-card:hover{border-color:rgba(94,92,230,.35)}
 .hp-card.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
 .hp-emo{font-size:17px}
 .hp-nm{font-size:12.5px;font-weight:700;color:var(--ink)}
 /* 展示页项目管理 */
-.sc-project{border:1px solid var(--line);border-radius:13px;background:var(--paper);box-shadow:var(--sh-card);padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:12px}
+.sc-project{border:1px solid var(--line);border-radius:13px;background:var(--surface-3);box-shadow:var(--sh-card);padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:12px}
 .scp-head{display:flex;align-items:center;gap:10px}
 .scp-idx{width:22px;height:22px;border-radius:7px;background:rgba(94,92,230,.12);color:var(--brand);display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0}
 .scp-name{flex:1;min-width:0}
@@ -1237,7 +1409,7 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
 .scp-f-bd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1}
 .scp-f-open{font-size:11.5px;font-weight:700;color:var(--brand);text-decoration:none}
 .scp-f-open:hover{text-decoration:underline}
-.scp-f-dl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:3px 8px;text-decoration:none;max-width:180px}
+.scp-f-dl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);background:var(--surface-3);border:1px solid var(--line);border-radius:7px;padding:3px 8px;text-decoration:none;max-width:180px}
 .scp-f-dl:hover{border-color:var(--brand);color:var(--brand)}
 .dl-nm{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dl-x{font-style:normal;color:#FF375F;font-size:13px;line-height:1;cursor:pointer;margin-left:2px}
@@ -1245,7 +1417,7 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
 .seg-btn .seg-t{display:block;font-size:12px;font-weight:700;color:inherit;line-height:1.2}
 .seg-btn .seg-d{display:block;font-size:9.5px;font-weight:500;color:var(--ink-3);line-height:1.3;margin-top:2px}
 /* AI 设置：服务一览 */
-.ai-svc{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);margin-bottom:8px}
+.ai-svc{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);margin-bottom:8px}
 .ai-svc-dot{width:26px;height:26px;border-radius:8px;flex-shrink:0}
 .ai-svc-bd{min-width:0}
 .ai-svc-t{font-size:13px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px}
@@ -1263,7 +1435,7 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
 .pipe-node.on .pipe-tag{background:var(--mint);color:#fff}
 @media (max-width:1000px){.pipe{grid-template-columns:repeat(3,1fr)}}
 /* DeepSeek Harness 连通性状态 */
-.h-status{display:flex;align-items:center;gap:8px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);margin-bottom:8px}
+.h-status{display:flex;align-items:center;gap:8px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);margin-bottom:8px}
 .h-dot{width:9px;height:9px;border-radius:50%;background:rgba(30,32,50,.16);flex-shrink:0}
 .h-status[data-state="online"]{border-color:rgba(48,209,88,.4)}
 .h-status[data-state="online"] .h-dot{background:var(--mint);box-shadow:0 0 0 3px rgba(48,209,88,.18)}
@@ -1271,7 +1443,7 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
 .h-status[data-state="offline"] .h-dot{background:#FF375F}
 .h-status[data-state="checking"] .h-dot{background:#FF9F0A;animation:pulse 1s infinite}
 .h-txt{font-size:12.5px;font-weight:700;color:var(--ink)}
-.hp-status{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);margin-bottom:8px}
+.hp-status{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);margin-bottom:8px}
 .hp-txt{font-size:12px;font-weight:600;color:var(--ink-2);line-height:1.4}
 .h-dot.ok{background:var(--mint);box-shadow:0 0 0 3px rgba(48,209,88,.18)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}

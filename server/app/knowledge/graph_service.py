@@ -69,16 +69,35 @@ def rebuild() -> dict:
     return _read()
 
 
+_MAX_NODES = 240     # 渲染护栏：超限按度裁剪（按节点数线性增长的前端布局上限）
+
+
+def _cap(nodes: list[dict], edges: list[dict], limit: int = _MAX_NODES) -> dict:
+    """节点上限：超出则按度数（连接数）保留 top-N，并剪掉悬空边。
+
+    度数天然反映「枢纽」——保留高连通节点能最大限度维持图谱可读性，
+    比截断字典序更符合「先看主干」的渐进披露原则。
+    """
+    if len(nodes) <= limit:
+        return {"nodes": nodes, "edges": edges}
+    deg: Counter = Counter()
+    for e in edges:
+        deg[e["source"]] += 1
+        deg[e["target"]] += 1
+    nodes = sorted(nodes, key=lambda n: deg.get(n["id"], 0), reverse=True)[:limit]
+    kept = {n["id"] for n in nodes}
+    edges = [e for e in edges if e["source"] in kept and e["target"] in kept]
+    return {"nodes": nodes, "edges": edges}
+
+
 def _read() -> dict:
     with db.db() as con:
         nodes = con.execute("SELECT id,label,kind FROM graph_nodes").fetchall()
         edges = con.execute("SELECT from_id,to_id,weight FROM graph_edges").fetchall()
-    return {
-        "nodes": [{"id": r["id"], "label": r["label"], "kind": r["kind"], "weight": 1}
-                  for r in nodes],
-        "edges": [{"source": r["from_id"], "target": r["to_id"], "weight": r["weight"]}
-                  for r in edges],
-    }
+    return _cap(
+        [{"id": r["id"], "label": r["label"], "kind": r["kind"], "weight": 1} for r in nodes],
+        [{"source": r["from_id"], "target": r["to_id"], "weight": r["weight"]} for r in edges],
+    )
 
 
 def get() -> dict:
@@ -86,3 +105,29 @@ def get() -> dict:
     if not nodes["nodes"]:
         return rebuild()
     return nodes
+
+
+def domain_view() -> dict:
+    """域折叠视图（P5）：先聚合成**域节点**再渲染，规避条目级图谱的规模爆炸。
+
+    节点 = 活跃域（weight = primary 成员数，代表域规模）；边 = `domain_edges`
+    （跨域标签共现，已在重建时派生）。零 LLM、不新写状态——纯投影。
+    孤立域（无边）也保留为节点，以呈现「尚未连通的域」。
+    """
+    with db.db() as con:
+        domains = con.execute(
+            "SELECT id,name FROM domains WHERE lifecycle='active'").fetchall()
+        counts = con.execute(
+            "SELECT domain_id, COUNT(*) n FROM domain_members WHERE role='primary' "
+            "GROUP BY domain_id").fetchall()
+        edges = con.execute(
+            "SELECT from_domain,to_domain,weight FROM domain_edges").fetchall()
+    weight = {r["domain_id"]: int(r["n"] or 0) for r in counts}
+    nodes = [{"id": r["id"], "label": r["name"], "kind": "domain",
+              "weight": weight.get(r["id"], 0)} for r in domains]
+    return _cap(
+        nodes,
+        [{"source": r["from_domain"], "target": r["to_domain"], "weight": r["weight"]}
+         for r in edges],
+        limit=_MAX_NODES,
+    )

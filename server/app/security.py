@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import cast
 
@@ -50,3 +51,37 @@ def resolve_allowed(path: Path) -> Path:
     if not path_within(p, settings.data_root):
         raise HTTPException(400, "路径超出允许范围（必须在数据根内）")
     return p
+
+
+def client_ip(request: Request) -> str:
+    """取客户端真实 IP：仅当直连方是可信代理时才采信 X-Forwarded-For 最右侧非可信段。
+
+    trusted_proxies 默认为空（直连部署），此时一律用 socket 地址——否则任何人都能
+    伪造 XFF 头绕过限流、污染 ip_hash。反向代理部署时经 BOKE_TRUSTED_PROXIES 显式声明。
+    """
+    direct = request.client.host if request.client else ""
+    if not direct or direct not in settings.trusted_proxies:
+        return direct
+    xff = request.headers.get("x-forwarded-for", "")
+    for part in reversed([p.strip() for p in xff.split(",") if p.strip()]):
+        if part not in settings.trusted_proxies:
+            return part
+    return direct
+
+
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
+
+
+def _header_token(request: Request, name: str) -> str | None:
+    v = request.headers.get(name, "")
+    return v if _TOKEN_RE.match(v) else None
+
+
+def visitor_id(request: Request) -> str | None:
+    """访客匿名标识（前端 localStorage 生成，随 X-Visitor-Id 头传来）；非法则视为无。"""
+    return _header_token(request, "x-visitor-id")
+
+
+def session_id(request: Request) -> str | None:
+    """前端会话标识（sessionStorage），用于 PV 去重。"""
+    return _header_token(request, "x-session-id")

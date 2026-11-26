@@ -38,11 +38,20 @@ class Settings:
     about_path: Path = DATA_ROOT / "about.md"
     # 收集（不是我写的）：扫描目录下的文件，前端按真实文件渲染，不硬编码
     collect_dir: Path = DATA_ROOT / "collect"
+    # 收集归一化产物：原始文件 → LLM 可读 Markdown 的镜像目录。
+    # 单独成目录而不是旁挂 .md：原始文件是事实源且可能被外部工具改写，
+    # 派生层删除后可全量重建，也不会污染收集目录本身。
+    collect_md_dir: Path = DATA_ROOT / "collect_md"
+    # 域（动态涌现）事实源：一域一 MD（frontmatter 承载用户资产：id/name/pinned/谱系）。
+    # 域与文件目录彻底解耦：域只写此目录与条目 frontmatter，绝不改 kb 下的 rel_path。
+    domains_dir: Path = DATA_ROOT / "domains"
     # 初始页背景音乐：音频 + 同名 .lrc 歌词（GET /api/music 扫描清单）
     music_dir: Path = DATA_ROOT / "music"
     # LLMwiki：原始文档 / 整理后词条 / 分块元数据
     llmwiki_raw_dir: Path = DATA_ROOT / "llmwiki" / "raw"
     llmwiki_wiki_dir: Path = DATA_ROOT / "llmwiki" / "wiki"  # Raw→Wiki→Schema 的 wiki 层
+    # 记忆事实源：memory/<scope>/<id>.md（SQLite memory_* 只是派生索引）
+    memory_dir: Path = DATA_ROOT / "memory"
     # SQLite 轻索引（元数据/FTS/图谱/chunk 向量引用）
     sqlite_path: Path = DATA_ROOT / "boke.db"
     # 前端构建产物（生产托管用）
@@ -51,6 +60,8 @@ class Settings:
     # 服务
     host: str = os.environ.get("BOKE_HOST", "127.0.0.1")
     port: int = int(os.environ.get("BOKE_PORT", "8765"))
+    # 在线接口文档（/api/docs、/api/openapi.json）：生产应关闭，避免暴露接口形态
+    docs_enabled: bool = _env_bool("BOKE_DOCS_ENABLED", True)
     # CORS 白名单：默认 "*"（loopback 本地工具且 allow_credentials=False，读面低）。
     # 联网部署（BOKE_HOST=0.0.0.0）时务必用 BOKE_ALLOW_ORIGINS 显式收紧，逗号分隔。
     allow_origins: list[str] = field(
@@ -102,6 +113,19 @@ class Settings:
     eval_set_path: str = os.environ.get("BOKE_EVAL_SET_PATH", "eval/set.json")  # 相对数据根
     eval_dashboard: bool = _env_bool("BOKE_EVAL_DASHBOARD", True)
 
+    # 域发现（动态涌现）：独立触发，与 rebuild/启动**解耦**；默认零 token、可关。
+    #   未装可选聚类依赖时由纯标准库实现接管（has_discovery 恒可用），绝不抛异常。
+    discovery_enabled: bool = _env_bool("BOKE_DISCOVERY_ENABLED", True)
+    discovery_allow_llm: bool = _env_bool("BOKE_DISCOVERY_ALLOW_LLM", False)  # LLM 命名（有成本）默认关
+    discovery_min_docs: int = int(os.environ.get("BOKE_DISCOVERY_MIN_DOCS", "50"))  # 冷启动门槛
+    discovery_min_cluster: int = int(os.environ.get("BOKE_DISCOVERY_MIN_CLUSTER", "3"))
+    discovery_min_cohesion: float = float(os.environ.get("BOKE_DISCOVERY_MIN_COHESION", "0.62"))
+    discovery_assign_tau: float = float(os.environ.get("BOKE_DISCOVERY_ASSIGN_TAU", "0.62"))  # 命中阈值 τ_in
+    discovery_secondary_tau: float = float(os.environ.get("BOKE_DISCOVERY_SECONDARY_TAU", "0.55"))
+    discovery_change_ratio: float = float(os.environ.get("BOKE_DISCOVERY_CHANGE_RATIO", "0.15"))
+    discovery_throttle_sec: int = int(os.environ.get("BOKE_DISCOVERY_THROTTLE", "3600"))  # 触发节流
+    discovery_cooldown_days: int = int(os.environ.get("BOKE_DISCOVERY_COOLDOWN", "7"))  # 建议冷却防振荡
+
     # AI Agent
     # 写回工具（kb_ingest_into_wiki/kb_evict_from_wiki）是否允许实际落地。
     # 默认关闭：未授权时工具只返回提示，不做任何副作用，避免智能体越权写库。
@@ -109,22 +133,43 @@ class Settings:
     # 是否启用 HITL interrupt 权限门（需 agent_allow_write 配合；前端审批面板下期对接）
     agent_hitl: bool = _env_bool("BOKE_AGENT_HITL", False)
 
+    # 评论与互动（批次 B：多用户系统）
+    #   pre = 先审后发（默认，符合「先存→审核→发布」）；post = 先发后审
+    comment_moderation: str = os.environ.get("BOKE_COMMENT_MODERATION", "pre")
+    comment_max_len: int = int(os.environ.get("BOKE_COMMENT_MAX_LEN", "500"))
+    comment_link_max: int = int(os.environ.get("BOKE_COMMENT_LINK_MAX", "2"))
+    comment_edit_window_sec: int = int(os.environ.get("BOKE_COMMENT_EDIT_WINDOW", "300"))
+    comment_rate_per_min: int = int(os.environ.get("BOKE_COMMENT_RATE_MIN", "5"))
+    comment_rate_per_day: int = int(os.environ.get("BOKE_COMMENT_RATE_DAY", "20"))
+
+    # 访问统计（批次 B）：明细可一键关闭，只存哈希与粗粒度信息
+    analytics_enabled: bool = _env_bool("BOKE_ANALYTICS", True)
+    analytics_ip_salt: str = os.environ.get("BOKE_ANALYTICS_SALT", "")  # 空则进程内随机
+    analytics_retention_days: int = int(os.environ.get("BOKE_ANALYTICS_RETENTION", "180"))
+    # 可信反向代理地址（逗号分隔）；仅来自可信代理时才采信 X-Forwarded-For，防伪造绕过限流
+    trusted_proxies: list[str] = field(
+        default_factory=lambda: _env_origins("BOKE_TRUSTED_PROXIES") or [])
+
     def ensure_dirs(self) -> None:
         for p in (
             self.kb_dir,
             self.avatars_dir,
             self.images_dir,
             self.collect_dir,
+            self.collect_md_dir,
+            self.domains_dir,
             self.music_dir,
             self.llmwiki_raw_dir,
             self.llmwiki_wiki_dir,
+            self.memory_dir,
             self.sqlite_path.parent,
         ):
             p.mkdir(parents=True, exist_ok=True)
 
     def factsource_roots(self) -> list[Path]:
         """Git 纳入版本控制的「事实源」根清单（OKF 整库一仓，派生/凭据 excluded）。"""
-        return [self.kb_dir, self.collect_dir, self.llmwiki_raw_dir.parent,
+        return [self.kb_dir, self.collect_dir, self.domains_dir,
+                self.llmwiki_raw_dir.parent, self.memory_dir,
                 self.account_path, self.about_path]
 
 

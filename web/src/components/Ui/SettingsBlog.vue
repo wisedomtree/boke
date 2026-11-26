@@ -1,11 +1,8 @@
-<script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useUiStore, type WidgetItem } from '@/stores/ui'
+﻿<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { useUiStore } from '@/stores/ui'
 import { useShowcaseStore } from '@/stores/showcase'
 import Icon from '@/components/Ui/Icon'
-import WidgetBox from '@/components/widgets/WidgetBox.vue'
-import WidgetConfig from '@/components/widgets/WidgetConfig.vue'
-import { SYSTEM_WIDGETS } from '@/components/widgets/registry'
 import { aboutApi } from '@/api/about'
 
 const ui = useUiStore()
@@ -84,69 +81,19 @@ function rangeStyle(v: number, max = 100, min = 0) {
 }
 
 // ---- 博客配置子标签 ----
-const blogTabs: { k: 'blog' | 'sidebar' | 'showcase' | 'about'; t: string; ic: 'blog' | 'list' | 'eye' | 'doc' }[] = [
-  { k: 'blog', t: '博客', ic: 'blog' },
-  { k: 'sidebar', t: '侧边栏管理', ic: 'list' },
-  { k: 'showcase', t: '展示', ic: 'eye' },
-  { k: 'about', t: '关于', ic: 'doc' },
-]
+// 页签（博客 / 展示 / 关于）已上移到中栏顶栏（SettingsTopBar），定义见 settingsTabs.ts；
+// 侧边栏管理第56轮已提级为顶级设置项（SettingsSidebar.vue）。
 
-// ---- 侧栏组件管理（按页面方案：首页/详情/关于）----
-const wpTabs: { k: 'home' | 'detail' | 'about'; t: string }[] = [
-  { k: 'home', t: '首页' },
-  { k: 'detail', t: '详情' },
-  { k: 'about', t: '关于' },
-]
-const sortedWidgets = () => [...ui.pageWidgets]
-function moveWidget(w: WidgetItem, dir: -1 | 1) {
-  const list = [...ui.pageWidgets]
-  const i = list.findIndex((x) => x.id === w.id)
-  const j = i + dir
-  if (j < 0 || j >= list.length) return
-  const t = list[i].order
-  list[i].order = list[j].order
-  list[j].order = t
-  ui.saveWidgets(list)
+// ---- 知识库舞台（第56轮从「个性化 → 知识库布局」迁入）----
+// 这组参数调的是知识库三栏的几何（留白 + 左右栏宽），与博客三栏同属「布局」语义，
+// 放在博客配置里与博客舞台相邻，用户在同一个页签就能对齐两边的栏宽口径。
+function applyKbSide(side: 'bl' | 'br', v: number) {
+  ui.setCol(side, v)
 }
-function changeWidgetSlot(w: WidgetItem, slot: 'left' | 'right') {
-  w.slot = slot
-  ui.saveWidgets([...ui.pageWidgets])
-}
-const addingWidget = ref(false)
-const customName = ref('')
-const customSlot = ref<'left' | 'right'>('right')
-const addableRegistry = computed(() =>
-  SYSTEM_WIDGETS.filter((d) => !ui.pageWidgets.some((w) => w.id === d.id)))
-function addFromRegistry(d: { id: string; type: 'system' | 'plugin'; title: string; slot: 'left' | 'right'; defaultConfig?: Record<string, unknown> }) {
-  ui.addWidget(d)
-  ui.toast(`已添加组件：${d.title}`)
-  addingWidget.value = false
-}
-function addCustom() {
-  const t = customName.value.trim()
-  if (!t) { ui.toast('请填写组件名称'); return }
-  ui.addWidget({ type: 'plugin', title: t, slot: customSlot.value })
-  customName.value = ''
-  ui.toast(`已添加自定义组件：${t}`)
-  addingWidget.value = false
-}
-function deleteWidget(w: WidgetItem) {
-  ui.removeWidget(w.id)
-  ui.toast(`已移除组件：${w.title}`)
-}
-const wcRefs = ref<Record<string, InstanceType<typeof WidgetConfig> | null>>({})
-function saveWidgetConfig(w: WidgetItem) { wcRefs.value[w.id]?.save() }
-function revertWidgetConfig(w: WidgetItem) { wcRefs.value[w.id]?.revert() }
+
 </script>
 
 <template>
-  <div class="set-subtabs">
-    <button v-for="t in blogTabs" :key="t.k" class="set-subtab" :class="{ active: ui.blogTab === t.k }"
-      @click="ui.setBlogTab(t.k)">
-      <Icon :name="t.ic" :size="13" />{{ t.t }}
-    </button>
-  </div>
-
   <!-- 博客：三栏舞台 -->
   <template v-if="ui.blogTab === 'blog'">
     <div class="sp-block">
@@ -163,13 +110,19 @@ function revertWidgetConfig(w: WidgetItem) { wcRefs.value[w.id]?.revert() }
         @input="applySideW('b_r', Number(($event.target as HTMLInputElement).value))" />
     </div>
 
+    <!-- 知识库舞台（第56轮从「个性化 → 知识库布局」迁入）：留白 + 左右栏宽 -->
     <div class="sp-block">
-      <div class="spb-t">侧栏筛选显隐</div>
-      <div class="set-row"><span class="set-t">分类</span>
-        <button class="switch" :class="{ on: ui.showCats }" @click="ui.setShowCats(!ui.showCats)"><i></i></button></div>
-      <div class="set-row"><span class="set-t">标签</span>
-        <button class="switch" :class="{ on: ui.showTags }" @click="ui.setShowTags(!ui.showTags)"><i></i></button></div>
-      <div class="set-hint">控制博客左栏分类/标签展示；具体条目在「侧边栏管理」中增删、排序。</div>
+      <div class="spb-t">知识库舞台</div>
+      <div class="set-row"><span class="set-t">两侧留白</span><span class="set-v">{{ ui.pad }}px</span></div>
+      <input class="set-range" type="range" min="10" max="190" :value="ui.pad" :style="rangeStyle(ui.pad, 190, 10)"
+        @input="ui.setPad(Number(($event.target as HTMLInputElement).value))" />
+      <div class="set-row"><span class="set-t">左栏宽度</span><span class="set-v">{{ ui.cols.bl }}px</span></div>
+      <input class="set-range" type="range" min="200" max="420" step="4" :value="ui.cols.bl" :style="rangeStyle(ui.cols.bl, 420, 200)"
+        @input="applyKbSide('bl', Number(($event.target as HTMLInputElement).value))" />
+      <div class="set-row"><span class="set-t">右栏宽度</span><span class="set-v">{{ ui.cols.br }}px</span></div>
+      <input class="set-range" type="range" min="200" max="420" step="4" :value="ui.cols.br" :style="rangeStyle(ui.cols.br, 420, 200)"
+        @input="applyKbSide('br', Number(($event.target as HTMLInputElement).value))" />
+      <div class="set-hint">知识库舞台的左右留白（默认 100px）与左右栏宽度（默认对称 300px，也可在界面直接拖拽调整）。</div>
     </div>
 
     <div class="sp-block">
@@ -186,101 +139,7 @@ function revertWidgetConfig(w: WidgetItem) { wcRefs.value[w.id]?.revert() }
         <div v-if="!sc.projects.length" class="set-hint">暂无项目，先在「设置 → 展示」新增项目后即可挑选。</div>
       </div>
     </div>
-
-    <div class="sp-block">
-      <div class="spb-t">文章阅读</div>
-      <div class="set-row"><span class="set-t">显示行号（IDE 式）</span>
-        <button class="switch" :class="{ on: ui.docLineNos }" @click="ui.setDocLines(!ui.docLineNos, ui.docLineStep)"><i></i></button></div>
-      <div class="set-row"><span class="set-t">行号间隔</span><span class="set-v">每 {{ ui.docLineStep }} 行</span></div>
-      <div class="seg">
-        <button v-for="s in [1, 5, 10]" :key="s" class="seg-btn" :class="{ active: ui.docLineStep === s }"
-          @click="ui.setDocLines(true, s)">{{ s }}</button>
-      </div>
-      <div class="set-hint">文章详情与阅读器左侧显示行号（如 IDE），可切换每 1 / 5 / 10 行显示数字。</div>
-    </div>
   </template>
-
-  <!-- 侧边栏管理 -->
-  <template v-else-if="ui.blogTab === 'sidebar'">
-    <div class="set-subtabs" style="margin-bottom:12px">
-      <button v-for="p in wpTabs" :key="p.k" class="set-subtab" :class="{ active: ui.widgetPage === p.k }"
-        @click="ui.setWidgetPage(p.k)">
-        {{ p.t }}
-      </button>
-    </div>
-    <div class="sb-hd">
-      <span class="sb-count">{{ wpTabs.find((p) => p.k === ui.widgetPage)?.t }}页 · 侧边栏组件（{{ ui.pageWidgets.length }}）</span>
-      <div style="display:flex;align-items:center;gap:8px">
-        <span class="sb-hint">右侧按钮调整顺序 / 换栏</span>
-        <button class="btn btn-ghost" style="padding:5px 12px;font-size:12px" @click="addingWidget = !addingWidget">
-          <Icon :name="addingWidget ? 'close' : 'plus'" :size="13" />{{ addingWidget ? '收起' : '添加组件' }}
-        </button>
-      </div>
-    </div>
-    <div class="set-hint" style="margin-bottom:2px">三套页面方案各自独立：首页 / 文章详情 / 关于。每个组件卡片为左右两个独立圆角容器——左侧含操作栏与配置，右侧为真实组件样式与状态；设置页右侧展示该方案在博客中的排序与组合效果。</div>
-
-    <div v-if="addingWidget" class="add-w">
-      <template v-if="addableRegistry.length">
-        <div class="aw-t">从组件库补齐</div>
-        <div class="aw-grid">
-          <button v-for="d in addableRegistry" :key="d.id" class="aw-card" @click="addFromRegistry(d)">
-            <b>{{ d.title }}</b><span>{{ d.desc }}</span>
-          </button>
-        </div>
-      </template>
-      <div class="aw-t">新建自定义组件</div>
-      <div class="aw-custom">
-        <input v-model="customName" style="flex:1;min-width:0" class="ed-mini" placeholder="组件名称，如：友情链接" maxlength="30" />
-        <select v-model="customSlot" class="wgt-slot">
-          <option value="left">左栏</option>
-          <option value="right">右栏</option>
-        </select>
-        <button class="btn btn-primary" style="padding:6px 12px;font-size:12px" @click="addCustom">
-          <Icon name="plus" :size="12" />添加
-        </button>
-      </div>
-      <div class="set-hint">自定义组件以占位卡片呈现，内容与数据可在后续版本接入。</div>
-    </div>
-
-    <div v-for="w in sortedWidgets()" :key="w.id" class="wd-card" :class="{ off: !w.enabled }">
-      <div class="wd-pair" :class="{ dim: !w.enabled }">
-        <div class="wd-pair-config">
-          <div class="wd-head">
-            <div class="wd-nm">
-              <span class="ak-dot" :class="{ on: w.enabled }"></span>{{ w.title }}
-              <span class="ak-prov">{{ w.type === 'plugin' ? '增量' : '系统' }}</span>
-            </div>
-            <div class="wd-ops">
-              <span class="miniset">
-                <button class="btn mini ok" :disabled="!wcRefs[w.id]?.dirty" @click="saveWidgetConfig(w)">保存</button>
-                <button class="btn mini" :disabled="!wcRefs[w.id]?.dirty" @click="revertWidgetConfig(w)">取消</button>
-              </span>
-              <span class="wd-div"></span>
-              <select class="wgt-slot" :value="w.slot"
-                @change="changeWidgetSlot(w, ($event.target as HTMLSelectElement).value as 'left' | 'right')">
-                <option value="left">左栏</option>
-                <option value="right">右栏</option>
-              </select>
-              <button class="icon-btn" title="上移" @click="moveWidget(w, -1)"><Icon name="arrow-back" :size="12" /></button>
-              <button class="icon-btn" title="下移" @click="moveWidget(w, 1)"><Icon name="arrow-r" :size="12" /></button>
-              <button class="icon-btn" title="删除" @click="deleteWidget(w)"><Icon name="close" :size="13" /></button>
-              <button class="switch sm" :class="{ on: w.enabled }" @click="ui.toggleWidget(w.id)"><i></i></button>
-            </div>
-          </div>
-          <div class="wd-config-body">
-            <WidgetConfig :ref="(el: any) => (wcRefs[w.id] = el)" :wid="w" />
-          </div>
-        </div>
-        <div class="wd-pair-show">
-          <div class="widget-c" :style="{ width: (w.slot === 'left' ? ui.cols.b_l : ui.cols.b_r) + 'px' }">
-            <WidgetBox :wid="w" />
-          </div>
-        </div>
-      </div>
-    </div>
-    <div v-if="ui.pageWidgets.length === 0" class="set-hint">该方案暂无组件，点「添加组件」补齐。</div>
-  </template>
-
   <!-- 展示 -->
   <template v-else-if="ui.blogTab === 'showcase'">
     <div class="sp-block">
@@ -364,63 +223,15 @@ function revertWidgetConfig(w: WidgetItem) { wcRefs.value[w.id]?.revert() }
 </template>
 
 <style scoped>
-/* 设置子标签（知识库/博客共用；此处为博客配置） */
-.set-subtabs{display:flex;gap:3px;margin-bottom:16px;padding:4px;border-radius:13px;background:rgba(30,32,50,.05);border:1px solid rgba(30,32,50,.06)}
-.set-subtab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:9px 4px;border-radius:10px;font-size:12.5px;font-weight:700;color:var(--ink-2);background:transparent;border:1px solid transparent;cursor:pointer;transition:all var(--dur-fast);white-space:nowrap}
-.set-subtab svg{width:13px;height:13px}
-.set-subtab:hover{color:var(--ink);background:rgba(30,32,50,.05)}
-.set-subtab.active{background:var(--paper);color:var(--brand);border-color:rgba(94,92,230,.16);box-shadow:0 3px 10px -3px rgba(31,35,60,.25)}
-.sb-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.sb-count{font-size:14px;font-weight:800}
-.sb-hint{font-size:11px;color:var(--ink-3)}
-.wd-card{background:transparent;border:none;box-shadow:none;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
-.wd-card:last-child{border-bottom:none;padding-bottom:0;margin-bottom:0}
-.wd-card.off{opacity:.72}
-.wd-pair{display:grid;grid-template-columns:1fr 1fr;align-items:center;min-width:680px;transition:opacity var(--dur-fast)}
-.wd-pair.dim{opacity:.55}
-.wd-pair-config{border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:var(--paper-shadow);overflow:hidden;display:flex;flex-direction:column;min-width:0;margin-right:14px}
-.wd-head{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(30,32,50,.02)}
-.wd-nm{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink)}
-.wd-ops{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
-.wd-config-body{padding:12px;overflow-y:auto;max-height:420px;display:flex;flex-direction:column;gap:10px}
-.wd-pair-show{display:flex;justify-content:center;padding:4px 0}
-.wd-pair-show :deep(.widget-c){max-width:100%}
-.miniset{display:inline-flex;align-items:center;gap:4px;margin-right:2px}
-.wd-ops .btn.mini{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;font-size:11px;font-weight:700;border-radius:7px;border:1px solid rgba(30,32,50,.14);background:var(--paper);color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast);line-height:1}
-.wd-ops .btn.mini:hover:not(:disabled){color:var(--ink);border-color:rgba(31,35,60,.3)}
-.wd-ops .btn.mini:disabled{opacity:.38;cursor:default}
-.wd-ops .btn.mini.ok{color:#fff;background:var(--brand);border-color:transparent}
-.wd-ops .btn.mini.ok:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 10px -4px rgba(94,92,230,.5)}
-.wd-div{width:1px;height:16px;background:var(--line);margin:0 4px}
-.add-w{border:1px dashed rgba(94,92,230,.35);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:rgba(94,92,230,.035);display:flex;flex-direction:column;gap:10px}
-.aw-t{font-size:11px;font-weight:800;color:var(--ink-3);letter-spacing:.3px}
-.aw-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.aw-card{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);cursor:pointer;transition:all var(--dur-fast)}
-.aw-card b{font-size:12.5px;color:var(--ink)}
-.aw-card span{font-size:10.5px;color:var(--ink-3);line-height:1.45}
-.aw-card:hover{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.1)}
-.aw-custom{display:flex;gap:8px;align-items:center}
-.ed-mini{height:30px;padding:0 10px;border:1px solid rgba(30,32,50,.13);border-radius:8px;font-size:12px;outline:none;background:var(--paper);color:var(--ink)}
-.ed-mini:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
-/* 列表项共享（AK 点/标签） */
-.ak-nm{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink)}
-.ak-dot{width:8px;height:8px;border-radius:50%;background:rgba(30,32,50,.18);flex-shrink:0}
-.ak-dot.on{background:var(--mint);box-shadow:0 0 0 3px rgba(48,209,88,.18)}
-.ak-prov{font-size:10.5px;font-weight:600;color:var(--ink-3);background:rgba(30,32,50,.06);padding:2px 8px;border-radius:99px}
-.wgt-slot{border:1px solid rgba(30,32,50,.13);border-radius:7px;font-size:11px;padding:4px 6px;outline:none;background:var(--paper);color:var(--ink-2);margin-right:2px}
-.wgt-slot:focus{border-color:var(--brand)}
-.switch.sm{width:34px;height:19px}
-.switch.sm i{width:15px;height:15px}
-.switch.sm.on i{left:17px}
-.sp-about{border:1px solid rgba(30,32,50,.13);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7;outline:none;background:var(--paper);color:var(--ink);resize:vertical;font-family:var(--mono);min-height:150px}
+.sp-about{border:1px solid rgba(30,32,50,.13);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7;outline:none;background:var(--surface-3);color:var(--ink);resize:vertical;font-family:var(--mono);min-height:150px}
 .sp-about:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
 .hp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.hp-card{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper);cursor:pointer;transition:all var(--dur-fast);text-align:left}
+.hp-card{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);cursor:pointer;transition:all var(--dur-fast);text-align:left}
 .hp-card:hover{border-color:rgba(94,92,230,.35)}
 .hp-card.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
 .hp-emo{font-size:17px}
 .hp-nm{font-size:12.5px;font-weight:700;color:var(--ink)}
-.sc-project{border:1px solid var(--line);border-radius:13px;background:var(--paper);box-shadow:var(--sh-card);padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:12px}
+.sc-project{border:1px solid var(--line);border-radius:13px;background:var(--surface-3);box-shadow:var(--sh-card);padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:12px}
 .scp-head{display:flex;align-items:center;gap:10px}
 .scp-idx{width:22px;height:22px;border-radius:7px;background:rgba(94,92,230,.12);color:var(--brand);display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0}
 .scp-name{flex:1;min-width:0}
@@ -434,7 +245,7 @@ function revertWidgetConfig(w: WidgetItem) { wcRefs.value[w.id]?.revert() }
 .scp-f-bd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1}
 .scp-f-open{font-size:11.5px;font-weight:700;color:var(--brand);text-decoration:none}
 .scp-f-open:hover{text-decoration:underline}
-.scp-f-dl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:3px 8px;text-decoration:none;max-width:180px}
+.scp-f-dl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);background:var(--surface-3);border:1px solid var(--line);border-radius:7px;padding:3px 8px;text-decoration:none;max-width:180px}
 .scp-f-dl:hover{border-color:var(--brand);color:var(--brand)}
 .dl-nm{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dl-x{font-style:normal;color:#FF375F;font-size:13px;line-height:1;cursor:pointer;margin-left:2px}

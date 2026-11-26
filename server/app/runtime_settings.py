@@ -25,7 +25,14 @@ _KEYS = ("retrieval_mode", "top_k", "min_score", "agent_allow_write",
          "chunker_strategy", "chunker_params",
          "rrf_k", "query_rewrite",
          "ai_web_url", "ai_harness_url", "default_ai_service",
-         "compile_advanced")
+         "compile_advanced",
+         # Agent 运维层（v2.0 M2）：治理开关一律落后端 settings.json
+         "agent_write_policy", "agent_tools_disabled",
+         "agent_memory_enabled", "agent_memory_profile_limit",
+         "agent_context_enabled", "agent_context_max_turns",
+         "agent_context_keep_turns", "agent_context_max_tokens",
+         "agent_max_steps", "agent_max_tokens", "agent_retry_attempts",
+         "agent_activity_retention_days", "agent_management_jobs")
 _overrides: dict[str, object] = {}
 
 
@@ -77,6 +84,33 @@ def get(name: str):
         return {"summary_len": 160, "tags_min": 1, "tags_max": 5,
                 "key_points_min": 3, "key_points_max": 8,
                 "aliases_max": 5, "sections_max": 8}
+    # Agent 运维层默认值：默认 confirm（写操作待用户确认），保证安全边界先于功能
+    if name == "agent_write_policy":
+        return "confirm"
+    if name == "agent_tools_disabled":
+        return []
+    if name == "agent_memory_enabled":
+        return True
+    if name == "agent_memory_profile_limit":
+        return 1800
+    if name == "agent_context_enabled":
+        return True
+    if name == "agent_context_max_turns":
+        return 12
+    if name == "agent_context_keep_turns":
+        return 4
+    if name == "agent_context_max_tokens":
+        return 6000
+    if name == "agent_max_steps":
+        return 6
+    if name == "agent_max_tokens":
+        return 8000
+    if name == "agent_retry_attempts":
+        return 2
+    if name == "agent_activity_retention_days":
+        return 90
+    if name == "agent_management_jobs":
+        return {"collect_digest": True, "kb_inventory": True, "wiki_curate": True}
     return getattr(settings, name)
 
 
@@ -112,5 +146,19 @@ def set(name: str, value) -> None:
     with _LOCK:
         _load()
         _overrides[name] = value
+        _PATH.parent.mkdir(parents=True, exist_ok=True)
+        _PATH.write_text(json.dumps(_overrides, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def set_many(items: dict[str, object]) -> None:
+    """批量写入：一次读 + 一次全量写盘。
+
+    逐键调用 set() 会让保存一次设置触发 9~11 次「读文件 + 全量写回」，批量接口用于消除放大。
+    """
+    if not items:
+        return
+    with _LOCK:
+        _load()
+        _overrides.update(items)
         _PATH.parent.mkdir(parents=True, exist_ok=True)
         _PATH.write_text(json.dumps(_overrides, ensure_ascii=False, indent=2), encoding="utf-8")

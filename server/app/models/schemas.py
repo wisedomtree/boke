@@ -27,6 +27,10 @@ class DocUpsert(BaseModel):
     version: Optional[int] = 1
     folder: str = ""                        # 所属文件夹（空=未分组）
     doc_meta: dict[str, Any] = Field(default_factory=dict)
+    # 动态域（用户意图）：主域名称、从属域名称列表、双向链接（[[标题]] 字符串）
+    domain: str = ""
+    domains: list[str] = []
+    related: list[str] = []
 
 
 class DocOut(BaseModel):
@@ -44,6 +48,9 @@ class DocOut(BaseModel):
     updated_at: str
     folder: str = ""
     doc_meta: dict[str, Any] = Field(default_factory=dict)
+    domain: str = ""
+    domains: list[str] = []
+    related: list[str] = []
 
 
 class DocListItem(BaseModel):
@@ -58,8 +65,12 @@ class DocListItem(BaseModel):
     created_at: str
     updated_at: str
     excerpt: str = ""
+    # 列表项字数：仅在正文已加载时计算（博客公开链路），后台列表不做额外读盘
+    words: int = 0
     folder: str = ""
     cover: str = ""
+    domain: str = ""
+    domains: list[str] = []
 
 
 # ---------- 博客（public 投影） ----------
@@ -118,6 +129,8 @@ class SourceRef(BaseModel):
     source_chunk_id: str = ""
     kind: str = "personal"
     score: float = 0.0
+    # 可信度四级（v2.0 M2）：library=库内原文 / external=外部抓取 / inference=推断 / none=无依据
+    trust: Literal["library", "external", "inference", "none"] = "library"
 
 
 class SearchHit(BaseModel):
@@ -127,6 +140,8 @@ class SearchHit(BaseModel):
     snippet: str
     tags: list[str] = []
     category: str = ""
+    domain: str = ""                       # 条目主域（P4 结果标注）
+    hit_via: str = "keyword"               # keyword|vector|graph（P4 召回来源）
     public: bool = False
     score: float
     source: SourceRef
@@ -148,6 +163,8 @@ class AgentRequest(BaseModel):
     mode: Literal["fast", "balanced", "quality"] | None = None
     skill: SKILL_NAME | None = None       # 显式能力包；缺省按 scope 推导
     stream: bool = True
+    # 本轮能力开关（v2.0 M4）：查库 / 联网 / 工具 / 工作流；缺省按默认值
+    capabilities: dict[str, bool] | None = None
 
 
 class AgentToolCall(BaseModel):
@@ -163,6 +180,9 @@ class AgentAnswer(BaseModel):
     sources: list[SourceRef] = Field(default_factory=list)
     token_usage: dict[str, int] = Field(default_factory=dict)
     mode: str
+    # 可信度三档与降级原因（v2.0 M2）：只增字段，不改既有事件名
+    trust: Literal["high", "medium", "low"] = "medium"
+    degraded_reason: str = ""
 
 
 # ---------- 图谱 ----------
@@ -176,12 +196,89 @@ class GraphNode(BaseModel):
 class GraphEdge(BaseModel):
     source: str
     target: str
-    weight: int = 1
+    weight: float = 1   # 条目级为共现次数（整数）；域折叠视图为标签共现相似度（0~1 浮点）
 
 
 class GraphOut(BaseModel):
     nodes: list[GraphNode]
     edges: list[GraphEdge]
+
+
+# ---------- 动态域（knowledge-system-blueprint v1.0 / P0） ----------
+class DomainOut(BaseModel):
+    """域视图：事实源字段 + 派生统计（members 由 domain_members 聚合）。"""
+    id: str
+    slug: str = ""
+    name: str
+    summary: str = ""
+    color: str = ""
+    icon: str = ""
+    pinned: bool = False
+    parent_id: str | None = None
+    merged_into: str | None = None
+    lifecycle: str = "active"                 # candidate|active|deprecated
+    stability: float = 0.0
+    sort: int = 0
+    created_at: str = ""
+    updated_at: str = ""
+    members: int = 0
+    auto_members: int = 0
+
+
+class DomainIn(BaseModel):
+    """建域请求（用户动作，落 domains/*.md 事实源）。"""
+    name: str = Field(min_length=1, max_length=60)
+    summary: str = Field(default="", max_length=400)
+    color: str = Field(default="", max_length=16)
+    icon: str = Field(default="", max_length=8)
+    pinned: bool = False
+
+
+class DomainPatch(BaseModel):
+    """改域请求（仅显式提供的字段生效；name 变更会重命名文件但 id 不变）。"""
+    name: str | None = Field(default=None, max_length=60)
+    summary: str | None = Field(default=None, max_length=400)
+    color: str | None = Field(default=None, max_length=16)
+    icon: str | None = Field(default=None, max_length=8)
+    pinned: bool | None = None
+    merged_into: str | None = None
+
+
+class DomainAssign(BaseModel):
+    """条目归属设置（写回条目 frontmatter，manual 归属优先于 auto）。"""
+    domain: str = ""                          # 主域名称；"" = 置为未归类
+    domains: list[str] = []                   # 从属域名称
+
+
+class DocDomainRef(BaseModel):
+    """条目的域归属（含置信度与来源，供关联面板展示确定/待定）。"""
+    domain_id: str
+    name: str = ""
+    role: str = "primary"
+    confidence: float = 0.0
+    source: str = "manual"                    # manual|auto
+    color: str = ""
+    icon: str = ""
+
+
+class LinkOut(BaseModel):
+    """入链（backlink）：谁引用了本条目（title=引用方标题，anchor=引用处文本）。"""
+    doc_id: str | None = None
+    title: str = ""
+    anchor: str = ""
+
+
+# ---------- 双向链接（knowledge-system-blueprint v1.0 / P2） ----------
+class OutLinkOut(BaseModel):
+    """出链：本条目引用了谁；`doc_id` 为空即悬空（目标标题尚不存在，属「待创建」）。"""
+    title: str = ""
+    doc_id: str | None = None
+
+
+class DanglingLinkOut(BaseModel):
+    """悬空链汇总：被引用但尚无对应条目的标题（可据此提示「待创建」）。"""
+    title: str = ""
+    count: int = 0
 
 
 # ---------- 账号（account.md 单一事实来源） ----------
@@ -234,10 +331,14 @@ class CollectFile(BaseModel):
     name: str
     format: str
     path: str
+    folder: str = ""                       # 所属文件夹（真实子目录相对路径；空=未归类）
     size: int = 0
     url: str = ""                          # web 类型收藏的原链接
     in_wiki: bool = False                # 索引轨：是否已进入 LLMwiki（就绪词条）
     compiled: bool = False               # 编译轨：是否已生成整理词条
+    # 归一化状态：native=原文即 Markdown / ready=已转换 / missing=待转换 / unsupported
+    md_status: str = ""
+    md_size: int = 0
 
 
 def ts() -> str:

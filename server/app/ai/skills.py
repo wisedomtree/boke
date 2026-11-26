@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
+from .. import runtime_settings
+
 if TYPE_CHECKING:  # 仅类型标注，避免运行时强依赖
     from langchain_core.tools import BaseTool
 
@@ -32,6 +34,75 @@ WRITABLE: dict[str, bool] = {
 
 # 以下工具属于「写回」语义，用于 tool_call 事件上标记 need_approval。
 WRITE_TOOLS: frozenset[str] = frozenset({"kb_ingest_into_wiki", "kb_evict_from_wiki"})
+
+# 工具清单（能力中心的唯一声明处）：只读下发，前端不硬编码。
+TOOL_META: dict[str, dict] = {
+    "kb_search": {"desc": "全库 / 个人层 / LLMwiki 混合检索", "write": False},
+    "wiki_search": {"desc": "仅检索 LLMwiki 增强层", "write": False},
+    "kb_read": {"desc": "读取一篇记录 / 文章的完整正文", "write": False},
+    "wiki_read": {"desc": "读取一篇 LLMwiki 词条", "write": False},
+    "kb_list": {"desc": "列出个人层或 LLMwiki 的概要清单", "write": False},
+    "ledger_status": {"desc": "盘点记录 / 收集是否已进入 LLMwiki", "write": False},
+    "kb_ingest_into_wiki": {"desc": "把一篇记录 / 收集挑选进入 LLMwiki", "write": True},
+    "kb_evict_from_wiki": {"desc": "把一篇文档引入的词条移出 LLMwiki", "write": True},
+}
+
+WORKFLOWS: list[dict] = [
+    {"id": "ask", "name": "知识问答", "desc": "检索 → 阅读 → 基于来源回答", "writable": False},
+    {"id": "digest", "name": "收集归纳", "desc": "读取收集 → 分批摘要 → 主题归并", "writable": True},
+    {"id": "inventory", "name": "入库盘点", "desc": "盘点未入库 / 未编译文档", "writable": False},
+]
+
+WRITE_POLICIES = ("blocked", "confirm", "auto")
+TRUST_RULES: list[dict] = [
+    {"id": "library", "name": "库内来源", "desc": "个人层 / LLMwiki 命中原文，可跳转"},
+    {"id": "external", "name": "外部来源", "desc": "网页 / GitHub 等外部内容，标 URL 与抓取时间，视为不可信输入"},
+    {"id": "inference", "name": "推断", "desc": "模型推断或无来源结论，必须显式标注"},
+    {"id": "none", "name": "无依据", "desc": "未在库内找到，必须声明，不得编造"},
+]
+
+
+def disabled_tools() -> set[str]:
+    raw = runtime_settings.get("agent_tools_disabled")
+    return {str(x) for x in raw} if isinstance(raw, (list, tuple, set)) else set()
+
+
+def write_policy() -> str:
+    policy = str(runtime_settings.get("agent_write_policy") or "confirm")
+    return policy if policy in WRITE_POLICIES else "confirm"
+
+
+def write_allowed() -> bool:
+    """总闸 + 策略共同决定写工具是否进入工具集。"""
+    return bool(runtime_settings.get("agent_allow_write")) and write_policy() != "blocked"
+
+
+# 知识层工具（查库开时才下发）；当前没有联网工具，WEB_TOOLS 预留
+LIBRARY_TOOLS: frozenset[str] = frozenset({
+    "kb_search", "wiki_search", "kb_read", "wiki_read", "kb_list", "ledger_status",
+    *WRITE_TOOLS,
+})
+WEB_TOOLS: frozenset[str] = frozenset()
+
+
+def effective_tool_names(skill: SkillName, caps: dict | None = None) -> list[str]:
+    """按设置 + 本轮能力开关收窄技能已声明的工具子集；收窄不可扩大白名单。"""
+    names = [n for n in SKILL_TOOLS[skill] if n not in disabled_tools()]
+    if not write_allowed():
+        names = [n for n in names if n not in WRITE_TOOLS]
+    if caps is not None:
+        names = [n for n in names if n not in WEB_TOOLS or caps.get("web", False)]
+        if not caps.get("library", True):
+            names = [n for n in names if n not in LIBRARY_TOOLS]
+        if not caps.get("tools", True):
+            names = []
+    return names
+
+
+def needs_approval(tool_name: str) -> bool:
+    """写工具在 confirm 策略下需要用户确认；auto 直接执行；blocked 不会进入工具集。"""
+    return tool_name in WRITE_TOOLS and write_allowed() and write_policy() == "confirm"
+
 
 SKILLS: dict[str, dict] = {
     "general_qa": {
@@ -85,3 +156,27 @@ def build_system_prompt(skill: SkillName) -> str:
 def resolve_tools(tool_names: list[str], all_tools: list["BaseTool"]) -> list["BaseTool"]:
     by_name = {t.name: t for t in all_tools}
     return [by_name[n] for n in tool_names if n in by_name]
+
+
+def capabilities() -> dict:
+    """能力清单（只读下发）：技能 / 工具 / 工作流 / 可信度 / 写策略与默认开关。"""
+    disabled = disabled_tools()
+    tools = [{"id": name, "name": name, "desc": meta["desc"],
+              "write": meta["write"],
+              # 写工具还受总闸与策略约束：本次运行是否真的可用
+              "enabled": name not in disabled and (not meta["write"] or write_allowed())}
+             for name, meta in TOOL_META.items()]
+    skills = [{"id": sid, "desc": meta["desc"],
+               "tools": SKILL_TOOLS[sid], "writable": WRITABLE[sid]}
+              for sid, meta in SKILLS.items()]
+    return {
+        "skills": skills,
+        "tools": tools,
+        "workflows": WORKFLOWS,
+        "trust": TRUST_RULES,
+        "writePolicy": write_policy(),
+        "writePolicies": list(WRITE_POLICIES),
+        "allowWrite": bool(runtime_settings.get("agent_allow_write")),
+        # 默认能力开关（首次进入对话）：查库 + 工具开，联网 / 工作流关
+        "defaultSwitches": {"library": True, "web": False, "tools": True, "workflow": False},
+    }

@@ -1,6 +1,7 @@
 # 密钥与本地配置
 .env
 .env.*
+!.env.example
 
 # 依赖
 node_modules/
@@ -31,6 +32,7 @@ server/devdata/
 # 开发/调试临时文件与截图
 _tmp_*
 _inspect_*
+.trae-html-share-packages/
 reset_admin_tmp.py
 *.log
 web/shots*

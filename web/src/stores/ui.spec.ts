@@ -70,12 +70,19 @@ describe('ui store 双层持久化（作者默认 vs 访客会话）', () => {
 })
 
 describe('ui store 数值钳制', () => {
-  it('setGlass 限制在 0~80', () => {
+  // 第47轮：用户要求「通透度能调到非常透」——下限从 40 放开到 0（0 = 完全透明）
+  it('setL2Opacity / setL3Opacity 限制在 0~100', () => {
     const ui = freshStore()
-    ui.setGlass(120)
-    expect(ui.glass).toBe(80)
-    ui.setGlass(-3)
-    expect(ui.glass).toBe(0)
+    ui.setL2Opacity(120)
+    expect(ui.l2Opacity).toBe(100)
+    ui.setL2Opacity(10)
+    expect(ui.l2Opacity).toBe(10)
+    ui.setL2Opacity(-5)
+    expect(ui.l2Opacity).toBe(0)
+    ui.setL3Opacity(120)
+    expect(ui.l3Opacity).toBe(100)
+    ui.setL3Opacity(10)
+    expect(ui.l3Opacity).toBe(10)
   })
 
   it('setAiTopK 限制在 1~20', () => {
@@ -103,6 +110,71 @@ describe('ui store 检索阈值与写回门控（N10）', () => {
     ui.setAiAllowWrite(true)
     const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null')
     expect(saved.aiAllowWrite).toBe(true)
+  })
+})
+
+describe('ui store 主题方案（第51轮）', () => {
+  it('保存后应用可还原整套外观，且不动阅读布局（列宽）', () => {
+    const ui = freshStore()
+    ui.layer = 'author'
+    ui.setAccent('rose' as Accent)
+    ui.setRadius('lg')
+    ui.setBgStrength(20)
+    const r = ui.saveTheme('夜读')
+    expect(r.ok).toBe(true)
+    expect(ui.themeMatches(ui.savedThemes[0])).toBe(true)
+
+    // 手调几项外观 + 列宽，再应用快照
+    ui.setAccent('sky' as Accent)
+    ui.setRadius('sm')
+    ui.setBgStrength(90)
+    ui.setL2Opacity(20)
+    ui.setCol('bl', 240)
+    expect(ui.themeMatches(ui.savedThemes[0])).toBe(false)
+
+    expect(ui.applyTheme(r.id)).toBe(true)
+    expect(ui.accent).toBe('rose')
+    expect(ui.radius).toBe('lg')
+    expect(ui.bgStrength).toBe(20)
+    expect(ui.l2Opacity).toBe(96)
+    // 列宽不属于「外观快照」：切主题不得打乱阅读布局
+    expect(ui.cols.bl).toBe(240)
+  })
+
+  it('同名保存需 overwrite；超过 12 套拒绝新增', () => {
+    const ui = freshStore()
+    ui.layer = 'author'
+    const first = ui.saveTheme('主题A')
+    expect(first.ok).toBe(true)
+    const dup = ui.saveTheme('主题A')
+    expect(dup.ok).toBe(false)
+    expect(dup.reason).toBe('exists')
+    expect(ui.savedThemes.length).toBe(1)
+    expect(ui.saveTheme('主题A', true).ok).toBe(true)
+    expect(ui.savedThemes.length).toBe(1)
+
+    for (let i = 2; i <= 12; i++) expect(ui.saveTheme(`主题${i}`).ok).toBe(true)
+    expect(ui.savedThemes.length).toBe(12)
+    expect(ui.saveTheme('主题13').reason).toBe('limit')
+  })
+
+  it('restore 丢弃坏条目，字段级非法值回落默认', () => {
+    const ui = freshStore()
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      savedThemes: [
+        { id: 'a', name: '坏快照', snapshot: { theme: '紫色', l2Opacity: 999, glass: { blur: 999 } } },
+        { id: '' },
+        { id: 'b', name: '', snapshot: { theme: 'dark' } },
+      ],
+    }))
+    ui.restore()
+    expect(ui.savedThemes.length).toBe(2)
+    const a = ui.savedThemes[0].snapshot
+    expect(a.theme).toBe('light')
+    expect(a.l2Opacity).toBe(100)
+    expect(a.glass.blur).toBe(30)
+    expect(ui.savedThemes[1].name).toBe('主题 2')
+    expect(ui.savedThemes[1].snapshot.theme).toBe('dark')
   })
 })
 

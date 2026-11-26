@@ -22,13 +22,17 @@ from langchain_core.tools import tool
 from .. import runtime_settings
 from ..models.schemas import SearchHit
 from ..knowledge import llmwiki_service, personal_service, search_service
-from . import wiki_ops
+from . import skills, wiki_ops
 
 _Scope = Literal["unified", "personal", "llmwiki"]
 _WriteSrc = Literal["record", "collect"]
 
 # 当前请求的来源缓冲区（一次性消费，跨请求用 ContextVar 隔离）
 _sources: ContextVar[list[dict[str, Any]]] = ContextVar("boke_agent_sources", default=[])
+
+# confirm 策略下待用户确认的写操作：只排队、不执行，用户拒绝即丢弃（无副作用）
+_pending_writes: ContextVar[list[dict[str, Any]]] = ContextVar("boke_agent_pending_writes",
+                                                               default=[])
 
 
 def _collect_sources() -> list[dict[str, Any]]:
@@ -40,9 +44,29 @@ def _collect_sources() -> list[dict[str, Any]]:
 def reset_sources() -> None:
     """每个请求开始时调用，把当前上下文绑定到一个新的空缓冲区，避免跨请求共享默认列表。"""
     _sources.set([])
+    _pending_writes.set([])
+
+
+def collect_pending_writes() -> list[dict[str, Any]]:
+    buf = _pending_writes.get()
+    _pending_writes.set([])
+    return buf
+
+
+def _trust_of(src: dict[str, Any]) -> str:
+    """来源可信度：外部内容单独标记，避免和库内原文混为一谈。"""
+    st = str(src.get("source_type") or "").lower()
+    kind = str(src.get("kind") or "").lower()
+    if st in ("external", "web", "github", "url") or kind in ("external", "web"):
+        return "external"
+    if st == "inference" or kind == "inference":
+        return "inference"
+    return "library"
 
 
 def emit_sources(rows: list[dict[str, Any]]) -> None:
+    for row in rows:
+        row.setdefault("trust", _trust_of(row))
     _sources.get().extend(rows)
 
 
@@ -138,12 +162,29 @@ async def ledger_status() -> str:
     return "\n".join(lines)
 
 
+def _write_gate(name: str, params: dict[str, Any]) -> str | None:
+    """写工具统一门控：总闸 → 策略 → confirm 排队。返回 None 表示可以执行。"""
+    if not runtime_settings.get("agent_allow_write"):
+        return "未授权：Agent 写回开关未开启，已跳过，未做任何修改。请在设置中显式开启后重试。"
+    if skills.write_policy() == "blocked":
+        return "已阻止：写策略为 blocked，未做任何修改。"
+    if skills.needs_approval(name):
+        queue = _pending_writes.get()
+        # 同一写操作重复调用只排一次：模型重试/多轮推理可能发出完全相同的参数
+        if not any(w["name"] == name and w["params"] == params for w in queue):
+            queue.append({"name": name, "params": params})
+        return "【待确认】已排入确认队列，尚未执行；用户确认后才会写入。"
+    return None
+
+
 @tool
 async def kb_ingest_into_wiki(source_type: _WriteSrc, id: str = "", path: str = "") -> str:
     """把一篇记录(id)或收集(path)按增量挑选进入 LLMwiki（写回，需授权）。"""
-    lines = ["【写回操作】kb_ingest_into_wiki"]
-    if not runtime_settings.get("agent_allow_write"):
-        lines.append("未授权：Agent 写回开关未开启，已跳过，未做任何修改。请在设置中显式开启后重试。")
+    name = "kb_ingest_into_wiki"
+    lines = [f"【写回操作】{name}"]
+    gate = _write_gate(name, {"source_type": source_type, "id": id, "path": path})
+    if gate:
+        lines.append(gate)
         return "\n".join(lines)
     r = wiki_ops.ingest_into_wiki(source_type, id=id, path=path)
     lines.append(f"- {r['message']}" if r.get("message") else f"- ok={r['ok']}")
@@ -157,9 +198,11 @@ async def kb_ingest_into_wiki(source_type: _WriteSrc, id: str = "", path: str = 
 @tool
 async def kb_evict_from_wiki(source_type: _WriteSrc, id: str = "", path: str = "") -> str:
     """把一篇记录(id)或收集(path)引入的词条从 LLMwiki 移除（写回，需授权）。"""
-    lines = ["【写回操作】kb_evict_from_wiki"]
-    if not runtime_settings.get("agent_allow_write"):
-        lines.append("未授权：Agent 写回开关未开启，已跳过，未做任何修改。请在设置中显式开启后重试。")
+    name = "kb_evict_from_wiki"
+    lines = [f"【写回操作】{name}"]
+    gate = _write_gate(name, {"source_type": source_type, "id": id, "path": path})
+    if gate:
+        lines.append(gate)
         return "\n".join(lines)
     r = wiki_ops.evict_from_wiki(source_type, id=id, path=path)
     lines.append(f"- {r['message']}" if r.get("message") else f"- ok={r['ok']}")

@@ -3,6 +3,8 @@ uvicorn[standard]>=0.29
 pydantic>=2.6
 python-frontmatter>=1.1
 python-multipart>=0.0.9
+# PDF 归一化：收集里的 PDF 需要转成 Markdown 才能进入 RAG/图谱
+pypdf>=4.0
 # 可选：真实 embedding / LanceDB 向量库（缺失时回退内置哈希向量，MVP 可离线跑）
 # lancedb>=0.10
 # openai>=1.30

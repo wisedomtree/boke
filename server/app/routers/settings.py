@@ -42,15 +42,17 @@ def get_agent_settings() -> dict:
 def put_agent_settings(body: AgentSettings, _author=Depends(require_author)) -> dict:
     if body.retrieval_mode not in RETRIEVAL_MODES:
         raise HTTPException(status_code=400, detail="retrieval_mode 必须是 fast/balanced/quality")
-    runtime_settings.set("retrieval_mode", body.retrieval_mode)
-    runtime_settings.set("top_k", body.top_k)
-    runtime_settings.set("min_score", body.min_score)
-    runtime_settings.set("agent_allow_write", body.agent_allow_write)
-    runtime_settings.set("temperature", body.temperature)
-    runtime_settings.set("chunk_size", body.chunk_size)
-    runtime_settings.set("chunk_overlap", body.chunk_overlap)
-    runtime_settings.set("embedding_model", body.embedding_model)
-    runtime_settings.set("schema", body.compile_schema)
+    runtime_settings.set_many({
+        "retrieval_mode": body.retrieval_mode,
+        "top_k": body.top_k,
+        "min_score": body.min_score,
+        "agent_allow_write": body.agent_allow_write,
+        "temperature": body.temperature,
+        "chunk_size": body.chunk_size,
+        "chunk_overlap": body.chunk_overlap,
+        "embedding_model": body.embedding_model,
+        "schema": body.compile_schema,
+    })
     return runtime_settings.all()
 
 
@@ -125,7 +127,7 @@ def get_llm_settings() -> dict:
 @router.put("/ai")
 def put_llm_settings(body: LlmKeysSettings, _author=Depends(require_author)) -> dict:
     cleaned = _sanitize_llm_keys(body.llm_keys)
-    runtime_settings.set("llm_keys", cleaned)
+    runtime_settings.set_many({"llm_keys": cleaned})
     active = runtime_settings.llm_config()
     # 变更后让 Agent 熔断器复位/重算（下次调用即用新 Key）
     try:
@@ -143,10 +145,12 @@ def put_infra_settings(body: InfraSettings, _author=Depends(require_author)) -> 
     if body.vector_backend not in VECTOR_BACKENDS:
         raise HTTPException(status_code=400, detail="vector_backend 必须是 bruteforce/sqlite_vec")
     was_enabled = bool(runtime_settings.get("git_enabled"))
-    for name in ("vector_backend", "rebuild_on_startup", "rebuild_batch", "embed_batch_size",
-                 "git_enabled", "git_auto_commit", "git_ignore",
-                 "eval_set_path", "eval_dashboard"):
-        runtime_settings.set(name, getattr(body, name))
+    runtime_settings.set_many({
+        name: getattr(body, name)
+        for name in ("vector_backend", "rebuild_on_startup", "rebuild_batch", "embed_batch_size",
+                     "git_enabled", "git_auto_commit", "git_ignore",
+                     "eval_set_path", "eval_dashboard")
+    })
     # 启用 git 时立即物化仓库并写入 .gitignore（含用户 git_ignore 规则）
     if body.git_enabled and not was_enabled:
         from ..knowledge import git_service
@@ -199,10 +203,12 @@ def put_retrieve_settings(body: RetrieveSettings, _author=Depends(require_author
         raise HTTPException(status_code=400, detail="retrieval_mode 必须是 fast/balanced/quality")
     if body.chunker_strategy not in CHUNKER_IDS:
         raise HTTPException(status_code=400, detail="未知切分策略：" + body.chunker_strategy)
-    for name in ("retrieval_mode", "top_k", "min_score", "rrf_k", "query_rewrite",
-                 "chunker_strategy", "chunker_params", "chunk_size", "chunk_overlap",
-                 "embedding_model", "embed_batch_size"):
-        runtime_settings.set(name, getattr(body, name))
+    runtime_settings.set_many({
+        name: getattr(body, name)
+        for name in ("retrieval_mode", "top_k", "min_score", "rrf_k", "query_rewrite",
+                     "chunker_strategy", "chunker_params", "chunk_size", "chunk_overlap",
+                     "embedding_model", "embed_batch_size")
+    })
     return get_retrieve_settings()
 
 
@@ -243,5 +249,5 @@ def get_compile_settings() -> dict:
 @router.put("/compile")
 def put_compile_settings(body: CompileSettings, _author=Depends(require_author)) -> dict:
     cleaned = _sanitize_compile(body.compile_advanced)
-    runtime_settings.set("compile_advanced", cleaned)
+    runtime_settings.set_many({"compile_advanced": cleaned})
     return {"compile_advanced": cleaned}

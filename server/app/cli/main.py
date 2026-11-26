@@ -37,12 +37,14 @@ def ingest(path: str):
 
 @app.command()
 def rebuild():
-    """从 Markdown 重建轻索引。"""
+    """从 Markdown 重建轻索引（含域/标签/链接派生索引）。"""
     from ..knowledge.personal_service import rebuild_index
     from ..knowledge.graph_service import rebuild as rebuild_graph
+    from ..knowledge import domain_index
     n = rebuild_index()
     rebuild_graph()
-    typer.echo(f"已重建 {n} 条索引与图谱")
+    stats = domain_index.rebuild_all()  # 域派生：事实源 → domains/domain_members/tags/links
+    typer.echo(f"已重建 {n} 条索引与图谱；域派生：{stats}")
 
 
 @app.command()

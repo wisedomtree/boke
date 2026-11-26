@@ -1,0 +1,38 @@
+# Boke 后端 systemd 单元样例
+#
+# 用法：
+#   1) 替换 User/Group/WorkingDirectory/EnvironmentFile 为实际路径；
+#   2) cp deploy/boke.service /etc/systemd/system/boke.service
+#   3) systemctl daemon-reload && systemctl enable --now boke
+#   4) systemctl status boke；日志：journalctl -u boke -f
+#
+# 关键约束：--workers 1 写死。
+#   SQLite 单写者 + 启动增量重建都在进程内，多 worker 会并发重建索引并放大写锁竞争。
+
+[Unit]
+Description=Boke personal knowledge blog (FastAPI)
+After=network.target
+
+[Service]
+Type=simple
+User=boke
+Group=boke
+WorkingDirectory=/srv/boke/server
+EnvironmentFile=/srv/boke/.env
+
+# 只监听回环，HTTPS/静态资源由 nginx 承担
+ExecStart=/srv/boke/server/.venv/bin/python -m uvicorn app.main:app \
+    --host 127.0.0.1 --port 8765 --workers 1 \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1
+
+Restart=always
+RestartSec=3
+# SSE 长连接较多，放宽单进程句柄数
+LimitNOFILE=8192
+
+# 基础加固：不获取新特权、独立临时目录
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

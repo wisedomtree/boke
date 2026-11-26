@@ -1,6 +1,7 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { settingsApi, type InfraSettings } from '@/api/settings'
+import { downloadExport } from '@/api/workbench'
 import { embedApi } from '@/utils/deepseekEmbed'
 import { useUiStore } from '@/stores/ui'
 import Icon from '@/components/Ui/Icon'
@@ -71,6 +72,29 @@ async function copyDataRoot() {
     ui.toast('路径已拷贝')
   }
 }
+
+// 目录级导出：打包事实源 zip（不含 boke.db、媒体与 settings.json）
+const exportScopes = [
+  { k: 'kb', t: '记录 kb/' },
+  { k: 'wiki', t: 'Wiki llmwiki/' },
+  { k: 'domains', t: '动态域 domains/' },
+  { k: 'memory', t: '记忆 memory/' },
+  { k: 'collect', t: '收集 collect/' },
+  { k: 'all', t: '一键导出（全部文本事实源）' },
+]
+const exporting = ref('')
+async function doExport(scope: string) {
+  if (exporting.value) return
+  exporting.value = scope
+  try {
+    await downloadExport(scope)
+    ui.toast('导出已开始下载')
+  } catch (e) {
+    ui.toast((e as Error).message || '导出失败')
+  } finally {
+    exporting.value = ''
+  }
+}
 </script>
 
 <template>
@@ -128,6 +152,17 @@ async function copyDataRoot() {
         <div class="set-hint">评估集是用户维护的 JSON（query + relevant_docs），用于零成本跑 Hit@K/MRR/NDCG。</div>
       </div>
 
+      <div class="spb">
+        <div class="spb-t">导出与备份</div>
+        <div class="set-hint">按目录打包 Markdown 事实源（zip）。不含 boke.db、媒体与 settings.json（含 Key）。</div>
+        <div class="exp-grid">
+          <button v-for="s in exportScopes" :key="s.k" class="btn btn-ghost exp-btn"
+            :disabled="!!exporting" @click="doExport(s.k)">
+            <Icon name="download" :size="14" />{{ exporting === s.k ? '打包中…' : s.t }}
+          </button>
+        </div>
+      </div>
+
       <div class="inf-actions">
         <button class="btn btn-ghost" :disabled="saving" @click="save">
           <Icon name="check" :size="14" />{{ saving ? '保存中…' : '保存设置' }}
@@ -139,11 +174,13 @@ async function copyDataRoot() {
 
 <style scoped>
 .inf-input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:9px;border:1px solid var(--line);
-  background:var(--paper);color:var(--ink);font-size:13px;resize:vertical;outline:none}
+  background:var(--surface-3);color:var(--ink);font-size:13px;resize:vertical;outline:none}
 .inf-input:focus{border-color:var(--brand)}
 .inf-input:disabled{opacity:.5;cursor:not-allowed}
 .dr-path{width:100%;box-sizing:border-box;margin:2px 0 8px;padding:8px 10px;border-radius:9px;border:1px dashed var(--line);
-  background:var(--paper);color:var(--ink-2);font-size:12px;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+  background:var(--surface-3);color:var(--ink-2);font-size:12px;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
 .dr-actions{display:flex;gap:8px;margin-bottom:2px}
 .inf-actions{display:flex;justify-content:flex-end;margin-top:6px}
+.exp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:8px}
+.exp-btn{justify-content:flex-start;font-size:12px}
 </style>

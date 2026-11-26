@@ -1,5 +1,7 @@
 # boke · 知识博客系统 —— 项目现状与功能架构说明书 v1.0
 
+> ⚠️ **历史快照，停止维护（2026-09）**：现行架构与实现说明见 [docs/design/2-architecture/system-architecture_v2.0.md](docs/design/2-architecture/system-architecture_v2.0.md)。本文仅用于历史追溯。
+
 > 本文档基于 2026-09 当前代码库实测梳理，参考 `cankao.md` 的布局与结构组织，目标是「了解现状」：系统是什么、怎么分模块、各模块怎么运转、规模与隐患在哪。
 > 行号引用形如 `registry.ts#L36-46`，均相对 `web/src/` 或 `server/app/`。
 

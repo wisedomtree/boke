@@ -45,12 +45,15 @@ export const useBlogStore = defineStore('blog', {
       })()
       return this._metaInflight
     },
-    async load() {
+    async load(opts?: { silent?: boolean }) {
       const map: Record<string, string | undefined> = {
         '全部': undefined, '文章': 'article', '项目': 'project', '视频': 'video', '音乐': 'music', '链接': 'link',
       }
-      this.loading = true
-      this.err = ''
+      // 第53轮：silent = 保留当前列表继续渲染（不进入 loading 态）。
+      // 中区补间在挂载后的下一帧量「目标矩形」，若此时列表被换成「加载中」小占位，
+      // 面就会先补到一个很矮的矩形，数据到达后再突然长高——静默刷新让已有内容一直撑住高度。
+      if (!opts?.silent) this.loading = true
+      if (!opts?.silent) this.err = ''
       try {
         const r = await blogApi.posts({
           content_type: map[this.filterType],
@@ -67,7 +70,8 @@ export const useBlogStore = defineStore('blog', {
         this.items = []
         this.total = 0
       } finally {
-        this.loading = false
+        // 静默刷新不动 loading 位：否则会提前结束用户触发的另一次真实加载
+        if (!opts?.silent) this.loading = false
       }
     },
     setType(t: string) { this.filterType = t; this.page = 1; this.load() },

@@ -2,12 +2,13 @@
 import { computed } from 'vue'
 import { useBlogStore } from '@/stores/blog'
 import type { DocListItem } from '@/api/types'
+import type { InteractionCount } from '@/api/interactions'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useKbStore } from '@/stores/kb'
 import Icon from '@/components/Ui/Icon'
 
-const props = defineProps<{ post: DocListItem }>()
+const props = defineProps<{ post: DocListItem; stat?: InteractionCount }>()
 const blog = useBlogStore()
 const ui = useUiStore()
 const auth = useAuthStore()
@@ -36,12 +37,21 @@ const emoji: Record<string, string> = {
 // 克制化卡片头：去掉「分类色 × 品牌色」的彩色双色混合，改用单一色相的柔化处理——
 // 深色走「低对比单色洗染 + 白字」，浅色走「低饱和彩纸 + 深字」，整体更简约、降噪
 // T26 需求④：混色比例同步调低（浅 24/12 → 16/8，深 66/40 → 56/34），配合基色降饱和
+// 第51轮（用户第2点）：深色下 56/34 仍是「把高饱和色铺满卡片头」，截图里出现亮蓝/土黄大色块；
+// 降到 12/6 并混入近黑（#12131A / #0B0C11）→ 只留一层可辨的色相倾向，不再是彩块。
+// 且先把分类色与中性灰混到 45%，降低色度：否则 #0A84FF/#FF9F0A 这类高饱和原色即使占比很低
+// 也会在近黑底上显出「脏蓝 / 土黄」，暗色下最不讨喜的正是这一点。
 const grad = computed(() => {
   const base = catGrad[props.post.category] || '#5E5CE6'
   if (ui.theme === 'dark') {
-    return `linear-gradient(135deg, color-mix(in srgb, ${base} 56%, #000), color-mix(in srgb, ${base} 34%, #16172a))`
+    const dim = `color-mix(in srgb, ${base} 45%, #7A8094)`
+    const from = `color-mix(in srgb, ${dim} 12%, #12131A)`
+    const to = `color-mix(in srgb, ${dim} 6%, #0B0C11)`
+    return `linear-gradient(135deg, ${from}, ${to})`
   }
-  return `linear-gradient(135deg, color-mix(in srgb, ${base} 16%, var(--paper)), color-mix(in srgb, ${base} 8%, var(--paper)))`
+  const from = `color-mix(in srgb, ${base} 14%, var(--paper))`
+  const to = `color-mix(in srgb, ${base} 7%, var(--paper))`
+  return `linear-gradient(135deg, ${from}, ${to})`
 })
 const meta = computed(() => props.post.content_type as string)
 const tm = computed(() => typeMeta[props.post.content_type] || typeMeta.article)
@@ -97,6 +107,9 @@ const headStyle = computed(() => {
       <div class="meta">
         <span class="m"><Icon name="calendar" :size="12" />{{ shortDate(post.updated_at) }}</span>
         <span class="m"><Icon name="eye" :size="12" />{{ post.public ? '公开' : '私密' }}</span>
+        <!-- 互动计数（设计 §4.9）：批量接口取回，失败则整体不展示 -->
+        <span v-if="stat" class="m cc-stat"><Icon name="heart" :size="12" />{{ stat.likes }}</span>
+        <span v-if="stat" class="m cc-stat"><Icon name="chat" :size="12" />{{ stat.comments }}</span>
       </div>
     </div>
   </article>
@@ -112,4 +125,6 @@ const headStyle = computed(() => {
 .ccard:hover .cc-edit{opacity:1;transform:none}
 .cc-edit:hover{background:rgba(94,92,230,.85)}
 .cc-times{position:absolute;bottom:9px;right:10px;font-size:10px;font-weight:700;background:rgba(0,0,0,.32);backdrop-filter:blur(6px);padding:2px 8px;border-radius:99px;color:#fff}
+/* 互动计数：与元信息同行，数字用等宽避免跳动 */
+.cc-stat{color:var(--ink-3);font-variant-numeric:tabular-nums}
 </style>

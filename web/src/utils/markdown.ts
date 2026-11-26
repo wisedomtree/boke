@@ -37,6 +37,52 @@ hljs.registerLanguage('markdown', markdown)
 
 let md: MarkdownIt | null = null
 
+// ---- 正文着色（第60轮）----
+// 为什么不直接开 `html:true` 让作者写 <span style="color:…">：
+// ① 现有白名单明确禁 style，放开等于把整篇内容交给 DOMPurify 兜底，风险面变大；
+// ② 任意 hex 在深浅主题下很难同时可读。
+// 这里只放行两套受控语法，输出固定 class，颜色由 CSS 令牌决定（自动适配主题）：
+//   ==文字==        → 荧光高亮（浅底）
+//   {rose|文字}     → 文字着色，颜色名固定 rose/blue/green/amber/gray
+const TEXT_COLORS = ['rose', 'blue', 'green', 'amber', 'gray']
+
+function markRule(state: { src: string; pos: number; posMax: number; push: (type: string, tag: string, nesting: number) => { content: string; attrSet: (k: string, v: string) => void }; pending: string }, silent: boolean) {
+  const { src, pos } = state
+  if (src.charCodeAt(pos) !== 0x3d || src.charCodeAt(pos + 1) !== 0x3d) return false
+  const start = pos + 2
+  const end = src.indexOf('==', start)
+  // 空内容 / 未闭合 / 跨行都不算高亮，避免把正文里的 == 误吞
+  if (end < 0 || end === start) return false
+  if (src.slice(start, end).includes('\n')) return false
+  if (!silent) {
+    const open = state.push('md_hl_open', 'span', 1)
+    open.attrSet('class', 'md-hl')
+    state.push('text', '', 0).content = src.slice(start, end)
+    state.push('md_hl_close', 'span', -1)
+  }
+  state.pos = end + 2
+  return true
+}
+
+function colorRule(state: { src: string; pos: number; posMax: number; push: (type: string, tag: string, nesting: number) => { content: string; attrSet: (k: string, v: string) => void }; pending: string }, silent: boolean) {
+  const { src, pos } = state
+  if (src.charCodeAt(pos) !== 0x7b /* { */) return false
+  const m = /^\{([a-z]{2,6})\|/.exec(src.slice(pos, pos + 8))
+  if (!m || !TEXT_COLORS.includes(m[1])) return false
+  const start = pos + m[0].length
+  const end = src.indexOf('}', start)
+  if (end < 0 || end === start) return false
+  if (src.slice(start, end).includes('\n')) return false
+  if (!silent) {
+    const open = state.push('md_color_open', 'span', 1)
+    open.attrSet('class', `md-c-${m[1]}`)
+    state.push('text', '', 0).content = src.slice(start, end)
+    state.push('md_color_close', 'span', -1)
+  }
+  state.pos = end + 1
+  return true
+}
+
 function getMd(): MarkdownIt {
   if (md) return md
   md = new MarkdownIt({
@@ -52,6 +98,9 @@ function getMd(): MarkdownIt {
       return `<pre><code class="hljs">${md!.utils.escapeHtml(str)}</code></pre>`
     },
   })
+  // 自定义行内语法必须插在默认 `text` 规则之前，否则整段会被当纯文本吞掉
+  md.inline.ruler.before('emphasis', 'md_hl', markRule as never)
+  md.inline.ruler.before('emphasis', 'md_color', colorRule as never)
   // 标题锚点 id（供目录跳转）
   md.renderer.rules.heading_open = (tokens, idx, options, env, self) => {
     const inline = tokens[idx + 1]

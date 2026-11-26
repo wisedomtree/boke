@@ -6,9 +6,10 @@ import shutil
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from pydantic import BaseModel
 
 from ..config import settings
-from ..knowledge import llmwiki_service
+from ..knowledge import fs_folders, llmwiki_service
 from ..models.schemas import CompileReq, WikiIngestResp
 from ..security import require_local_fs, resolve_allowed
 from ..auth import require_author
@@ -34,10 +35,13 @@ def get_wiki_schema() -> dict:
 
 
 @router.post("/ingest", response_model=WikiIngestResp)
-def ingest_files(files: list[UploadFile] = File(...), track: str = "auto",
+def ingest_files(files: list[UploadFile] = File(...), track: str = "auto", folder: str = "",
                  _author=Depends(require_author)):
-    """track 类型覆盖（G7）：auto 自动判定 / compile 强制编译轨 / raw_cut 强制直切。"""
+    """track 类型覆盖（G7）：auto 自动判定 / compile 强制编译轨 / raw_cut 强制直切。
+    folder：目标文件夹（`llmwiki/raw` 下的真实子目录相对路径，空 = 根目录）。"""
     settings.ensure_dirs()
+    dest_dir = fs_folders.resolve_dir(settings.llmwiki_raw_dir, folder)
+    dest_dir.mkdir(parents=True, exist_ok=True)
     accepted, skipped = 0, 0
     items = []
     for f in files:
@@ -46,7 +50,7 @@ def ingest_files(files: list[UploadFile] = File(...), track: str = "auto",
             skipped += 1
             continue
         # 只取 basename，杜绝 `../` 路径穿越写盘到数据根之外
-        dest = resolve_allowed(settings.llmwiki_raw_dir / Path(f.filename or "file").name)
+        dest = resolve_allowed(dest_dir / Path(f.filename or "file").name)
         data = f.file.read(_MAX_UPLOAD + 1)
         if len(data) > _MAX_UPLOAD:
             skipped += 1
@@ -88,6 +92,64 @@ def list_docs():
     return llmwiki_service.list_wiki_docs()
 
 
+# ---- 文件夹（真实子目录）：左栏只展示文件夹，文件在中栏浏览器里查看/排序 ----
+class FolderReq(BaseModel):
+    name: str
+    parent: str = ""
+
+
+class MoveReq(BaseModel):
+    folder: str = ""
+
+
+class RenameFolderReq(BaseModel):
+    path: str
+    name: str
+
+
+@router.get("/folders")
+def list_folders():
+    return llmwiki_service.list_wiki_folders()
+
+
+@router.post("/folders")
+def create_folder(req: FolderReq):
+    try:
+        return llmwiki_service.create_wiki_folder(req.name, req.parent)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/folders/rename")
+def rename_folder(req: RenameFolderReq, _author=Depends(require_author)):
+    """重命名词条文件夹：真实目录改名 + 迁移子树内全部 doc_id（见 service 注释）。"""
+    try:
+        return llmwiki_service.rename_wiki_folder(req.path, req.name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.delete("/folders")
+def delete_folder(path: str):
+    try:
+        llmwiki_service.delete_wiki_folder(path)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@router.post("/docs/{doc_id}/move")
+def move_doc(doc_id: str, req: MoveReq, _author=Depends(require_author)):
+    """把词条原文移入文件夹（真实落盘）；doc_id 会随路径变化，返回新 id。"""
+    try:
+        res = llmwiki_service.move_wiki_doc(doc_id, req.folder)
+    except KeyError:
+        raise HTTPException(404, "词条不存在")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return res
+
+
 @router.post("/docs/{doc_id}/reingest")
 def reingest_doc(doc_id: str, _author=Depends(require_author)):
     """按原文件重新摄入（重新分块+向量化+重写整理词条）。"""
@@ -102,6 +164,15 @@ def doc_detail(doc_id: str):
     """词条详情：原始依据(chunks) + 关联知识(向量近邻) + 置信度占位。"""
     try:
         return llmwiki_service.wiki_detail(doc_id)
+    except KeyError:
+        raise HTTPException(404, "词条不存在")
+
+
+@router.get("/docs/{doc_id}/lineage")
+def doc_lineage(doc_id: str):
+    """词条血缘（P5）：来源类型 + Raw→Wiki 阶段轨迹（由 superseded 派生，不新写状态）。"""
+    try:
+        return llmwiki_service.wiki_lineage(doc_id)
     except KeyError:
         raise HTTPException(404, "词条不存在")
 

@@ -2,38 +2,32 @@
 // 星系音乐播放器（第29轮 n3 重构）：纯 UI 消费者——音频状态与控制全部来自 player store，
 // 本组件不持有 <audio> 也不做实例互斥；hero / 侧栏 widget / 弹出播放器共享同一播放实例。
 // 布局：左侧星系圆盘（GalaxyDisc）+ 其正下方控件行 + 右侧曲目名 / 歌词或 5×5 律动网格 / 响度柱状。
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useUiStore } from '@/stores/ui'
 import { usePlayerStore } from '@/stores/player'
 import Icon from '@/components/Ui/Icon'
 import GalaxyDisc from './GalaxyDisc.vue'
+import LyricsStage from './LyricsStage.vue'
 
 const props = defineProps<{ compact?: boolean; hero?: boolean }>()
 const emit = defineEmits<{ (e: 'change', id: string | number): void }>()
 
 const ui = useUiStore()
 const ps = usePlayerStore()
-const { tracks, cur, loaded, current, playing, vol, mode, lines, curIdx, gridAmp, barAmp, angle, angle2 } = storeToRefs(ps)
+const { tracks, cur, loaded, current, playing, vol, mode, lines, gridAmp, barAmp, angle, angle2 } = storeToRefs(ps)
 
 // 个性化配置（T5.5）：仅初始页（非 compact）受 ui.heroMusic.enabled 门控；侧栏 widget 恒显示
 const musicOn = computed(() => !!props.compact || ui.heroMusic.enabled)
-
-// 3 行歌词窗口：当前行固定居中（第 2 行），前奏期显示开头行；曲目不足 3 行按实际行数
-const lyricRows = computed<{ i: number; text: string }[]>(() => {
-  const ls = lines.value
-  if (!ls.length) return []
-  const i = curIdx.value
-  const start = Math.max(0, Math.min(i < 0 ? 0 : i - 1, ls.length - 3))
-  const rows: { i: number; text: string }[] = []
-  for (let k = start; k < Math.min(start + 3, ls.length); k++) rows.push({ i: k, text: ls[k].text })
-  return rows
-})
 
 // 5×5 网格环距（模板着色用）：0=中心(低音) 1=中环 2=外环(高音)——第29轮需求①频谱已反转
 function ringOf(i: number): number {
   return Math.max(Math.abs(((i / 5) | 0) - 2), Math.abs((i % 5) - 2))
 }
+
+// 音量键展开滑杆（第45轮）：圆盘下方只有两行六键，音量不做常驻滑杆——窄栏里 34px 滑杆几乎不可用；
+// 点「音量」键在下方临时展开一整行滑杆，用完可再点收起。弹窗播放器里仍保留常驻音量条。
+const volOpen = ref(false)
 
 // 通知外部当前曲目（列表高亮）
 watch(cur, (i) => { const tr = tracks.value[i]; if (tr) emit('change', tr.id) })
@@ -56,27 +50,53 @@ defineExpose({ pause: ps.pause, fadeOutAndPause: ps.fadeOutAndPause, select: ps.
   <!-- 个性化开关（T5.5）：侧栏(compact)恒显示；初始页受 ui.heroMusic.enabled 门控 -->
   <template v-if="musicOn">
     <div v-if="tracks.length" class="gp" :class="{ compact, hero }">
-    <!-- 左列：星系视觉主体（点击切换播放/暂停）+ 其正下方播放/暂停按钮（hero 精简模式隐藏整列） -->
-    <div class="gp-disc">
-      <GalaxyDisc v-if="!hero" :angle="angle" :angle2="angle2" :playing="playing"
+    <!-- 左列：星系视觉主体（点击切换播放/暂停）+ 其正下方两行六键（hero 精简模式隐藏整列） -->
+    <div v-if="!hero" class="gp-disc">
+      <GalaxyDisc :angle="angle" :angle2="angle2" :playing="playing"
+        :name="current?.name || '♪'" :artist="current?.artist" :cover="current?.cover"
         @toggle="ps.togglePlay()" />
-      <button v-if="!hero" class="gp-btn gp-play" type="button" :title="playing ? '暂停' : '播放'"
-        @click="ps.togglePlay()">
-        <Icon v-if="!playing" name="play" :size="15" />
-        <span v-else class="gp-pausebars" aria-hidden="true"><i></i><i></i></span>
-      </button>
+      <!-- 上层：上一曲 / 播放暂停 / 下一曲；下层：循环 / 曲目列表 / 音量（第45轮） -->
+      <div class="gp-six">
+        <div class="gp-row">
+          <button class="gp-btn" type="button" title="上一曲" aria-label="上一曲" @click="ps.step(-1)">
+            <Icon name="arrow-back" :size="13" />
+          </button>
+          <button class="gp-btn gp-play" type="button" :title="playing ? '暂停' : '播放'"
+            :aria-label="playing ? '暂停' : '播放'" @click="ps.togglePlay()">
+            <Icon v-if="!playing" name="play" :size="14" />
+            <span v-else class="gp-pausebars" aria-hidden="true"><i></i><i></i></span>
+          </button>
+          <button class="gp-btn" type="button" title="下一曲" aria-label="下一曲" @click="ps.step(1)">
+            <Icon name="arrow-r" :size="13" />
+          </button>
+        </div>
+        <div class="gp-row">
+          <button class="gp-btn" type="button" :class="{ on: mode === 'single' }"
+            :title="mode === 'single' ? '单曲循环（点击切换列表循环）' : '列表循环（点击切换单曲循环）'"
+            @click="ps.toggleMode()">
+            <Icon :name="mode === 'single' ? 'repeat-one' : 'repeat'" :size="13" />
+          </button>
+          <button class="gp-btn" type="button" title="曲目列表 / 播放器面板" aria-label="打开播放器面板"
+            @click="ui.openWidgetPopup('music')"><Icon name="list" :size="13" /></button>
+          <button class="gp-btn" type="button" :class="{ on: volOpen }" title="音量" aria-label="音量"
+            :aria-expanded="volOpen" @click="volOpen = !volOpen"><Icon name="volume" :size="13" /></button>
+        </div>
+        <!-- 音量滑杆：仅在点开音量键时展开（窄栏常驻滑杆不可用） -->
+        <div v-if="volOpen" class="gp-vol-row">
+          <input v-model.number="vol" class="gp-vol" type="range" min="0" max="100" title="音量" aria-label="音量" />
+          <span class="gp-vol-v">{{ vol }}%</span>
+        </div>
+      </div>
     </div>
 
-    <!-- 右列：曲目名 + 歌词/律动网格 + 响度柱状 + 控制行（循环/列表/音量/切歌） -->
+    <!-- 右列：曲目名 + 歌词/律动网格 + 响度柱状（控制键全部在圆盘下方，不再占右列） -->
     <div class="gp-side">
       <div class="gp-meta">
         <span class="gp-name" :title="current?.name">{{ current?.name }}</span>
         <span class="gp-idx">{{ cur + 1 }}/{{ tracks.length }}</span>
       </div>
-      <!-- 有歌词：纯文字固定 3 行垂直布局；纯音乐：5×5 律动网格（中心低音/外围高音，缓慢旋转） -->
-      <div v-if="lines.length" class="gp-lyrics gp-l3">
-        <p v-for="r in lyricRows" :key="r.i" :class="{ on: r.i === curIdx }">{{ r.text }}</p>
-      </div>
+      <!-- 有歌词：复用 LyricsStage（可与弹窗一致的 3·5·7 行窗口 + 自带双语 + 点击定位）；纯音乐：5×5 律动网格 -->
+      <LyricsStage v-if="lines.length" compact class="gp-l3" />
       <div v-else class="gp-grid gp-l3" aria-hidden="true">
         <div class="gp-grid-rotor">
           <!-- T28 需求①：格子内竖起真 3D 柱体（4 侧面 + 顶面盒体，随响度升降） -->
@@ -89,19 +109,6 @@ defineExpose({ pause: ps.pause, fadeOutAndPause: ps.fadeOutAndPause, select: ps.
       <!-- 音频响应柱状：高度∝响度，即时上升、指数缓落 -->
       <div class="gp-bars gp-l3" aria-hidden="true">
         <i v-for="(a, i) in barAmp" :key="i" :style="{ transform: `scaleY(${Math.max(0.03, a).toFixed(3)})` }"></i>
-      </div>
-      <!-- 控制行（hero 精简模式隐藏）：循环/列表/音量/上下一曲，统一置于右侧 -->
-      <div v-if="!hero" class="gp-actions">
-        <button class="gp-btn" type="button"
-          :title="mode === 'single' ? '单曲循环（点击切换列表循环）' : '列表循环（点击切换单曲循环）'"
-          @click="ps.toggleMode()">
-          <Icon :name="mode === 'single' ? 'repeat-one' : 'repeat'" :size="13" />
-        </button>
-        <button class="gp-btn" type="button" title="曲目列表" aria-label="打开播放器面板"
-          @click="ui.openWidgetPopup('music')"><Icon name="list" :size="13" /></button>
-        <button class="gp-btn" type="button" title="上一曲" @click="ps.step(-1)"><Icon name="arrow-back" :size="12" /></button>
-        <button class="gp-btn" type="button" title="下一曲" @click="ps.step(1)"><Icon name="arrow-r" :size="12" /></button>
-        <input v-model.number="vol" class="gp-vol" type="range" min="0" max="100" title="音量" aria-label="音量" />
       </div>
     </div>
   </div>
@@ -120,12 +127,22 @@ defineExpose({ pause: ps.pause, fadeOutAndPause: ps.fadeOutAndPause, select: ps.
 /* 初始页 hero 精简模式：仅右侧面板（曲目名 + 歌词/5×5 + 柱状），无星系圆盘与控件行 */
 .gp.hero{gap:0;--gs:0;width:100%}
 .gp.hero .gp-side{flex:1;min-width:0}
-/* 左列：星系圆盘 + 其正下方播放/暂停（纵向排列，圆盘与按钮居中） */
-.gp-disc{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0}
-/* 播放/暂停主按钮：比功能钮略大、品牌填充，作为左列视觉焦点 */
-.gp-disc .gp-play{width:34px;height:34px;border-radius:50%;flex:none;border-color:color-mix(in srgb,var(--brand) 32%,transparent);
+/* 左列：星系圆盘 + 正下方两行六键（固定为圆盘直径宽，按钮均匀分布） */
+.gp-disc{display:flex;flex-direction:column;align-items:center;gap:9px;width:var(--gs);flex:none;min-width:0}
+.gp-six{display:flex;flex-direction:column;gap:5px;width:100%}
+.gp-row{display:flex;align-items:center;justify-content:center;gap:6px}
+.gp-row .gp-btn{width:30px;height:30px;border-radius:10px}
+/* 播放/暂停主按钮：同尺寸但品牌填充，作为两行六键的视觉中心 */
+.gp-six .gp-play{border-color:color-mix(in srgb,var(--brand) 34%,transparent);
   background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand)}
-.gp-disc .gp-play:hover{background:color-mix(in srgb,var(--brand) 22%,transparent)}
+.gp-six .gp-play:hover{background:color-mix(in srgb,var(--brand) 22%,transparent)}
+/* 激活态（单曲循环 / 音量展开）：仅换色，不改尺寸，避免行内跳动 */
+.gp-btn.on{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 42%,transparent);
+  background:color-mix(in srgb,var(--brand) 10%,transparent)}
+/* 音量滑杆行：占用整列宽，点音量键才出现 */
+.gp-vol-row{display:flex;align-items:center;gap:6px;padding:1px 1px 0}
+.gp-vol{flex:1;min-width:0;height:14px;accent-color:var(--brand);cursor:pointer}
+.gp-vol-v{flex:none;width:28px;text-align:right;font-size:10px;color:var(--ink-3);font-family:var(--mono)}
 
 /* ---- 右侧面板 ---- */
 .gp-side{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -135,13 +152,7 @@ defineExpose({ pause: ps.pause, fadeOutAndPause: ps.fadeOutAndPause, select: ps.
 /* 图层3：歌词 / 律动网格 / 响度柱状统一渲染在组件顶层（z-index:3，与顶栏玻璃层同语义） */
 .gp-l3{position:relative;z-index:3}
 
-/* ---- 歌词：纯文字无背景，固定 3 行垂直布局（上一行/当前行/下一行） ---- */
-.gp-lyrics{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:2px;
-  overflow:hidden;padding:4px 2px}
-.gp-lyrics p{margin:0;font-size:11px;line-height:1.5;color:var(--ink-3);white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;opacity:.72;transition:color var(--dur-mid), opacity var(--dur-mid)}
-.gp-lyrics p.on{color:var(--brand);font-weight:700;opacity:1;
-  text-shadow:0 0 12px color-mix(in srgb, var(--brand) 35%, transparent)}
+/* ---- 歌词：改为复用 LyricsStage（见模板），此处保留 gp-l3 层级语义 ---- */
 
 /* ---- 纯音乐 5×5 律动网格：伪 3D 地面 + 真 3D 立体柱（T28 需求①）----
    rotor preserve-3d；cell 保持平面底座并开放 preserve-3d，柱体盒在 rotor 3D 空间中竖起；
@@ -182,17 +193,12 @@ defineExpose({ pause: ps.pause, fadeOutAndPause: ps.fadeOutAndPause, select: ps.
 .gp-bars i{flex:1;min-width:2px;height:100%;border-radius:1px;transform-origin:bottom;will-change:transform;
   background:linear-gradient(to top, color-mix(in srgb, var(--brand) 26%, transparent), var(--brand))}
 
-/* ---- 右侧控制行：循环/列表/音量/切歌，依次横向排列，音量弹性收缩 ---- */
-.gp-actions{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:nowrap}
+/* ---- 通用功能键：两行六键与音量滑杆共用 ---- */
 .gp-btn{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);
   background:transparent;color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast)}
 .gp-btn:hover{color:var(--brand);border-color:color-mix(in srgb, var(--brand) 40%, transparent)}
-/* 循环按钮：当前模式以强调色提示，hover 亮品牌（repeat 列表循环 / repeat-one 单曲循环） */
-.gp-actions .gp-btn[title*="循环"]{color:var(--ink-2)}
-.gp-actions .gp-btn[title*="循环"]:hover{color:var(--brand)}
 .gp-pausebars{display:flex;gap:3px;align-items:center;justify-content:center}
 .gp-pausebars i{display:block;width:3px;height:11px;border-radius:1.5px;background:currentColor}
-.gp-vol{flex:1 1 46px;min-width:30px;height:14px;accent-color:var(--brand);cursor:pointer}
 
 /* ---- 空 / 加载态 ---- */
 .gp-empty{flex:1;min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
@@ -200,10 +206,7 @@ defineExpose({ pause: ps.pause, fadeOutAndPause: ps.fadeOutAndPause, select: ps.
 
 /* 紧凑模式（侧栏 widget）：缩小字号与留白 */
 .gp.compact .gp-name{font-size:11.5px}
-.gp.compact .gp-lyrics p{font-size:10.5px}
 .gp.compact .gp-grid-rotor{width:min(78%,84px);gap:3px;--hd:4px}
 .gp.compact .gp-bars{height:12px}
-.gp.compact .gp-actions{gap:4px}
-.gp.compact .gp-btn{width:22px;height:22px;border-radius:7px}
-.gp.compact .gp-vol{flex-basis:34px}
+.gp.compact .gp-row .gp-btn{width:28px;height:28px;border-radius:9px}
 </style>

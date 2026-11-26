@@ -318,6 +318,22 @@ def require_author(user: dict[str, str] = Depends(require_auth)) -> dict[str, st
     return user
 
 
+# 查询令牌变体：<audio>/<img> 这类由浏览器原生发起的请求无法携带 Authorization 头，
+# 故允许把令牌放查询参数 t；仅用于流式/媒体类只读接口，语义与 require_author 完全一致。
+def current_user_qs(request: Request) -> dict[str, str] | None:
+    """从查询参数 t 解析当前用户（未登录返回 None）。"""
+    return _get_user_by_token(request.query_params.get("t"))
+
+
+def require_author_qs(user: dict[str, str] | None = Depends(current_user_qs)) -> dict[str, str]:
+    """写权限依赖（查询令牌版）：仅 author 通过。"""
+    if not user:
+        raise HTTPException(401, "请先登录以访问知识库")
+    if user["role"] != "author":
+        raise HTTPException(403, "仅作者可执行此操作")
+    return user
+
+
 def scope_guard(user: dict[str, str] | None, scope: str) -> str:
     """检索接口门禁：公开范围（博客）放行；知识库私域仅作者（reader/访客均拒）。"""
     if scope in PUBLIC_SCOPES:

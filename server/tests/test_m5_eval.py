@@ -143,6 +143,41 @@ def test_eval_api_endpoints(tmp_path):
         assert rs.status_code == 200 and rs.json()["configured"] is False    # 数据根内相对路径
 
 
+# ---------- P0：评估集引导生成 / 分层运行 / 延迟与 trace ----------
+
+def test_eval_bootstrap_then_run(tmp_path):
+    with _fresh_client(tmp_path) as c:
+        h = _auth(c)
+        c.get("/api/health")
+        # 先造一篇个人层文档，保证语料非空
+        c.post("/api/kb/docs", headers=h, json={
+            "title": "苹果种植笔记", "kind": "note", "category": "生活",
+            "content": "# 苹果\n\n苹果的种植与营养、储存方法。", "tags": ["水果", "种植"],
+        })
+        b = c.post("/api/eval/eval-set/bootstrap", headers=h, json={"target": 20})
+        assert b.status_code == 200
+        body = b.json()
+        assert body["written"] is True and body["queries"] >= 1
+        assert body["gap_to_target"] >= 0 and "by_layer" in body
+
+        info = c.get("/api/eval/eval-set", headers=h).json()
+        assert info["configured"] is True and info["queries"] == body["queries"]
+        assert info["target"] == 120 and "gap_to_target" in info
+
+        run = c.post("/api/eval/run", headers=h,
+                     json={"retrievers": ["production"], "trace": True}).json()
+        assert run["evaluated"] is True and run["queries"] >= 1
+        assert "production" in run["per_retriever"]
+        # 新指标与延迟字段齐全
+        assert "recall@10" in run["per_retriever"]["production"]
+        assert "p95" in run["latency_ms"]["production"]
+        assert run["trace"] and "hits" in run["trace"][0]
+
+        # 已存在时默认不覆盖，避免冲掉人工标注
+        again = c.post("/api/eval/eval-set/bootstrap", headers=h, json={"target": 20}).json()
+        assert again["written"] is False
+
+
 def test_infra_settings_partitions(tmp_path):
     with _fresh_client(tmp_path) as c:
         h = _auth(c)
