@@ -16,9 +16,9 @@
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第89轮 | ADR-84 | **Agent 系统架构 v2.0**：在七层基础上补齐感知/决策/执行/记忆/学习全生命周期、模块职责、HTTP/SSE/工具/技能/错误码契约、异常与降级矩阵、性能/扩展/测试/部署；v1.0 草稿归档。P0 仍先补 trace/会话/路由/Prompt/结构化/prompt_guard |
 | 第88轮 | ADR-83 | **Agent 企业级七层架构适配**：新增设计稿，逐层映射现状/目标/边界；核心取舍是进程内 ModelRouter + Prompt Registry + 结构化输出、会话与运行落库、trace/metrics/prompt_guard 优先；MCP/开放 API/IM 放 P2；不引入网关、多 Agent、外部向量库、Redis/PG、默认沙箱 |
 | 第87轮 | ADR-82 | **文档状态与代码对齐**：确认未开发清单（P2 主体、sqlite_vec、M6 趋势/网页、DSH、web_search、Electron、Knowledge Evolution P2–P4、服务端多轮会话/技能选择/附件）；把已实现的 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 从「待实施」改为已完成；工作台趋势/网页按 UI 判未完成；验收清单重写为当前事实（239/84、README/.env、缓存分级） |
-| 第86轮 | ADR-81 | **docs 目录整理**：删除 12 项过期/重复/生成物（旧架构、旧快照、已落地设计稿、archify 2.7MB、审计 HTML）；历史 change/review/阶段报告移入 `docs/process/archive/`，已落地设计稿移入 `docs/archive/design/`；部署路线图归入 2-architecture、showcase 归入 4-frontend、导览归入 guide；重写 `docs/process/INDEX.md` 并修正引用 |
 
 > 完整列表与状态见 `03-决策记录.md`。
 
@@ -32,6 +32,7 @@
 - 架构权威：[system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/system-architecture_v2.0.md)（V2.0 现行：分层/职责边界/数据流/部署/技术栈实测 + 前端升级计划）
 - 历史架构：旧版 v1.0 选型稿、2026-09 现状快照、项目快照已于 2026-11-27 删除（见 Git 历史）；结论以 `03-决策记录.md` 为准
 - 跨系统理解框架：[project-comprehension-framework_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/project-comprehension-framework_v1.0.md)（知识库 / AI / 工作台 / 组件 / 个性化 + 设置横切；**§1.1 是目录结构地图，按职责找文件夹 / 新文件归属 / 生成物清单**；先读这份再定位模块）
+- Agent 总架构：[agent-system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/5-backend/agent-system-architecture_v2.0.md)（七层 + 感知/决策/执行/记忆/学习；接口/异常/性能/测试/部署/P0–P3）
 - 动效与间距规范：[motion-design.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/motion-design.md)（v2.0：两大曲线 + 四档时长 + 全量动画清单 + 三栏进入分工 + `.mid-face` / `.mid-body` 铁律 + 自查清单）
 - 设置面板与导航：[SettingsNav.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsNav.vue) → 子页签唯一来源 [settingsTabs.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/settingsTabs.ts) + 顶栏 [SettingsTopBar.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsTopBar.vue)
 - 数据后台：[admin.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/admin.py) + [table_registry.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/table_registry.py)（新增可管表只改注册表）+ [SettingsAdmin.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsAdmin.vue)
@@ -54,3 +55,4 @@
 | 第86轮 | 2026-11-27 | docs 目录整理：删除 12 项过期/重复/生成物；11 份历史过程记录移入 `docs/process/archive/`；3 份已落地设计稿移入 `docs/archive/`；部署路线图、showcase、导览按分层归位；重写 `docs/process/INDEX.md` 并修正现行文档引用 | `work-log.md` 保留旧路径（历史日志，不回改） |
 | 第87轮 | 2026-11-27 | 文档状态与代码对齐：确认未开发清单；把 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 改为已完成；工作台趋势/网页按 UI 判未完成；验收清单/部署路线图/知识框架/P2 计划状态真实化 | P2 主体仍未启动；Knowledge Evolution P2–P4 未启动 |
 | 第88轮 | 2026-11-27 | 新增 Agent 企业级七层架构适配设计稿；明确 P0 先补 trace/会话/模型路由/Prompt 注册表/结构化输出/prompt_guard；MCP、开放 API、IM 后置；不引入网关/多 Agent/外部向量库/Redis/PG/默认沙箱 | 设计稿待评审；实施尚未开始 |
+| 第89轮 | 2026-11-27 | 升级为 Agent 系统架构 v2.0：补齐感知/决策/执行/记忆/学习生命周期、模块职责、HTTP/SSE/工具/技能/错误码契约、五条数据流、异常与重试/降级矩阵、性能/扩展/测试/部署/P0–P3；v1.0 归档 | 设计稿待评审；P0 尚未实施 |

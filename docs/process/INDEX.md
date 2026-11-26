@@ -18,7 +18,7 @@
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p2-plan.md` | v1.0：P2 开发计划；**未启动**（仅 P2-2 索引已预置） |
 | 2026-11-24 | 阶段任务卡 | `stage-20261124-workbench-plan.md` | **v2.1 现行**：M0–M5 已完成，M6 暂缓，M7 回归完成（pytest 239 / vitest 84） |
 | 2026-08-31 | AI Agent 设计 | `../design/5-backend/ai-agent-design_v1.0.md` | V1.3 现行；§12 Agent 运维 M1–M5 已实施 |
-| 2026-11-27 | Agent 工程架构 | `../design/5-backend/agent-engineering-architecture_v1.0.md` | V1.0 设计稿（待评审）：企业级七层适配（模型 / 能力 / 记忆知识 / 编排 / 治理 / 存储 / 接入），含现状、目标、边界与 P0–P3 |
+| 2026-11-27 | Agent 系统架构 | `../design/5-backend/agent-system-architecture_v2.0.md` | **V2.0 现行设计稿**：七层 + 全生命周期（感知/决策/执行/记忆/学习）、模块职责、接口/SSE/工具/技能契约、异常/性能/扩展、P0–P3、测试与部署 |
 | 2026-08-29 | 页面设计 | `../design/1-product/pages-design-v1.0.md` | V1.3 已定稿 |
 | 2026-10-09 | 架构设计 | `../design/6-improvement/multi-user-and-polish-design_v0.3.md` | 批次 A/B 均已实施（2026-11-27 按代码复核） |
 | 2026-11-19 | 前端设计 | `../design/4-frontend/knowledge-base-design_v1.1.md` | v1.1 现行（知识库定位 / 信息架构 / 三条流水线 / Agent 能力矩阵） |
@@ -45,6 +45,7 @@
 | `../archive/requirements-knowledge-plugin-v1.md` | 被 `requirements-boke-v2.0.md` 取代 |
 | `../archive/design/knowledge-dual-track-pipeline_v0.1.md` | v0.3 已实施 |
 | `../archive/design/music-visual-effects-design_v0.5.md` | ADR-36 ~ ADR-45 已实施 |
+| `../archive/design/agent-engineering-architecture_v1.0.md` | 被 `agent-system-architecture_v2.0.md` 取代 |
 | `archive/req-alignment-2026-08-28-kb-blog.md` | 早期需求对齐，被 V2.0 需求基线取代 |
 | `archive/change-*.md`（6 份） | 一次性变更记录 |
 | `archive/review-*.md`（2 份） | 历史评审报告 |
