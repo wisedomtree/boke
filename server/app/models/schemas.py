@@ -158,7 +158,8 @@ SKILL_NAME = Literal["general_qa", "wiki_maintain", "summarize", "writing"]
 
 
 class AgentRequest(BaseModel):
-    query: str
+    # 输入边界在入口校验：空问题/超长问题直接 422，不进入 Agent 循环
+    query: str = Field(min_length=1, max_length=4000)
     scope: Literal["unified", "personal", "llmwiki"] = "unified"
     mode: Literal["fast", "balanced", "quality"] | None = None
     skill: SKILL_NAME | None = None       # 显式能力包；缺省按 scope 推导

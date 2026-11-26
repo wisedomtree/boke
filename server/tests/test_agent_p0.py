@@ -192,6 +192,20 @@ def test_structured_output_parses_and_repairs(tmp_path, monkeypatch):
         assert out.title == "修好了" and calls["n"] == 2
 
 
+def test_agent_input_validation_and_input_error_class(tmp_path):
+    with _fresh_client(tmp_path) as c:
+        c.get("/api/health")
+        h = _auth(c)
+        # 空问题/超长问题在入口即被拒（422），不进入 Agent 循环
+        assert c.post("/api/agent/ask", json={"query": ""}, headers=h).status_code == 422
+        assert c.post("/api/agent/ask", json={"query": "x" * 4001},
+                      headers=h).status_code == 422
+
+        from app.ai.langgraph_agent import classify_error
+        kind, reason = classify_error(ValueError("ValidationError: invalid tool arguments"))
+        assert kind == "input" and "工具参数" in reason
+
+
 def test_tool_output_is_wrapped_as_data(tmp_path):
     with _fresh_client(tmp_path) as c:
         c.get("/api/health")

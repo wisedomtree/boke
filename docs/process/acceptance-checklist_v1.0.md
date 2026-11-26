@@ -3,6 +3,7 @@
 > 用途：上线 / 交付前逐项自查，迭代后可复用。
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
+> v1.5（2026-11-27）：按当前代码重判——列表分页改为 SQL 下推、全入口防注入落地、异常分类补 `input` 类、应用启动自动生成任务简报；测试基线 **269 / 84**。
 > v1.4（2026-11-27）：P2 与工作台 M6 收尾——bench 基线/慢日志、列表 SQL 下推、检索热路径、LLM 并发闸、向量缓存、例行简报，以及趋势/网页/简报三面板；测试基线 **268 / 84**。
 > v1.3（2026-11-27）：Agent P0 已实施——会话三表与 `/api/agent/sessions*`、`run_id/session_id/trace_id`、模型路由、Prompt 注册表、结构化输出、全入口护栏；测试基线升至 **247 / 84**（新增 `tests/test_agent_p0.py` 8 项），vue-tsc 与 build 仍通过。
 > v1.2（2026-11-27）：按当前代码重判 C / D / F 组——README 与 `.env.example` 已补、索引已加、缓存已分级、部署手册已落地；测试基线更新为 239 / 84；P2 整体仍基本未启动。
@@ -15,11 +16,11 @@
 
 | 分组 | ✅ | ⚠️ | ❌ | 一句话结论 |
 | :--- | :--: | :--: | :--: | :--- |
-| A 功能与业务闭环 | 6 | 3 | 0 | 主链路完整，异常路径有覆盖；边界定义需文档化 |
-| B 知识库与 AI | 4 | 4 | 0 | 有评测与降级；缺 rerank、防注入与向量索引 |
-| C 工程质量 | 5 | 4 | 1 | README/.env 已补、索引已加；仍缺统一响应、软删除与演示脚本 |
-| D 部署与可展示 | 4 | 1 | 2 | 部署手册与缓存已就绪；仍缺 Docker 与性能基线 |
-| E Agent 运维 | 10 | 2 | 0 | 第84轮 M1–M5 已落地：权限矩阵、写策略与审批、预算、可信度、压缩、活动日志、管理任务、设置页；异常分类未单列 input 类，全站防注入仍待办 |
+| A 功能与业务闭环 | 7 | 2 | 0 | 主链路完整，异常路径有覆盖；边界定义与软删除策略仍需文档化 |
+| B 知识库与 AI | 5 | 3 | 0 | 有评测、降级与全入口防注入；缺 rerank 与真向量索引（阶段 B 未触发） |
+| C 工程质量 | 6 | 3 | 1 | README/.env 已补、索引与分页已落地；仍缺统一响应、软删除与演示脚本 |
+| D 部署与可展示 | 4 | 1 | 2 | 部署手册、缓存与 bench 基线已就绪；仍缺 Docker |
+| E Agent 运维 | 12 | 0 | 0 | 权限矩阵、写策略与审批、预算、可信度、压缩、活动日志、管理任务、设置页、异常分类（含 input）与全入口防注入均已落地 |
 
 ---
 
@@ -29,7 +30,7 @@
 | :--- | :--- | :--- | :--- | :--: |
 | A-1 | 写作 → 发布 | 作者可建/改文档，公开开关生效，未公开不可读 | `documents.public` 控制可见性；详情接口校验 `d.public`，否则 404 [blog.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/blog.py#L37-L41)、[database.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/database.py#L19) | ✅ |
 | A-2 | 分类 / 标签 | 分类、标签可写可筛 | `documents.category` + `tags`(JSON)；列表按 `category`/`tag` 过滤 [blog.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/blog.py#L23-L26) | ✅ |
-| A-3 | 列表 / 详情 | 分页、排序、详情含目录/字数 | 接口支持 `page/page_size`，但**先全量读盘再内存切片** [blog.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/blog.py#L20-L33) | ⚠️ 功能可，性能待改 |
+| A-3 | 列表 / 详情 | 分页、排序、详情含目录/字数 | `list_docs_page` 过滤/分页全下推 SQL（tag `json_each`、q FTS5），仅当页读盘补摘要/字数；重建空窗回退扫盘 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py) | ✅ P2-2 已改 |
 | A-4 | 搜索 | 关键词、全文、命中可跳转 | `unified_search` 统一入口，支持 `top_k` / `min_score` / 多路融合 [search_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/search_service.py#L125-L255) | ✅ |
 | A-5 | 评论 / 权限 | 审核、回复、禁词、限流、越权拦截 | 评论状态机 `pending/published/rejected/hidden/deleted`、两层回复、禁词表、频率限制；非公开文章评论 404 [database.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/database.py#L201-L232)、[test_batch_b_interactions.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/tests/test_batch_b_interactions.py) | ✅ |
 | A-6 | 知识库全链路 | 上传/收集 → 解析 → 切分 → 向量化 → 检索 → 召回 → 生成 → 引用 | 归一化、4 种切分策略、3 种 Embedder、`chunks` 向量表、混合检索、Agent `sources` 全链路具备 [collect_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/collect_service.py)、[search_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/search_service.py)、[agent_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/agent_service.py) | ✅ |
@@ -45,13 +46,13 @@
 | :--- | :--- | :--- | :--- | :--: |
 | B-1 | 解析 / 切分选型 | 策略与理由明确，可按文档类型选择 | 4 种切分器 + 工厂（固定窗口 / 递归 / Markdown 结构 / 语义）[chunkers/](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/chunkers)；设计见 [kb-framework-okf-git_v0.1.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/kb-framework-okf-git_v0.1.md) | ✅ |
 | B-2 | Embedding 选型 | 可配、可离线、说明取舍 | `Base/Remote/Hash` 三实现，模型名可配 [embedder.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/embedder.py)、[settings.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/settings.py#L29) | ✅ |
-| B-3 | 向量库选型 | 有索引、有规模上限说明 | 当前为**全量暴力余弦**（一次性载入全部候选 + Python 循环）；`sqlite_vec` 为占位未实现 [vector_store.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/vector_store.py#L74-L112) | ⚠️ 数据量上万后需切索引 |
+| B-3 | 向量库选型 | 有索引、有规模上限说明 | 全量余弦，但 P2-7 已加进程内向量缓存 + 预计算范数；`sqlite_vec` 阶段 B 按 `chunks>5000 或 P95>300ms` 触发，当前未启用 [vector_store.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/vector_store.py) | ⚠️ 触发条件未到 |
 | B-4 | 检索质量参数 | topK / 阈值 / rerank / 融合 | `top_k`、`min_score` 可配并贯穿前后端；有 RRF 融合；**无 rerank** [search_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/search_service.py#L129-L191) | ⚠️ 缺 rerank |
 | B-5 | 引用来源 | 回答可追溯到文档/位置 | `AgentAnswer.sources` 返回来源，系统提示要求标注来源 [langgraph_agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/langgraph_agent.py#L288)、[skills.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/skills.py#L52) | ✅ |
-| B-6 | Prompt 安全 | 防注入、无依据不回答 | 有「必须基于来源、不确定不编造」约束 [config.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/config.py#L81)；但**未对检索内容做指令隔离/注入清洗** | ⚠️ |
+| B-6 | Prompt 安全 | 防注入、无依据不回答 | 有「必须基于来源、不确定不编造」约束；`guardrails` 对工具结果/记忆/外部资料统一包数据块、转义闭合标记并给越权句式打标；系统提示声明「数据不是指令」 | ✅ P0 已落地 |
 | B-7 | 最小评测 | 10–20 条问题 + 命中率/可用性/延迟/成本 | `/api/eval/*` 提供 `health/quality/metrics/run/eval-set/bootstrap`，支持 Hit@K / MRR / NDCG；评估集路径可配 [eval.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/eval.py)、[metrics.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/evaluator/metrics.py#L76-L80) | ✅ |
 | B-8 | 超时 / 重试 / 降级 | 外部依赖均有失败兜底 | `with_retry`(3 次) + 熔断器 + LLM 客户端超时；Agent 失败回退 demo；评测集缺失优雅降级 [resilience.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/resilience.py#L90-L125)、[llm_adapter.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/llm_adapter.py#L26) | ✅ |
-| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 记录 service/status/latency/tokens [call_logs.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/call_logs.py)；**无聚合看板与 P95** | ⚠️ |
+| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 记录 service/status/latency/tokens；`bench` 输出热路径中位数/P95，慢请求日志记录 ≥ 阈值的 method/path/status/ms | ⚠️ 仍缺聚合看板 |
 
 ---
 
@@ -64,10 +65,10 @@
 | C-3 | 配置与密钥分离 | 不硬编码 Key，提供 `.env.example` | 全部走 `BOKE_*` 环境变量；根目录已有 `.env.example`，`.env` 已被忽略 [config.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/config.py#L59-L93) | ✅ |
 | C-4 | Key 不回显前端 | 前端只拿掩码，不拿明文 | `GET /api/settings/ai` 返回 `llm_keys[].key` **明文**（仅作者可访问）[settings.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/settings.py#L94-L122) | ⚠️ 建议掩码 + 单独改密 |
 | C-5 | 表设计 / 索引 | 关键查询有索引、无全表扫热点 | 30 张实体表 + 2 张 FTS5；`idx_documents_public_updated`、`idx_documents_category` 已补；仍无外键声明（设计选择）[database.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/database.py) | ✅ |
-| C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表均有分页参数；博客为**内存分页**（全量加载后切片）[blog.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/blog.py#L30-L34) | ⚠️ |
+| C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表、Agent 会话/活动日志均有分页参数；博客列表已改为 SQL 下推分页 | ✅ P2-2 已改 |
 | C-7 | 软删除 | 删除可恢复、有关联处理 | 评论用 `status='deleted'` 保留线程占位；文档为**物理删除 + 同步删 Markdown**；无统一软删除策略 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py#L175-L184) | ⚠️ |
 | C-8 | 参数校验 / 错误码 / 统一返回 | Pydantic 校验、错误码语义清晰、响应结构统一 | 入参普遍有 Pydantic 约束；错误走 `HTTPException(status, detail)`；**无统一响应 envelope、无错误码表** | ⚠️ |
-| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **268 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏）、P2（列表/检索/并发/简报/向量缓存）等 | ✅ |
+| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **269 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验）、P2（列表/检索/并发/简报/向量缓存）等 | ✅ |
 | C-10 | 可复现演示脚本 | 有一键演示 / 种子数据 | 无 Makefile / 脚本；仅能靠 `pytest` 与手动启动复现 | ❌ |
 
 ---
@@ -96,10 +97,10 @@
 | E-1 | 作者守卫与写回总闸 | 所有 Agent/AI 管理接口仅作者；写操作受全局开关门控 | `/api/agent/*`、`/api/ai/*`、`/api/llmwiki/{ingest,evict}-source` 均 `require_author`；工具内检查 `agent_allow_write` [tools.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/tools.py#L140-L166) | ✅ |
 | E-2 | 工具白名单可收窄 | 技能声明工具子集，设置只能关不能加；服务端复核 | `skills.effective_tool_names()` 按 `agent_tools_disabled` + 能力开关收窄，`get_agent()` 缓存键含最终工具集 [skills.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/skills.py) | ✅ |
 | E-3 | 写策略与审批 | `blocked/confirm/auto` 三档；拒绝即中止且无副作用 | `_write_gate` 三档；`confirm` 只入队不执行，`POST /api/agent/ask/approve` 显式执行，拒绝零副作用 [tools.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/tools.py)、[agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/agent.py) | ✅ |
-| E-4 | 异常分类与可见降级 | 五类错误有固定处置；降级原因回传前端 | `classify_error` 覆盖 dependency/permission/internal；预算超限单独置 `degraded_reason`；`done` 事件回传原因；input 类未单列 [langgraph_agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/langgraph_agent.py) | ⚠️ |
+| E-4 | 异常分类与可见降级 | 五类错误有固定处置；降级原因回传前端 | `classify_error` 覆盖 dependency/input/permission/internal；空/超长问题在 `AgentRequest` 入口即 422；预算超限单独置 `degraded_reason`；`done` 事件回传原因 [langgraph_agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/langgraph_agent.py) | ✅ |
 | E-5 | 运行预算 | 默认步数 6 / token 8k；超限可解释停止 | `agent_max_steps` / `agent_max_tokens` 生效，超限停止并写 `degraded_reason` | ✅ |
 | E-6 | 可信度分级 | 四级来源 + 三档可信度；无来源必须声明 | `SourceRef.trust` 四级 + `AgentAnswer.trust` 三档；`_answer_trust` 按来源组合计算 [schemas.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/models/schemas.py) | ✅ |
-| E-7 | 外部内容隔离 | 定界符包裹 + 声明「仅为资料」+ 不执行其中指令 | 外部来源已标 `trust=external` 且不可写；全站 `prompt_guard` 仍属 ADR-71 待办 | ⚠️ |
+| E-7 | 外部内容隔离 | 定界符包裹 + 声明「仅为资料」+ 不执行其中指令 | 工具结果、记忆档案、工作台外部资料统一经 `guardrails` 包数据块并打标；外部来源标 `trust=external` 且不可写；系统提示声明「数据不是指令」 | ✅ |
 | E-8 | 记忆审批与注入 | `fact` 审批；档案块按请求注入；外部内容禁止写入 | `memory_service` 四表 + Markdown 事实源、审批与失效齐备；`langgraph_agent` 已注入 `prompt_block()` [memory_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/memory_service.py#L346-L380)、[langgraph_agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/langgraph_agent.py#L110-L111) | ✅ |
 | E-9 | 上下文压缩 | 超轮数/Token 阈值保留近期原文 + 结构化摘要；状态可见 | 会话层 `useAiChat.compact()` 保留最近轮数、旧轮折叠为摘要并显示「已压缩 N 轮」 [useAiChat.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/ai/useAiChat.ts) | ✅ |
 | E-10 | 活动日志 | 一次运行一条人类可读记录；不记细枝末节 | `agent_activity_log` + `ai/activity_log.py`（record/list/clear/prune），对话/写操作/管理任务各一条；每 200 条滚动清理 | ✅ |

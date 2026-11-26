@@ -16,7 +16,7 @@
 | 2026-11-23 | 阶段验收 | `stage-20261123-p0-acceptance.md` | P0 验收记录：README/.env.example、缓存分级、health、索引、nginx/systemd/备份 |
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p1-plan.md` | v1.0：P1 计划与实施记录（工作台、外部获取、目录级导出、首屏分包） |
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p2-plan.md` | v1.2：P2 开发计划；**P2-1 ～ P2-7 全部实施**（P2-4 随 P0、P2-7 仅阶段 A）；基线见 §3 |
-| 2026-11-24 | 阶段任务卡 | `stage-20261124-workbench-plan.md` | **v2.2 现行**：M0–M7 全部完成（M6 趋势/网页/简报于 2026-11-27 补齐；pytest 268 / vitest 84） |
+| 2026-11-24 | 阶段任务卡 | `stage-20261124-workbench-plan.md` | **v2.2 现行**：M0–M7 全部完成（M6 趋势/网页/简报于 2026-11-27 补齐；pytest 269 / vitest 84） |
 | 2026-08-31 | AI Agent 设计 | `../design/5-backend/ai-agent-design_v1.0.md` | V1.3 现行；§12 Agent 运维 M1–M5 已实施 |
 | 2026-11-27 | Agent 系统架构 | `../design/5-backend/agent-system-architecture_v2.0.md` | **V2.1 现行**：七层 + 全生命周期（感知/决策/执行/记忆/学习）、模块职责、接口/SSE/工具/技能契约、异常/性能/扩展、P0–P3；P0（trace/会话落库/模型路由/Prompt 注册表/结构化输出/护栏）已实施 |
 | 2026-08-29 | 页面设计 | `../design/1-product/pages-design-v1.0.md` | V1.3 已定稿 |

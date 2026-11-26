@@ -62,6 +62,9 @@ def classify_error(err: Exception) -> tuple[str, str]:
     if any(k in text for k in ("timeout", "timed out", "connection", "connect",
                                "rate limit", "429", "502", "503", "unavailable")):
         return "dependency", "模型服务连接异常，已切换离线兜底"
+    if any(k in text for k in ("validationerror", "validation error", "invalid tool",
+                               "invalid argument", "tool input")):
+        return "input", "模型给出的工具参数不合法，已跳过该步"
     if "permission" in text or "unauthorized" in text or "forbidden" in text:
         return "permission", "权限不足，操作已中止"
     return "internal", "Agent 运行异常，已切换离线兜底"

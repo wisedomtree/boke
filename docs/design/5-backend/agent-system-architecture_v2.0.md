@@ -173,7 +173,7 @@ routers → agent_service → agent_runtime → tools/skills → knowledge
 | 检索 | SQLite FTS5 + 向量余弦 | 单机零服务；可离线 | `sqlite_vec` |
 | 存储 | SQLite WAL + Markdown | 事实源可迁移、可重建索引 | 版本化迁移 |
 | 前端 | Vue 3 + Pinia + Vite | 现有栈 | 不因 Agent 改框架 |
-| 测试 | pytest + vitest | 现有基线 247 / 84 | 增加评测与契约测试 |
+| 测试 | pytest + vitest | 现有基线 269 / 84 | 增加评测与契约测试 |
 | 观测 | JSON 日志 + 内部指标接口 | 单机无需 OTel | 多实例再上 OTel |
 
 **不新增依赖**：不引入 tiktoken（用 Provider usage）、不引入 Redis、不引入向量数据库、不引入工作流引擎。
@@ -496,7 +496,7 @@ idle → understand → retrieve → plan(optional) → act → observe
 - 评测：黄金集 + CI 门禁；回答质量 P2。
 - 灰度：模型/Prompt/技能版本；百分比/白名单；一键回滚。
 - 审批：blocked/confirm/auto；去重；拒绝零副作用。
-- 护栏：`prompt_guard`、输出 schema、脱敏、SSRF、限流。
+- 护栏：`app/guardrails.py`（清洗/包裹/打标）、输出 schema、脱敏、SSRF、限流。
 
 **边界**：不做 SIEM/告警平台；单机先保证可查可回放。
 
@@ -633,7 +633,7 @@ idle → understand → retrieve → plan(optional) → act → observe
 
 | 风险 | 护栏 |
 | :--- | :--- |
-| Prompt 注入 | `prompt_guard`：外部内容加边界标记；系统提示声明「仅资料」 |
+| Prompt 注入 | `app/guardrails.py`：外部内容加边界标记；系统提示声明「仅资料」 |
 | 越权写 | 角色 + 技能白名单 + 写策略 + 服务端复核 |
 | 路径穿越 | `security.resolve_allowed` |
 | SSRF | `_ssrf` + 域名白名单 |
@@ -721,7 +721,7 @@ idle → understand → retrieve → plan(optional) → act → observe
 
 ### 14.3 回归基线
 
-- 后端：pytest 247（当前）；
+- 后端：pytest 269（当前）；
 - 前端：vitest 84（当前）；
 - 类型：`vue-tsc` 0 错；
 - 构建：`npm run build` 成功；
@@ -777,7 +777,7 @@ nginx（TLS / 静态 / SSE 反代）
 | :--- | :--- | :--- |
 | 过度设计 | 复杂度上升 | 每层最小闭环；P0 只做地基 |
 | SQLite 并发 | 写锁/长任务 | 单 worker；任务拆分；触发后换库 |
-| Prompt 注入 | 数据外泄/越权 | prompt_guard + 权限复核 |
+| Prompt 注入 | 数据外泄/越权 | guardrails + 权限复核 |
 | 模型成本 | 费用不可控 | 路由 + 预算 + 缓存 |
 | 记忆污染 | 错误事实长期存在 | 审批 + 来源 + 冲突检测 |
 | 文档漂移 | 决策失真 | 结构级改动同步索引与记忆 |

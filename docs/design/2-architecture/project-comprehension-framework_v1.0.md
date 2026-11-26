@@ -319,7 +319,7 @@ project-memory/
 | **Skill**（任务模板：角色 + 步骤 + 输出约束） | `general_qa` / `wiki_maintain` / `summarize` / `writing` | `ai/skills.py`（`SKILLS`、`build_system_prompt`、`resolve_skill`） |
 | **Tool**（JSON Schema 原子能力，白名单执行） | `kb_search`、`wiki_search`、`kb_read`、`wiki_read`、`kb_list`、`ledger_status`、`kb_ingest_into_wiki`、`kb_evict_from_wiki` | `ai/tools.py`（`ALL_TOOLS`、`WRITE_TOOLS`） |
 | **Workflow**（多步编排：步数上限、超时、中止） | 暂由 LangGraph 流程承载，尚无独立编排器 | `ai/langgraph_agent.py` |
-| **Guard**（作用域、来源标注、写入固定私有、外部内容不执行指令） | 已落地：`scope` 三档、来源缓冲、防注入 | `ai/tools.py`（sources）、`ai/prompt_guard.py` |
+| **Guard**（作用域、来源标注、写入固定私有、外部内容不执行指令） | 已落地：`scope` 三档、来源缓冲、防注入 | `ai/tools.py`（sources）、`app/guardrails.py` |
 
 **调用链**：`routers/agent.py` / `routers/ai.py` → `ai/agent_service.run()` → `ai/langgraph_agent` → `skills` + `tools` → `knowledge/search_service` / `retriever` → `ai/llm_adapter`（真实 LLM 或 demo）。
 
