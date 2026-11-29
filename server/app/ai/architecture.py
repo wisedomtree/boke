@@ -54,6 +54,7 @@ def snapshot() -> dict:
     counts = _counts()
     tools = caps.get("tools", [])
     tools_done = sum(1 for t in tools if t.get("enabled"))
+    _mcp = caps.get("mcp") or {}
     prompt_items = prompts.registry.list()
     light_model = model_router.small_model()
 
@@ -129,8 +130,11 @@ def snapshot() -> dict:
                  "note": "工作台抓取/趋势在服务层实现，未注册为 Agent 技能"},
                 {"name": "代码执行沙箱", "status": "planned",
                  "note": "未实现，默认不执行不可信代码"},
-                {"name": "MCP 工具", "status": "planned",
-                 "note": "P2 路线；先只读 Client 后 Server"},
+                {"name": "MCP 工具", "status": "partial" if _mcp.get("enabled") else "planned",
+                 "note": ("只读 Client：默认仅暴露 readOnlyHint 工具；调用超时/失败降级"
+                          f"（{len(_mcp.get('servers') or [])} 个服务器、"
+                          f"{int(_mcp.get('tools') or 0)} 个已发现工具）")
+                 if _mcp.get("enabled") else "P2 路线；先只读 Client 后 Server（当前未启用）"},
             ],
         },
         {

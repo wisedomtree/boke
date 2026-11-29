@@ -8,6 +8,7 @@ import {
   type AgentCapabilities,
   type AgentOps,
   type AgentOpsPatch,
+  type McpServer,
 } from '@/api/agentOps'
 import { useUiStore } from '@/stores/ui'
 import Icon from '@/components/Ui/Icon'
@@ -23,6 +24,9 @@ const saving = ref(false)
 const savingJob = ref('')
 const note = ref('')
 const errorMsg = ref('')
+// MCP 服务器配置以 JSON 文本编辑：保序、可粘贴，提交前本地解析校验
+const mcpText = ref('[]')
+const mcpNote = ref('')
 
 const toolMeta = computed(() => new Map((caps.value?.tools ?? []).map((t) => [t.id, t])))
 const writeLocked = computed(() => !ops.value?.allowWrite || ops.value?.writePolicy === 'blocked')
@@ -52,6 +56,7 @@ async function load() {
   try {
     const [o, c] = await Promise.all([agentOpsApi.get(), agentOpsApi.capabilities()])
     ops.value = o
+    syncMcpText()
     caps.value = c
   } catch {
     errorMsg.value = '读取运维设置失败，请确认后端在线'
@@ -110,6 +115,33 @@ function setMemory(patch: Partial<AgentOps['memory']>) {
 
 function setContext(patch: Partial<AgentOps['context']>) {
   if (ops.value) void save({ context: { ...ops.value.context, ...patch } })
+}
+
+function syncMcpText() {
+  mcpText.value = JSON.stringify(ops.value?.mcp.servers ?? [], null, 2)
+}
+
+function setMcpEnabled(v: boolean) {
+  if (ops.value) void save({ mcp: { enabled: v, servers: ops.value.mcp.servers } })
+}
+
+async function saveMcpServers() {
+  if (!ops.value) return
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(mcpText.value || '[]')
+  } catch {
+    mcpNote.value = 'JSON 解析失败，请检查格式'
+    return
+  }
+  if (!Array.isArray(parsed)) {
+    mcpNote.value = '服务器配置必须是数组'
+    return
+  }
+  mcpNote.value = ''
+  await save({ mcp: { enabled: ops.value.mcp.enabled, servers: parsed as McpServer[] } })
+  syncMcpText()
+  mcpNote.value = errorMsg.value ? '' : '已保存'
 }
 
 function setBudget(patch: Partial<AgentOps['budget']>) {
@@ -273,10 +305,30 @@ onMounted(async () => {
               @change="setContext({ maxTokens: Number(($event.target as HTMLInputElement).value) })" />
           </label>
         </div>
-        <div class="set-hint">上下文压缩在前端会话层执行；保留最近 N 轮，更早内容折叠为摘要。</div>
+        <div class="set-hint">上下文压缩在前端会话层执行；服务端只注入最近「压缩后保留」轮原文，更早内容折叠为提示。</div>
       </div>
 
-      <!-- 4. 预算 -->
+      <!-- 4. 外部工具（MCP） -->
+      <div class="sp-block">
+        <div class="spb-t">外部工具（MCP）</div>
+        <div class="set-row">
+          <span class="set-t">只读 MCP Client</span>
+          <button class="switch" :class="{ on: ops.mcp.enabled }"
+            @click="setMcpEnabled(!ops.mcp.enabled)"><i /></button>
+        </div>
+        <div class="set-hint">仅连接本地 stdio 服务器；默认只暴露声明「只读」的工具，写回类工具不会进入 Agent。</div>
+        <label class="fld"><span>服务器配置（JSON 数组）</span>
+          <textarea v-model="mcpText" class="ops-json" rows="6" spellcheck="false"
+            placeholder='[{"name":"files","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","D:/data"]}]' />
+        </label>
+        <div class="ops-mcp-actions">
+          <button class="btn btn-ghost btn-sm" :disabled="saving" @click="saveMcpServers">保存服务器</button>
+          <small v-if="mcpNote" class="set-hint">{{ mcpNote }}</small>
+        </div>
+        <div class="set-hint">name/command 必填；args/env/allow/timeout(1–60s) 可选。allow 为空时只启用只读工具，填写后严格按名单启用（请确认均为只读）。</div>
+      </div>
+
+      <!-- 5. 预算 -->
       <div class="sp-block">
         <div class="spb-t">工具与预算</div>
         <div class="ops-grid">
@@ -296,7 +348,7 @@ onMounted(async () => {
         <div class="set-hint">达到步数或 token 上限会提前收尾并标注原因；仅只读依赖错误自动重试，写操作不重试。</div>
       </div>
 
-      <!-- 5. 管理任务 -->
+      <!-- 6. 管理任务 -->
       <div class="sp-block">
         <div class="spb-t">管理任务</div>
         <div v-for="j in JOB_META" :key="j.id" class="ops-job">
@@ -398,6 +450,8 @@ onMounted(async () => {
 .ops-trust-k.inference{color:#7C3AED}
 .ops-divider{height:1px;background:var(--line);margin:8px 0}
 .ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.ops-json{width:100%;box-sizing:border-box;min-height:112px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.55;resize:vertical}
+.ops-mcp-actions{display:flex;align-items:center;gap:8px;margin-top:6px}
 .ops-job .ops-run{flex-shrink:0;padding:4px 9px;font-size:10.5px}
 .ops-logbar{display:flex;align-items:center;gap:10px;margin:6px 0 8px}
 .ops-logbar select{border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:7px;padding:4px 8px;font-size:11px}

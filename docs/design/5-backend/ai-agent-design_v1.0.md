@@ -611,3 +611,42 @@ CREATE INDEX IF NOT EXISTS idx_agent_activity_ts ON agent_activity_log(ts DESC);
 6. 无来源回答必须显式声明；外部来源带 URL + 抓取时间 + 不可信标记。
 7. 活动日志一次运行一条，含时间与一句话；不出现逐工具调用流水。
 8. 管理任务 `collect_digest` 能产出记录草稿且不自动发布。
+
+## 13. 只读 MCP Client（P2 · 2026-11-30 已实施）
+
+> 与 §11 的「Boke 作为 MCP Server 供 dsh/Claude 调用」方向相反：这里 Agent 作为 **Client** 消费外部 MCP 工具。
+
+### 13.1 边界
+
+- **仅 stdio 本地子进程**：HTTP/SSE 远程服务器需要额外鉴权与网络边界，暂不开启。
+- **只读**：默认只暴露 `readOnlyHint=True` 的工具；服务器配置 `allow` 非空时严格按名单启用（作者自行确认均为只读）。
+- **白名单**：只连接 `agent_mcp_servers` 中启用的服务器（最多 8 个）；`agent_tools_disabled` 对 MCP 工具名同样生效。
+- **技能约束**：仅 `general_qa` 且本轮 tools 能力开启时授予 MCP 工具，写作/整理技能不越权。
+- **超时与降级**：发现 8s、调用 1–60s（默认 15s）；单服务器发现失败只跳过，调用失败返回可读错误，不中断回答。
+- **溯源**：成功结果登记 `source_type=mcp`、`trust=external` 的来源，文本经 guardrails 包成数据块。
+
+### 13.2 配置与接口
+
+`/api/ai/ops` 的 `mcp` 字段：
+
+```json
+{"enabled": true, "servers": [{"name": "files", "command": "npx",
+  "args": ["-y", "server-filesystem", "D:/data"], "allow": [], "timeout": 15}]}
+```
+
+设置中心「Agent 运维 → 外部工具（MCP）」可启停并粘贴 JSON；后端校验 name（1–24 位）、command 必填、args/env/allow 类型与 timeout 范围。
+
+### 13.3 实现
+
+- `ai/mcp_client.py`：配置净化、发现缓存（60s）、只读筛选、JSON Schema → 动态参数模型、工具包装、来源登记与失败降级。
+- `langgraph_agent.get_agent` 改为 async：先取 MCP 工具，再按「技能 + 有效工具 + MCP 指纹」缓存 agent；配置或工具清单变化自动重建。
+- 工具名 `mcp__<server>__<tool>`，超过 64 字符附哈希后缀。
+- 观测：`/api/agent/architecture` 工具层的 MCP 项随开关在 `planned/partial` 间切换；运行详情通过工具步骤看到调用与耗时。
+
+### 13.4 验收
+
+1. 默认关闭、未配置服务器时 Agent 行为不变。
+2. 只读工具可被调用，来源面板出现 `mcp` / external 标记。
+3. 写回类工具默认不出现；`allow` 名单可显式启用（需人工确认）。
+4. 服务器启动失败或超时只降级，回答不失败。
+5. `/api/ai/ops` 拒绝非法 name/command/timeout。

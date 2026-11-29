@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -55,6 +57,10 @@ def _ops_payload() -> dict:
             "retentionDays": int(runtime_settings.get("agent_activity_retention_days") or 0),
         },
         "management": runtime_settings.get("agent_management_jobs") or {},
+        "mcp": {
+            "enabled": bool(runtime_settings.get("agent_mcp_enabled")),
+            "servers": runtime_settings.get("agent_mcp_servers") or [],
+        },
     }
 
 
@@ -72,6 +78,54 @@ class AgentOpsPatch(BaseModel):
     budget: dict | None = None
     activity: dict | None = None
     management: dict | None = None
+    mcp: dict | None = None
+
+
+_MCP_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,24}$")
+
+
+def _validate_mcp_servers(value) -> list[dict]:
+    """校验并规范化 MCP 服务器配置（只读 Client，stdio 本地子进程）。"""
+    if not isinstance(value, list):
+        raise HTTPException(400, "mcp.servers 必须是数组")
+    if len(value) > 8:
+        raise HTTPException(400, "MCP 服务器最多 8 个")
+    out: list[dict] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, dict):
+            raise HTTPException(400, "每个 MCP 服务器必须是对象")
+        name = str(item.get("name") or "").strip()
+        if not _MCP_NAME_RE.match(name):
+            raise HTTPException(400, "MCP 服务器 name 仅允许字母/数字/下划线/短横线，1–24 位")
+        if name in seen:
+            raise HTTPException(400, f"MCP 服务器 name 重复：{name}")
+        command = str(item.get("command") or "").strip()
+        if not command:
+            raise HTTPException(400, f"MCP 服务器 {name} 缺少 command")
+        args = item.get("args") or []
+        if not isinstance(args, list) or len(args) > 32 or not all(
+                isinstance(a, (str, int, float)) for a in args):
+            raise HTTPException(400, f"MCP 服务器 {name} 的 args 必须是 ≤32 个字符串数组")
+        env = item.get("env") or {}
+        if not isinstance(env, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in env.items()):
+            raise HTTPException(400, f"MCP 服务器 {name} 的 env 必须是字符串键值对")
+        allow = item.get("allow") or []
+        if not isinstance(allow, list) or not all(isinstance(a, str) for a in allow):
+            raise HTTPException(400, f"MCP 服务器 {name} 的 allow 必须是字符串数组")
+        try:
+            timeout = float(item.get("timeout", 15))
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"MCP 服务器 {name} 的 timeout 必须是数字") from None
+        if not 1 <= timeout <= 60:
+            raise HTTPException(400, f"MCP 服务器 {name} 的 timeout 需在 1–60 秒")
+        out.append({"name": name, "command": command,
+                    "args": [str(a) for a in args], "env": {str(k): str(v) for k, v in env.items()},
+                    "allow": [str(a) for a in allow], "timeout": timeout,
+                    "enabled": bool(item.get("enabled", True))})
+        seen.add(name)
+    return out
 
 
 def _int_in(value, lo: int, hi: int, name: str) -> int:
@@ -132,6 +186,11 @@ def put_agent_ops(body: AgentOpsPatch, _author=Depends(require_author)) -> dict:
             if k in ("collect_digest", "kb_inventory", "wiki_curate"):
                 cur[k] = bool(v)
         patch["agent_management_jobs"] = cur
+    if body.mcp is not None:
+        if "enabled" in body.mcp:
+            patch["agent_mcp_enabled"] = bool(body.mcp["enabled"])
+        if "servers" in body.mcp:
+            patch["agent_mcp_servers"] = _validate_mcp_servers(body.mcp["servers"])
 
     if patch:
         # 上下文保留轮数不得超过总轮数，防止设置组合自相矛盾

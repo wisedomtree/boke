@@ -32,7 +32,9 @@ _KEYS = ("retrieval_mode", "top_k", "min_score", "agent_allow_write",
          "agent_context_enabled", "agent_context_max_turns",
          "agent_context_keep_turns", "agent_context_max_tokens",
          "agent_max_steps", "agent_max_tokens", "agent_retry_attempts",
-         "agent_activity_retention_days", "agent_management_jobs")
+         "agent_activity_retention_days", "agent_management_jobs",
+         # 只读 MCP 外部工具（P2）：服务器配置与总开关
+         "agent_mcp_enabled", "agent_mcp_servers")
 _overrides: dict[str, object] = {}
 
 
@@ -113,6 +115,11 @@ def get(name: str):
         return 90
     if name == "agent_management_jobs":
         return {"collect_digest": True, "kb_inventory": True, "wiki_curate": True}
+    # 只读 MCP：默认关闭；服务器由作者在设置中心显式配置（stdio 本地子进程）
+    if name == "agent_mcp_enabled":
+        return False
+    if name == "agent_mcp_servers":
+        return []
     return getattr(settings, name)
 
 

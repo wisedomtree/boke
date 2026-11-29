@@ -54,6 +54,16 @@ export interface AgentCapabilities {
   }
 }
 
+export interface McpServer {
+  name: string
+  command: string
+  args: string[]
+  env: Record<string, string>
+  allow: string[]
+  timeout: number
+  enabled?: boolean
+}
+
 export interface AgentOps {
   writePolicy: WritePolicy
   writePolicies: WritePolicy[]
@@ -65,6 +75,7 @@ export interface AgentOps {
   budget: { maxSteps: number; maxTokens: number; retryAttempts: number }
   activity: { retentionDays: number }
   management: { collect_digest?: boolean; kb_inventory?: boolean; wiki_curate?: boolean }
+  mcp: { enabled: boolean; servers: McpServer[] }
 }
 
 export type AgentOpsPatch = Partial<Pick<AgentOps, 'writePolicy' | 'allowWrite' | 'management'>> & {
@@ -73,6 +84,7 @@ export type AgentOpsPatch = Partial<Pick<AgentOps, 'writePolicy' | 'allowWrite' 
   context?: Partial<AgentOps['context']>
   budget?: Partial<AgentOps['budget']>
   activity?: Partial<AgentOps['activity']>
+  mcp?: Partial<AgentOps['mcp']>
 }
 
 export interface AgentActivityItem {

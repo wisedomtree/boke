@@ -17,3 +17,6 @@ gitpython>=3.1.53
 # langchain
 # langchain-openai
 # langgraph-checkpoint
+# 可选：只读 MCP 外部工具（缺失时 MCP 开关不可用，其余功能不受影响）
+# 安装：server\.venv\Scripts\pip install "mcp>=2.0"
+# mcp

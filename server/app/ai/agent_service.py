@@ -13,7 +13,7 @@ import uuid
 from typing import Any, AsyncGenerator
 
 from .. import runtime_settings
-from . import activity_log, langgraph_agent, llm_adapter, session_store, skills
+from . import activity_log, langgraph_agent, llm_adapter, mcp_client, session_store, skills
 from ..models.schemas import AgentAnswer, AgentToolCall
 from ..knowledge import search_service
 
@@ -63,6 +63,8 @@ def capabilities() -> dict:
             "memory_enabled": bool(runtime_settings.get("agent_memory_enabled")),
             "context_enabled": bool(runtime_settings.get("agent_context_enabled")),
         },
+        # 只读 MCP 外部工具：开启状态、已配置服务器与最近发现工具数（不触发连接）
+        "mcp": mcp_client.summary(),
         # 能力清单与运行时状态同源下发，前端不硬编码技能 / 工具 / 可信度
         **{k: v for k, v in skills.capabilities().items() if k != "allowWrite"},
     }

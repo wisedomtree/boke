@@ -200,7 +200,9 @@ def test_budget_stops_and_marks_degraded(tmp_path):
         events = [{"event": "on_tool_start", "name": "kb_search",
                    "data": {"input": {"query": f"q{i}"}}} for i in range(3)]
         old = lga.get_agent
-        lga.get_agent = lambda skill, caps=None: _StubBundle(events)
+        async def _stub_agent(skill, caps=None):
+            return _StubBundle(events)
+        lga.get_agent = _stub_agent
         try:
             got = asyncio.run(_collect(lga.stream("预算", "unified", "hybrid", "general_qa")))
         finally:
@@ -227,7 +229,9 @@ def test_token_budget_stops_and_marks_degraded(tmp_path):
                   # 预算命中后应在下一事件前收尾，不应读取到这里
                   {"event": "on_tool_start", "name": "kb_search", "data": {"input": {}}}]
         old = lga.get_agent
-        lga.get_agent = lambda skill, caps=None: _StubBundle(events)
+        async def _stub_agent(skill, caps=None):
+            return _StubBundle(events)
+        lga.get_agent = _stub_agent
         try:
             got = asyncio.run(_collect(lga.stream("预算", "unified", "hybrid", "general_qa")))
         finally:

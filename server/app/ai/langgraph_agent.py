@@ -21,7 +21,7 @@ from typing import Any, AsyncGenerator
 from .. import runtime_settings
 from ..config import settings
 from ..models.schemas import AgentAnswer, AgentToolCall, SourceRef
-from . import context_assembler, skills, tools
+from . import context_assembler, mcp_client, skills, tools
 
 logger = logging.getLogger("boke.agent.langgraph")
 
@@ -70,9 +70,10 @@ def classify_error(err: Exception) -> tuple[str, str]:
     return "internal", "Agent 运行异常，已切换离线兜底"
 
 
-def _build_bundle(name: str, tool_names: list[str]) -> _SkillBundle:
-    """按 skill + 当前设置收窄后的工具子集组装 agent。"""
-    bundle_tools = skills.resolve_tools(tool_names, tools.ALL_TOOLS)
+def _build_bundle(name: str, tool_names: list[str],
+                  extra_tools: tuple | list = ()) -> _SkillBundle:
+    """按 skill + 当前设置收窄后的工具子集组装 agent。extra_tools 为只读 MCP 工具。"""
+    bundle_tools = skills.resolve_tools(tool_names, tools.ALL_TOOLS) + list(extra_tools)
     writable = skills.WRITABLE[name]
     sys_prompt = skills.build_system_prompt(name)
 
@@ -106,12 +107,14 @@ def _build_bundle(name: str, tool_names: list[str]) -> _SkillBundle:
                         checkpointer=checkpointer)
 
 
-def get_agent(skill: str, caps: dict | None = None) -> _SkillBundle:
-    # 工具开关 / 写策略 / 本轮能力随时可能变，缓存键必须包含本次有效工具集
+async def get_agent(skill: str, caps: dict | None = None) -> _SkillBundle:
+    # 工具开关 / 写策略 / 本轮能力随时可能变，缓存键必须包含本次有效工具集；
+    # MCP 配置或工具清单变化时 mcp_key 变化，自然重建 agent。
     tool_names = skills.effective_tool_names(skill, caps)
-    key = f"{skill}:{'|'.join(tool_names)}"
+    extra_tools, mcp_key = await mcp_client.tools_for(skill, caps)
+    key = f"{skill}:{'|'.join(tool_names)}:mcp={mcp_key}"
     if key not in _bundles:
-        _bundles[key] = _build_bundle(skill, tool_names)
+        _bundles[key] = _build_bundle(skill, tool_names, extra_tools)
     return _bundles[key]
 
 
@@ -133,7 +136,7 @@ async def stream(query: str, scope: str, mode: str, skill: str,
     由调用方在结束后落库。默认 None，不改变既有调用行为。
     history：可选的会话历史（agent_messages 原文），由 context_assembler 按预算装配。
     """
-    bundle = get_agent(skill, caps)
+    bundle = await get_agent(skill, caps)
     # 上下文组装（记忆块 + 会话历史 + 用户问题）：预算与顺序规则收敛到 context_assembler
     ctx = context_assembler.assemble(query, history=history)
     inputs = {"messages": ctx.messages}

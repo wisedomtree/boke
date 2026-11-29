@@ -3,6 +3,7 @@
 > 用途：上线 / 交付前逐项自查，迭代后可复用。
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
+> v1.11（2026-11-30）：只读 MCP Client——stdio 服务器配置与净化、`readOnlyHint`/allow 筛选、60s 发现缓存、1–60s 超时与失败降级、`mcp` external 来源；`/api/ai/ops` 增 `mcp` 字段与校验，设置中心可启停/粘贴 JSON；测试基线 **294 / 84**。
 > v1.10（2026-11-30）：查询改写接线（`query_rewrite` 开关 → `unified_search`，失败回退、`rewritten_query` 回显，评测/bench 固定关闭）；服务端会话历史注入（写入当前问题前读取最近 `keep_turns` 轮原文，按 token 预算裁剪；摘要压缩仍留前端）；测试基线 **290 / 84**。
 > v1.9（2026-11-30）：Agent 观测面板 P1/P2——概览趋势/技能×工具矩阵/Prompt/记忆·索引·评测/存储；`agent_run_steps` 执行步骤时间线；`guardrail_hits` 与 `access_counters` 采集；测试基线仍 **283 / 84**。
 > v1.8（2026-11-30）：Agent 观测面板——工作台新增 `agent` 面板（概览/运行/日志），后端补 `/api/agent/overview|runs|runs/{id}|activity` 与 `agent_feedback` 反馈；测试基线 **283 / 84**。
@@ -73,7 +74,7 @@
 | C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表、Agent 会话/活动日志均有分页参数；博客列表已改为 SQL 下推分页 | ✅ P2-2 已改 |
 | C-7 | 软删除 | 删除可恢复、有关联处理 | 记录删除改为**回收站**：事实源移入 `kb_trash/` 并登记 `doc_trash`，派生索引/评论/域映射照常清理；`GET /api/kb/trash`、恢复、彻底删除、清空四个接口，设置「基础设施 → 回收站」可操作 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py) | ✅ |
 | C-8 | 参数校验 / 错误码 / 统一返回 | Pydantic 校验、错误码语义清晰、响应结构统一 | 失败响应统一 `{"detail": {"code", "message"}}`（成功结构不变）；`app/errors.py` 按状态码补默认 code，422 附字段明细；前端 `ApiError` 带 `code`；错误码表见系统架构 §5.5 | ✅ 错误层统一 |
-| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **290 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验/历史注入）、Agent P1（上下文组装/工具复用/评测门禁）、查询改写、P2（列表/检索/并发/简报/向量缓存）、回收站、量化汇总、演示种子与 Agent 观测接口 | ✅ |
+| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **294 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验/历史注入）、Agent P1（上下文组装/工具复用/评测门禁）、查询改写、只读 MCP Client、P2（列表/检索/并发/简报/向量缓存）、回收站、量化汇总、演示种子与 Agent 观测接口 | ✅ |
 | C-10 | 可复现演示脚本 | 有一键演示 / 种子数据 | `scripts/demo.ps1`：独立数据根 → `init` + `seed` → 启动后端，`-WithFrontend` 同时拉起 Vite；种子内容由 `python -m app.cli.main seed` 提供（幂等） | ✅ |
 
 ---
@@ -108,6 +109,7 @@
 | E-7 | 外部内容隔离 | 定界符包裹 + 声明「仅为资料」+ 不执行其中指令 | 工具结果、记忆档案、工作台外部资料统一经 `guardrails` 包数据块并打标；外部来源标 `trust=external` 且不可写；系统提示声明「数据不是指令」 | ✅ |
 | E-8 | 记忆审批与注入 | `fact` 审批；档案块按请求注入；外部内容禁止写入 | `memory_service` 四表 + Markdown 事实源、审批与失效齐备；`langgraph_agent` 已注入 `prompt_block()` [memory_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/memory_service.py#L346-L380)、[langgraph_agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/langgraph_agent.py#L110-L111) | ✅ |
 | E-9 | 上下文压缩 | 超轮数/Token 阈值保留近期原文 + 结构化摘要；状态可见 | 会话层 `useAiChat.compact()` 保留最近轮数、旧轮折叠为「已压缩 N 轮」提示；服务端读取 `agent_messages` 最近 `keep_turns` 轮原文注入（不摘要、不改历史），并按 `agent_context_max_tokens` 裁剪 [context_assembler.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/context_assembler.py) | ✅ |
+| E-10 | 只读 MCP | 外部工具可配置、只读、可降级 | `ai/mcp_client.py`：仅 stdio 服务器、默认仅 `readOnlyHint`、`allow` 名单可显式启用、发现/调用超时与失败降级、成功登记 `mcp` external 来源；设置中心「外部工具（MCP）」启停 + JSON 配置；仅 `general_qa` 且 tools 开启时授予 | ✅ |
 | E-10 | 活动日志 | 一次运行一条人类可读记录；不记细枝末节 | `agent_activity_log` + `ai/activity_log.py`（record/list/clear/prune），对话/写操作/管理任务各一条；每 200 条滚动清理 | ✅ |
 | E-11 | 管理任务 | 收集归纳等任务可触发，产物为私有草稿/建议，不自动发布 | `ai/maintenance.py` 三任务产出私有 `kind=note` 文档；`POST /api/ai/jobs/{job_id}/run` 触发 | ✅ |
 | E-12 | 设置可见性 | 「Agent 运维」页签含六区块；治理开关归后端 | `AiZone=ops` + `AgentOpsZone.vue` 六区块；读写 `/api/ai/ops`，前端本地不存治理开关 [AgentOpsZone.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/AgentOpsZone.vue) | ✅ |
