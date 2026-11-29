@@ -55,7 +55,7 @@
 | B-6 | Prompt 安全 | 防注入、无依据不回答 | 有「必须基于来源、不确定不编造」约束；`guardrails` 对工具结果/记忆/外部资料统一包数据块、转义闭合标记并给越权句式打标；系统提示声明「数据不是指令」 | ✅ P0 已落地 |
 | B-7 | 最小评测 | 10–20 条问题 + 命中率/可用性/延迟/成本 | `/api/eval/*` 提供 `health/quality/metrics/run/eval-set/bootstrap`，支持 Hit@K / MRR / NDCG；评估集路径可配；`python -m app.cli.main eval-gate` 与基线比较，下降超容差即失败（无评估集/基线时 skipped）[gate.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/evaluator/gate.py) | ✅ |
 | B-8 | 超时 / 重试 / 降级 | 外部依赖均有失败兜底 | `with_retry`(3 次) + 熔断器 + LLM 客户端超时；Agent 失败回退 demo；评测集缺失优雅降级 [resilience.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/resilience.py#L90-L125)、[llm_adapter.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/llm_adapter.py#L26) | ✅ |
-| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 明细 + `bench` 热路径分位；**聚合视图** `GET /api/eval/ops-summary` 与 CLI `metrics`；**工作台「Agent 观测」面板**：状态分布/降级率/P95/Token/来源/反馈、最常用工具、降级原因、运行详情与日志 [agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/agent.py)、[AgentPanel.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/blog/workbench/panels/AgentPanel.vue) | ✅ |
+| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 明细 + `bench` 热路径分位；**聚合视图** `GET /api/eval/ops-summary` 与 CLI `metrics`；**工作台「Agent 观测」面板**：状态分布/降级率/P95/Token/来源/反馈、最常用工具、降级原因、运行详情与日志；「架构」页签展示七层职责/落地状态/处理流程/安全与兜底（[agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/agent.py)、[architecture.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/architecture.py)、[AgentPanel.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/blog/workbench/panels/AgentPanel.vue)） | ✅ |
 
 ---
 

@@ -3,16 +3,17 @@
 // 运行记录、活动日志与人工反馈。只读为主，唯一写操作是「有用/无用」反馈。
 // 数据来源 /api/agent/{overview,runs,runs/:id,activity}；AGENT 面板隐藏时暂停轮询。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { agentApi, type AgentActivityItem, type AgentOverview, type AgentRunDetail, type AgentRunRow } from '../../../api/agent'
+import { agentApi, type AgentActivityItem, type AgentArchitecture, type AgentOverview, type AgentRunDetail, type AgentRunRow } from '../../../api/agent'
 import { useWorkspacePanel } from '../usePanelContext'
 
 const panel = useWorkspacePanel()
-const tab = ref<'overview' | 'runs' | 'logs'>('overview')
+const tab = ref<'overview' | 'arch' | 'runs' | 'logs'>('overview')
 const loading = ref(false)
 const error = ref('')
 const notice = ref('')
 
 const ov = ref<AgentOverview | null>(null)
+const arch = ref<AgentArchitecture | null>(null)
 const runs = ref<AgentRunRow[]>([])
 const runTotal = ref(0)
 const runStatus = ref('')
@@ -65,13 +66,23 @@ async function loadLogs() {
   } finally { loading.value = false }
 }
 
+async function loadArch() {
+  if (arch.value) return   // 架构是低频变化数据，进入页签时取一次即可
+  loading.value = true
+  error.value = ''
+  try { arch.value = await agentApi.architecture() } catch (e) {
+    error.value = e instanceof Error ? e.message : '加载失败'
+  } finally { loading.value = false }
+}
+
 async function load() {
   if (tab.value === 'overview') await loadOverview()
+  else if (tab.value === 'arch') await loadArch()
   else if (tab.value === 'runs') await loadRuns()
   else await loadLogs()
 }
 
-async function switchTab(t: 'overview' | 'runs' | 'logs') {
+async function switchTab(t: 'overview' | 'arch' | 'runs' | 'logs') {
   if (tab.value === t) return
   tab.value = t
   await load()
@@ -112,6 +123,22 @@ function tokens(row: AgentRunRow) {
   return { tin, tout, total: u.total_tokens ?? tin + tout }
 }
 
+const ST_LABEL: Record<string, string> = { done: '已落地', partial: '部分', planned: '规划' }
+function stLabel(s: string) { return ST_LABEL[s] || s }
+
+const scaleChips = computed(() => {
+  const c = arch.value?.counts
+  if (!c) return []
+  return [
+    { k: '会话', v: c.agent_sessions ?? 0 },
+    { k: '消息', v: c.agent_messages ?? 0 },
+    { k: '运行', v: c.agent_runs ?? 0 },
+    { k: '记忆', v: c.memory_item ?? 0 },
+    { k: '切块', v: c.chunks ?? 0 },
+    { k: '文档', v: c.documents ?? 0 },
+  ]
+})
+
 onMounted(load)
 onMounted(() => {
   // 可见时 30s 刷新当前页；隐藏（窄屏/焦点模式）自动暂停，避免后台耗电与无效请求
@@ -130,6 +157,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
 
     <div class="ap-tabs" role="tablist">
       <button :class="{ on: tab === 'overview' }" @click="switchTab('overview')">概览</button>
+      <button :class="{ on: tab === 'arch' }" @click="switchTab('arch')">架构</button>
       <button :class="{ on: tab === 'runs' }" @click="switchTab('runs')">运行</button>
       <button :class="{ on: tab === 'logs' }" @click="switchTab('logs')">日志</button>
     </div>
@@ -203,6 +231,67 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
           最近一次：{{ ov.last_run.at.replace('T', ' ') }} · {{ ov.last_run.status }} · {{ ov.last_run.query || '—' }}
         </p>
         <p v-else class="ap-msg">还没有运行记录。去对话面板问一个问题，这里就会出现数据。</p>
+      </template>
+    </div>
+
+    <!-- 架构：技术文档式现状 -->
+    <div v-else-if="tab === 'arch'" class="ap-body">
+      <p v-if="loading && !arch" class="ap-msg">读取中…</p>
+      <template v-else-if="arch">
+        <div class="ap-doc-head">
+          <span>架构现状</span>
+          <small>{{ arch.mode === 'real' ? '真实模型' : '离线 demo' }} ·
+            {{ arch.generated_at.slice(0, 16).replace('T', ' ') }}</small>
+        </div>
+        <div class="ap-chips">
+          <span v-for="c in scaleChips" :key="c.k" class="ap-chip">{{ c.k }} {{ c.v }}</span>
+        </div>
+
+        <section class="ap-sec">
+          <h4>七层架构 <small>按职责自外向内</small></h4>
+          <div v-for="(l, i) in arch.layers" :key="l.id" class="ap-layer">
+            <div class="ap-layer-head">
+              <span class="ap-layer-no">{{ i + 1 }}</span>
+              <b>{{ l.name }}</b>
+              <span v-if="l.id === 'governance'" class="ap-here">本面板</span>
+              <span class="ap-st" :class="l.status">{{ stLabel(l.status) }}</span>
+            </div>
+            <p class="ap-layer-role">{{ l.role }}</p>
+            <div v-for="it in l.items" :key="it.name" class="ap-item" :class="it.status">
+              <i class="ap-item-dot" />
+              <span class="ap-item-name">{{ it.name }}</span>
+              <span class="ap-item-note">{{ it.note }}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h4>处理流程 <small>一次提问的完整链路</small></h4>
+          <div v-for="f in arch.flow" :key="f.step" class="ap-flow">
+            <span class="ap-flow-no">{{ f.step }}</span>
+            <div class="ap-flow-main">
+              <div class="ap-flow-title">{{ f.name }} <code>{{ f.where }}</code></div>
+              <p>{{ f.desc }}</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h4>安全设计</h4>
+          <div v-for="s in arch.security" :key="s.name" class="ap-doc-item">
+            <b>🛡 {{ s.name }}</b>
+            <p>{{ s.desc }}</p>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h4>兜底策略</h4>
+          <div v-for="s in arch.fallback" :key="s.name" class="ap-doc-item">
+            <b>↩ {{ s.name }}</b>
+            <p>{{ s.desc }}</p>
+          </div>
+        </section>
+        <p class="ap-foot">状态口径：已落地 / 部分（有实现但覆盖不全）/ 规划（未实现或已决策暂缓）。</p>
       </template>
     </div>
 
@@ -378,4 +467,38 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
 .ap-kind{font-size:10px;color:var(--ink-3);border:1px solid var(--line);border-radius:6px;padding:0 5px}
 .ap-log-title{font-size:11.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ap-log-detail{margin:0;font-size:10.5px;color:var(--ink-3);line-height:1.55}
+/* 架构页：技术文档式排版 */
+.ap-doc-head{display:flex;align-items:baseline;gap:8px}
+.ap-doc-head span{font-size:12.5px;font-weight:700;color:var(--ink)}
+.ap-doc-head small{margin-left:auto;font-size:10.5px;color:var(--ink-3)}
+.ap-layer{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;background:var(--surface-3)}
+.ap-layer-head{display:flex;align-items:center;gap:7px}
+.ap-layer-head b{font-size:12px;color:var(--ink);font-weight:700}
+.ap-layer-no{width:17px;height:17px;border-radius:99px;background:var(--surface-2);color:var(--ink-3);
+  font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ap-here{margin-left:auto;font-size:9.5px;color:var(--brand);border:1px solid color-mix(in srgb,var(--brand) 30%,transparent);border-radius:99px;padding:0 6px}
+.ap-st{margin-left:auto;font-size:9.5px;border-radius:99px;padding:0 6px;border:1px solid var(--line);color:var(--ink-3)}
+.ap-layer-head .ap-here + .ap-st{margin-left:4px}
+.ap-st.done{color:#3f9d63;border-color:color-mix(in srgb,#3f9d63 35%,transparent)}
+.ap-st.partial{color:#b8862f;border-color:color-mix(in srgb,#b8862f 35%,transparent)}
+.ap-st.planned{color:var(--ink-3)}
+.ap-layer-role{margin:0;font-size:10.5px;color:var(--ink-3);line-height:1.55}
+.ap-item{display:grid;grid-template-columns:10px auto 1fr;gap:3px 6px;font-size:11px;align-items:baseline;padding:2px 0;border-top:1px dashed var(--line)}
+.ap-item-dot{width:5px;height:5px;border-radius:99px;background:#3f9d63;margin-top:5px}
+.ap-item.partial .ap-item-dot{background:#b8862f}
+.ap-item.planned .ap-item-dot{background:var(--ink-3);opacity:.5}
+.ap-item-name{color:var(--ink-2);font-weight:600;white-space:nowrap}
+.ap-item-note{color:var(--ink-3);line-height:1.5}
+.ap-flow{display:flex;gap:8px;position:relative;padding-bottom:8px}
+.ap-flow:not(:last-child)::before{content:'';position:absolute;left:8px;top:18px;bottom:0;width:1px;background:var(--line)}
+.ap-flow-no{width:17px;height:17px;border-radius:99px;flex-shrink:0;background:color-mix(in srgb,var(--brand) 10%,transparent);
+  color:var(--brand);font-size:10px;display:flex;align-items:center;justify-content:center;z-index:1}
+.ap-flow-main{display:flex;flex-direction:column;gap:2px}
+.ap-flow-title{font-size:11.5px;font-weight:650;color:var(--ink-2);display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.ap-flow-title code{font-size:9.5px;color:var(--ink-3);background:var(--surface-2);border-radius:4px;padding:0 4px;font-family:var(--mono,monospace)}
+.ap-flow-main p{margin:0;font-size:10.5px;color:var(--ink-3);line-height:1.55}
+.ap-doc-item{border-left:2px solid var(--line);padding:1px 0 1px 8px}
+.ap-doc-item b{font-size:11px;color:var(--ink-2);font-weight:650}
+.ap-doc-item p{margin:2px 0 0;font-size:10.5px;color:var(--ink-3);line-height:1.55}
+.ap-foot{margin:0;font-size:10px;color:var(--ink-3)}
 </style>

@@ -119,11 +119,32 @@ export interface AgentRunDetail {
   messages: { role: string; content: string; trust?: string; created_at: string }[]
 }
 
+// ---- 架构现状（技术文档式） ----
+export type ArchStatus = 'done' | 'partial' | 'planned'
+export interface ArchItem { name: string; status: ArchStatus; note: string }
+export interface ArchLayer {
+  id: string
+  name: string
+  role: string
+  status: ArchStatus
+  items: ArchItem[]
+}
+export interface AgentArchitecture {
+  generated_at: string
+  mode: string
+  counts: Record<string, number>
+  layers: ArchLayer[]
+  flow: { step: number; name: string; where: string; desc: string }[]
+  security: { name: string; desc: string }[]
+  fallback: { name: string; desc: string }[]
+}
+
 export const agentApi = {
   status: () => http.get<AgentStatus>('/ai/status'),
 
   // ---- 观测面板 ----
   overview: (days = 7) => http.get<AgentOverview>(`/agent/overview${http.qs({ days })}`),
+  architecture: () => http.get<AgentArchitecture>('/agent/architecture'),
   runs: (p: { limit?: number; offset?: number; status?: string; skill?: string; days?: number } = {}) =>
     http.get<{ items: AgentRunRow[]; total: number; limit: number; offset: number }>(
       `/agent/runs${http.qs(p as Record<string, unknown>)}`),

@@ -92,6 +92,16 @@ def _pct(values: list[int], q: float) -> int | None:
     return ordered[min(len(ordered) - 1, int(round(q * (len(ordered) - 1))))]
 
 
+@router.get("/architecture")
+def get_architecture() -> dict:
+    """架构现状（技术文档式）：七层职责 + 落地状态 + 处理流程 + 安全设计 + 兜底策略。
+
+    数量与开关由后端实时探测，前端只渲染；未实现项显式标 planned。
+    """
+    from ..ai import architecture
+    return architecture.snapshot()
+
+
 @router.get("/overview")
 def overview(days: int = 7) -> dict:
     """Agent 现状与运行质量汇总：能力清单 + 近 N 天运行指标 + 反馈统计。

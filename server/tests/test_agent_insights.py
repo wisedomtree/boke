@@ -32,7 +32,8 @@ def _author(c: TestClient) -> dict:
 def test_insights_require_author(tmp_path):
     with _fresh_client(tmp_path) as c:
         c.get("/api/health")
-        for path in ("/api/agent/overview", "/api/agent/runs", "/api/agent/activity"):
+        for path in ("/api/agent/overview", "/api/agent/runs",
+                     "/api/agent/activity", "/api/agent/architecture"):
             assert c.get(path).status_code == 401
 
 
@@ -75,3 +76,16 @@ def test_overview_runs_feedback_and_activity(tmp_path):
 
         assert c.post("/api/agent/runs/not-exist/feedback",
                       json={"useful": False}, headers=h).status_code == 404
+
+        arch = c.get("/api/agent/architecture", headers=h)
+        assert arch.status_code == 200
+        doc = arch.json()
+        assert [l["id"] for l in doc["layers"]] == [
+            "access", "runtime", "model", "tools", "memory", "governance", "storage"]
+        assert len(doc["flow"]) == 8
+        assert doc["security"] and doc["fallback"]
+        assert doc["counts"]["agent_runs"] >= 1
+        # 未实现项必须如实标注，面板不渲染成「已完成」
+        tools_layer = next(l for l in doc["layers"] if l["id"] == "tools")
+        planned = {i["name"] for i in tools_layer["items"] if i["status"] == "planned"}
+        assert {"代码执行沙箱", "MCP 工具"} <= planned
