@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useKbStore } from '@/stores/kb'
 import { useUiStore } from '@/stores/ui'
@@ -182,7 +182,7 @@ onUnmounted(() => cancelFn.value?.())
 <style scoped>
 .aa{height:100%;display:flex;flex-direction:column;min-height:0}
 .aa-head{display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid var(--line)}
-.aa-logo{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#30D158,#5AC8FA);flex-shrink:0}
+.aa-logo{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:#fff;background:var(--brand);flex-shrink:0}
 .aa-logo svg{width:14px;height:14px}
 .aa-tit-min{min-width:0}
 .aa-tit-min b{font-size:12.5px;color:var(--ink)}
@@ -191,8 +191,8 @@ onUnmounted(() => cancelFn.value?.())
 .dot-pub{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mint)}
 .aa-tabs{display:flex;gap:3px;padding:8px 10px;border-bottom:1px solid var(--line)}
 .aa-tab{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:9px;font-size:11.5px;font-weight:700;color:var(--ink-2);background:rgba(30,32,50,.04);border:1px solid transparent;cursor:pointer}
-.aa-tab.active{background:rgba(94,92,230,.1);color:var(--brand)}
-.aa-num{font-size:10px;background:rgba(94,92,230,.16);color:var(--brand);padding:1px 6px;border-radius:99px}
+.aa-tab.active{background:color-mix(in srgb,var(--brand) 10%,transparent);color:var(--brand)}
+.aa-num{font-size:10px;background:color-mix(in srgb,var(--brand) 16%,transparent);color:var(--brand);padding:1px 6px;border-radius:99px}
 .aa-stats{display:flex;gap:6px;padding:10px 12px;flex-shrink:0}
 .aa-stat{flex:1;background:rgba(30,32,50,.03);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
 .aa-stat b{display:block;font-size:16px;font-weight:800;color:var(--brand)}
@@ -217,15 +217,15 @@ onUnmounted(() => cancelFn.value?.())
 .msg{display:flex;gap:8px;align-items:flex-start}
 .msg .ava{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:10px;font-weight:800;color:#fff;flex-shrink:0}
 .msg.user .ava{background:var(--brand)}
-.msg.ai .ava{background:linear-gradient(135deg,#30D158,#5AC8FA)}
+.msg.ai .ava{background:var(--brand)}
 .bubble{font-size:12.5px;line-height:1.7;color:var(--ink);background:rgba(30,32,50,.05);padding:8px 11px;border-radius:11px;min-width:0}
-.msg.user .bubble{background:rgba(94,92,230,.09);color:var(--brand);margin-left:auto}
+.msg.user .bubble{background:color-mix(in srgb,var(--brand) 9%,transparent);color:var(--brand);margin-left:auto}
 .sources{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
 .chip-src{font-size:10px;color:#179a3b;background:rgba(48,209,88,.12);padding:2px 7px;border-radius:99px}
 .aa-input{position:relative;padding:10px 12px;border-top:1px solid var(--line);flex-shrink:0}
 .aa-input textarea{width:100%;box-sizing:border-box;resize:none;height:52px;padding:9px 40px 24px 10px;border:1px solid var(--line);border-radius:12px;font-size:12.5px;line-height:1.6;outline:none;background:var(--surface-3);color:var(--ink)}
-.aa-input textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.aa-input textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .aa-send{position:absolute;right:19px;bottom:17px;width:28px;height:28px;border-radius:9px;border:none;display:grid;place-items:center;color:#fff;background:var(--brand);cursor:pointer;transition:all var(--dur-fast)}
-.aa-send:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px -4px rgba(94,92,230,.6)}
+.aa-send:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px -4px color-mix(in srgb,var(--brand) 60%,transparent)}
 .aa-send:disabled{opacity:.4;cursor:default}
 </style>

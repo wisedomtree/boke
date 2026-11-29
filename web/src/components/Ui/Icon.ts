@@ -7,6 +7,7 @@ export type IconName =
   | 'folder' | 'file' | 'note' | 'pencil' | 'eye' | 'heart' | 'clock' | 'calendar'
   | 'doc' | 'link' | 'tag' | 'cat' | 'chat' | 'toc' | 'send' | 'arrow-r' | 'arrow-back'
   | 'download' | 'chart' | 'github' | 'rss' | 'mail' | 'star' | 'music' | 'play' | 'video' | 'undo' | 'redo' | 'image' | 'list' | 'grid' | 'sort' | 'quote' | 'code' | 'bold' | 'italic' | 'user' | 'key' | 'logout' | 'expand' | 'collapse' | 'minus' | 'repeat' | 'repeat-one' | 'panel-right' | 'volume'
+  | 'trending' | 'news' | 'activity' | 'dots' | 'alert' | 'menu'
 
 interface IconDef { viewBox?: string; els: (string | [string, Record<string, string | number>])[] }
 
@@ -68,6 +69,13 @@ const I: Record<IconName, IconDef> = {
   'repeat-one': { els: [['path', { d: 'M17 2l4 4-4 4' }], ['path', { d: 'M3 11v-1a4 4 0 0 1 4-4h14' }], ['path', { d: 'M7 22l-4-4 4-4' }], ['path', { d: 'M21 13v1a4 4 0 0 1-4 4H3' }], ['path', { d: 'M11 10h1.5l1.5 3v3' }], ['path', { d: 'M11 16h4' }]] },
   'panel-right': { els: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }], ['path', { d: 'M15 4v16' }]] },
   volume: { els: [['path', { d: 'M11 5 6 9H3v6h3l5 4z' }], ['path', { d: 'M15.5 8.5a5 5 0 0 1 0 7' }], ['path', { d: 'M18.5 5.5a9 9 0 0 1 0 13' }]] },
+  // 工作台面板图标：统一线性语言，替换原先的 emoji 字符（emoji 会带平台彩色，破坏纸面气质）
+  trending: { els: [['path', { d: 'M3 17l6-6 4 4 7-8' }], ['path', { d: 'M16 7h4v4' }]] },
+  news: { els: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }], ['path', { d: 'M7 8h6v5H7z' }], ['path', { d: 'M16 8h1M16 12h1M7 16h10' }]] },
+  activity: { els: [['path', { d: 'M3 12h4l3 8 4-16 3 8h4' }]] },
+  dots: { els: [['circle', { cx: 9, cy: 6, r: 1.2, fill: 'currentColor', stroke: 'none' }], ['circle', { cx: 15, cy: 6, r: 1.2, fill: 'currentColor', stroke: 'none' }], ['circle', { cx: 9, cy: 12, r: 1.2, fill: 'currentColor', stroke: 'none' }], ['circle', { cx: 15, cy: 12, r: 1.2, fill: 'currentColor', stroke: 'none' }], ['circle', { cx: 9, cy: 18, r: 1.2, fill: 'currentColor', stroke: 'none' }], ['circle', { cx: 15, cy: 18, r: 1.2, fill: 'currentColor', stroke: 'none' }]] },
+  alert: { els: [['path', { d: 'M12 3 2.5 20h19z' }], ['path', { d: 'M12 9v5' }], ['circle', { cx: 12, cy: 17, r: 1, fill: 'currentColor', stroke: 'none' }]] },
+  menu: { els: [['path', { d: 'M4 6h16M4 12h16M4 18h16' }]] },
 }
 
 export interface IconProps { name: IconName; size?: number; cls?: string; stroke?: number }

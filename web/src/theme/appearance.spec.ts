@@ -8,8 +8,8 @@ import { defaultTextColors, type TextColors } from '@/stores/ui'
 
 function baseInput(patch: Partial<AppearanceInput> = {}): AppearanceInput {
   return {
-    accent: 'violet',
-    accentCustom: '#5E5CE6',
+    accent: 'vermilion',
+    accentCustom: '#B23A2E',
     stylePreset: 'apple',
     theme: 'light',
     textColors: defaultTextColors(),

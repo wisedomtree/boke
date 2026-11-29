@@ -74,7 +74,7 @@ useL2Glass(abEl)
 <style scoped>
 .ab-card{background:var(--surface-2);border:1px solid var(--glass-edge);border-radius:var(--r-wid);box-shadow:var(--sh-card),var(--glass-glow,0 0 0 0 transparent);padding:40px 48px}
 .about-head{display:flex;align-items:center;gap:14px;padding-bottom:22px;border-bottom:1px solid var(--line);margin-bottom:24px}
-.about-ico{width:44px;height:44px;border-radius:13px;background:var(--brand);display:grid;place-items:center;color:#fff;box-shadow:0 10px 20px -8px rgba(94,92,230,.55);flex-shrink:0}
+.about-ico{width:44px;height:44px;border-radius:13px;background:var(--brand);display:grid;place-items:center;color:#fff;box-shadow:0 10px 20px -8px color-mix(in srgb,var(--brand) 55%,transparent);flex-shrink:0}
 .about-ico svg{width:20px;height:20px}
 .about-head h1{font-size:var(--fs-xl);font-weight:800;letter-spacing:-.4px;color:var(--ink)}
 .about-sub{font-size:var(--fs-xs);color:var(--ink-3);margin-top:3px}

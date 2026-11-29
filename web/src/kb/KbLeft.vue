@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { DOMAIN_NONE, REC_ALL, useKbStore, type KbFolder } from '@/stores/kb'
 import { useUiStore } from '@/stores/ui'
@@ -162,7 +162,7 @@ async function adoptCand(c: DomainCandidate) {
 }
 
 // ---- 文件夹：记录（本地元数据）/ 收集与 LLMwiki（后端真实子目录）----
-const FOLDER_COLORS = ['#5E5CE6', '#0A84FF', '#30D158', '#FF9F0A', '#FF375F', '#64D2FF']
+const FOLDER_COLORS = ['#B23A2E', '#1E3A5F', '#2F5D50', '#8A6A3B', '#6B655C', '#8E2B22']
 const folderName = ref('')
 const addingFolder = ref(false)
 // 新建落点的父文件夹 id（''=根级）；右键某个文件夹时指向它，实现「建子文件夹」
@@ -912,12 +912,12 @@ async function onWikiIngest(ev: Event) {
 .sec-plus{position:relative;display:inline-flex;align-items:center;gap:6px;margin-left:auto}
 .plus-menu{position:absolute;top:20px;right:0;z-index:20;min-width:124px;padding:4px;border-radius:10px;background:var(--surface-4);border:1px solid var(--line);box-shadow:0 14px 34px -10px rgba(20,22,40,.32);display:flex;flex-direction:column;gap:2px}
 .plus-menu button{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
-.plus-menu button:hover{background:rgba(94,92,230,.09);color:var(--brand)}
+.plus-menu button:hover{background:color-mix(in srgb,var(--brand) 9%,transparent);color:var(--brand)}
 .plus-menu svg{width:12px;height:12px}
 /* 批量编译按钮（待编译提示） */
 .k-compile-all{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:7px;font-size:10.5px;
   font-weight:700;color:var(--brand);border:1px solid color-mix(in srgb,var(--brand) 45%,transparent);
-  background:rgba(94,92,230,.08);cursor:pointer}
+  background:color-mix(in srgb,var(--brand) 8%,transparent);cursor:pointer}
 .k-compile-all:disabled{opacity:.6;cursor:default}
 /* 右键菜单（第60轮）：替代行内「×」。固定定位跟随光标，层级高于三栏与玻璃层。 */
 .fctx{position:fixed;z-index:900;min-width:172px;padding:5px;border-radius:11px;background:var(--surface-4);

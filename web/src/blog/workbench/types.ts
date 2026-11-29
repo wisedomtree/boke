@@ -1,6 +1,7 @@
 // 工作台面板契约：容器（WorkbenchShell）与面板（panels/*）只通过本文件的类型通信。
 // 面板之间禁止互相 import，只允许调用 WorkspaceApi 发意图（见设计稿 workbench-platform_v0.1）。
 import type { Component } from 'vue'
+import type { IconName } from '@/components/Ui/Icon'
 
 export const PANEL_IDS = ['trending', 'web', 'briefing', 'agent', 'chat', 'draft'] as const
 export type PanelId = (typeof PANEL_IDS)[number]
@@ -22,8 +23,8 @@ export interface PanelDescriptor {
   title: string
   desc: string
   kind: PanelKind
-  /** 面板库图标（沿用项目里 widget 的 emoji 风格，避免为一枚图标单独建组件） */
-  icon: string
+  /** 面板库图标：沿用全站 SVG 线性图标（第103轮起不再用 emoji，避免平台彩色破坏纸面气质） */
+  icon: IconName
   component: Component
   access: 'author'
   trust: PanelTrust

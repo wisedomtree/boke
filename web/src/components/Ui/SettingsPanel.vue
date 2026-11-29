@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿<script setup lang="ts">
+﻿﻿﻿﻿﻿<script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useUiStore, type Accent, type ApiKeyItem, type BgEffect, type Density, type Fs, type PersonalTab, type Radius, type SettingsTab, type StylePreset, type TextTier } from '@/stores/ui'
 import { PRESETS } from '@/theme/presets'
@@ -32,11 +32,11 @@ const auth = useAuthStore()
 const tab = computed(() => resolveSettingsTab(ui.settingsTab, auth.isAuthor))
 
 const accents: { k: Accent; c: string }[] = [
-  { k: 'violet', c: '#5E5CE6' },
-  { k: 'sky', c: '#0A84FF' },
-  { k: 'emerald', c: '#30D158' },
-  { k: 'rose', c: '#FF375F' },
-  { k: 'amber', c: '#FF9F0A' },
+  { k: 'vermilion', c: '#B23A2E' },
+  { k: 'ink', c: '#1E3A5F' },
+  { k: 'pine', c: '#24503E' },
+  { k: 'ochre', c: '#8A6A3B' },
+  { k: 'graphite', c: '#262626' },
 ]
 const radii: { k: Radius; t: string }[] = [
   { k: 'sm', t: '圆润' }, { k: 'md', t: '标准' }, { k: 'lg', t: '饱满' },
@@ -1122,7 +1122,7 @@ function delTheme(id: string, name: string) {
         <div class="sp-block">
           <div class="spb-t">连通性与扫码登录</div>
           <div class="ai-svc">
-            <span class="ai-svc-dot" style="background:linear-gradient(135deg,var(--brand-3),color-mix(in srgb, var(--brand-3) 70%, var(--brand-2)))"></span>
+            <span class="ai-svc-dot" style="background:var(--brand-3)"></span>
             <div class="ai-svc-bd">
               <div class="ai-svc-t">DeepSeek 官网 <span class="ak-prov">网页</span></div>
               <div class="ai-svc-d">在右栏「AI 对话 → DeepSeek 官网」中以原生浏览器视图打开；登录态保留在独立 Electron 会话，可随时清理。</div>
@@ -1151,7 +1151,7 @@ function delTheme(id: string, name: string) {
         <div class="sp-block">
           <div class="spb-t">未来 · 插件联通</div>
           <div class="ai-svc">
-            <span class="ai-svc-dot" style="background:linear-gradient(135deg,var(--brand-2),color-mix(in srgb, var(--brand-2) 68%, var(--brand-3)))"></span>
+            <span class="ai-svc-dot" style="background:var(--brand-2)"></span>
             <div class="ai-svc-bd">
               <div class="ai-svc-t">DSH 插件桥 <span class="ak-prov">后续迭代</span></div>
               <div class="ai-svc-d">开发插件让 Harness 与 Boke 知识库双向联通（Electron 可直接承载 harness 本地 WebUI）。本轮仅做连通性检测。</div>
@@ -1333,7 +1333,7 @@ function delTheme(id: string, name: string) {
 .icon-btn.ghost{opacity:.45}
 .icon-btn.ghost:hover{opacity:1}
 .ak-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);transition:border-color var(--dur-fast)}
-.ak-item:hover{border-color:rgba(94,92,230,.3)}
+.ak-item:hover{border-color:color-mix(in srgb,var(--brand) 30%,transparent)}
 .ak-bd{flex:1;min-width:0}
 .ak-nm{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink)}
 .ak-dot{width:8px;height:8px;border-radius:50%;background:rgba(30,32,50,.18);flex-shrink:0}
@@ -1358,7 +1358,7 @@ function delTheme(id: string, name: string) {
 .wprev-body.left{width:300px}
 .wprev-body.right{width:320px}
 .sp-about{border:1px solid rgba(30,32,50,.13);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7;outline:none;background:var(--surface-3);color:var(--ink);resize:vertical;font-family:var(--mono);min-height:150px}
-.sp-about:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.sp-about:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 /* 文字颜色：一行一档，色块 + 名称 + 当前值 + 取色器 + 回到预设 */
 .tc-note{font-size:11px;line-height:1.65;color:var(--ink-3);margin:6px 0 9px}
 .tc-list{display:flex;flex-direction:column;gap:6px;transition:opacity var(--dur-fast) ease}
@@ -1375,29 +1375,29 @@ function delTheme(id: string, name: string) {
 /* 主题方案（第51轮）：名称输入 + 保存按钮一行；列表点名称即应用，右侧删除 */
 .th-save{display:flex;gap:8px;align-items:center}
 .th-input{flex:1;min-width:0;height:34px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);color:var(--ink);font-size:12.5px;outline:none;transition:border-color var(--dur-fast)}
-.th-input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.th-input:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .th-input::placeholder{color:var(--ink-3)}
 .th-save-btn{height:34px;padding:0 14px;font-size:12.5px;flex-shrink:0}
 .th-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .th-row{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3)}
-.th-row.active{border-color:rgba(94,92,230,.4);box-shadow:0 0 0 3px rgba(94,92,230,.1)}
+.th-row.active{border-color:color-mix(in srgb,var(--brand) 40%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 10%,transparent)}
 .th-nm{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--ink);text-align:left;background:none;border:none;cursor:pointer;padding:2px 0}
 .th-nm:hover{color:var(--brand)}
-.th-nm small{font-size:10px;font-weight:700;color:var(--brand);background:rgba(94,92,230,.12);padding:1px 7px;border-radius:99px}
+.th-nm small{font-size:10px;font-weight:700;color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent);padding:1px 7px;border-radius:99px}
 .th-btn{padding:4px 11px;font-size:11.5px;flex-shrink:0}
 /* 图层1壁纸预览 */
 .wall-prev{height:90px;border-radius:12px;background-size:cover;background-position:center;border:1px solid var(--line);box-shadow:var(--paper-shadow);margin-top:4px}
 /* 首页精选项目选择 */
 .hp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hp-card{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);cursor:pointer;transition:all var(--dur-fast);text-align:left}
-.hp-card:hover{border-color:rgba(94,92,230,.35)}
-.hp-card.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.hp-card:hover{border-color:color-mix(in srgb,var(--brand) 35%,transparent)}
+.hp-card.active{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .hp-emo{font-size:17px}
 .hp-nm{font-size:12.5px;font-weight:700;color:var(--ink)}
 /* 展示页项目管理 */
 .sc-project{border:1px solid var(--line);border-radius:13px;background:var(--surface-3);box-shadow:var(--sh-card);padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:12px}
 .scp-head{display:flex;align-items:center;gap:10px}
-.scp-idx{width:22px;height:22px;border-radius:7px;background:rgba(94,92,230,.12);color:var(--brand);display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0}
+.scp-idx{width:22px;height:22px;border-radius:7px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0}
 .scp-name{flex:1;min-width:0}
 .scp-t{font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scp-mt{font-size:11px;color:var(--ink-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1421,7 +1421,7 @@ function delTheme(id: string, name: string) {
 .ai-svc-dot{width:26px;height:26px;border-radius:8px;flex-shrink:0}
 .ai-svc-bd{min-width:0}
 .ai-svc-t{font-size:13px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px}
-.ai-svc-t .ak-prov{font-size:9.5px;font-weight:800;padding:1px 7px;border-radius:99px;background:rgba(94,92,230,.12);color:var(--brand);margin-left:2px}
+.ai-svc-t .ak-prov{font-size:9.5px;font-weight:800;padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);margin-left:2px}
 .ai-svc-d{font-size:11px;color:var(--ink-3);margin-top:3px;line-height:1.5}
 /* 检索全流程流水线 */
 .pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:14px}

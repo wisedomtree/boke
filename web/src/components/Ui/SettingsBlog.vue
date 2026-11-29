@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { useShowcaseStore } from '@/stores/showcase'
@@ -151,7 +151,7 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
       </div>
       <div class="set-hint" style="margin-bottom:4px">展示页卡片呈「项目名 + GitHub/下载」，右侧整页加载每个项目上传的介绍 HTML，更新只做增删。</div>
 
-      <div v-if="scEditing" class="sp-block" style="border:1px dashed rgba(94,92,230,.35);border-radius:12px;background:rgba(94,92,230,.035)">
+      <div v-if="scEditing" class="sp-block" style="border:1px dashed color-mix(in srgb,var(--brand) 35%,transparent);border-radius:12px;background:color-mix(in srgb,var(--brand) 4%,transparent)">
         <div class="spb-t">{{ scForm.id ? '编辑项目' : '新增项目' }}</div>
         <label class="fld"><span>项目名称</span>
           <input v-model="scForm.name" placeholder="如：Boke · 知识博客" maxlength="80" /></label>
@@ -224,16 +224,16 @@ function applyKbSide(side: 'bl' | 'br', v: number) {
 
 <style scoped>
 .sp-about{border:1px solid rgba(30,32,50,.13);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7;outline:none;background:var(--surface-3);color:var(--ink);resize:vertical;font-family:var(--mono);min-height:150px}
-.sp-about:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.sp-about:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .hp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hp-card{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);cursor:pointer;transition:all var(--dur-fast);text-align:left}
-.hp-card:hover{border-color:rgba(94,92,230,.35)}
-.hp-card.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.hp-card:hover{border-color:color-mix(in srgb,var(--brand) 35%,transparent)}
+.hp-card.active{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .hp-emo{font-size:17px}
 .hp-nm{font-size:12.5px;font-weight:700;color:var(--ink)}
 .sc-project{border:1px solid var(--line);border-radius:13px;background:var(--surface-3);box-shadow:var(--sh-card);padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:12px}
 .scp-head{display:flex;align-items:center;gap:10px}
-.scp-idx{width:22px;height:22px;border-radius:7px;background:rgba(94,92,230,.12);color:var(--brand);display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0}
+.scp-idx{width:22px;height:22px;border-radius:7px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0}
 .scp-name{flex:1;min-width:0}
 .scp-t{font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scp-mt{font-size:11px;color:var(--ink-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

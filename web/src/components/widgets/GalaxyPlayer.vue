@@ -191,7 +191,7 @@ defineExpose({ pause: ps.pause, fadeOutAndPause: ps.fadeOutAndPause, select: ps.
 /* ---- 音频响应柱状：高度∝响度（scaleY 不触发重排），即时上升/缓落 ---- */
 .gp-bars{display:flex;align-items:flex-end;gap:2px;height:16px;margin-top:2px;flex:none}
 .gp-bars i{flex:1;min-width:2px;height:100%;border-radius:1px;transform-origin:bottom;will-change:transform;
-  background:linear-gradient(to top, color-mix(in srgb, var(--brand) 26%, transparent), var(--brand))}
+  background:var(--brand)}
 
 /* ---- 通用功能键：两行六键与音量滑杆共用 ---- */
 .gp-btn{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);

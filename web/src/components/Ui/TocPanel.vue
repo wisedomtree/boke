@@ -30,6 +30,6 @@ watch(() => props.toc, (t) => {
 .tt{font-size:10px;font-weight:800;color:var(--ink-3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
 .toc-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;font-size:12.5px;color:var(--ink-2);cursor:pointer;border-left:2px solid transparent;transition:all var(--dur-fast);line-height:1.5}
 .toc-item:hover{color:var(--ink);background:rgba(30,32,50,.03)}
-.toc-item.active{color:var(--brand);border-left-color:var(--brand);background:rgba(94,92,230,.08);font-weight:600}
+.toc-item.active{color:var(--brand);border-left-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent);font-weight:600}
 .toc-item.lv2{padding-left:22px;font-size:12px}
 </style>

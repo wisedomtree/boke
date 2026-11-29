@@ -12,10 +12,10 @@ const H = 520
 
 // 节点配色（分类/标签/主题/概念），与前端主色板一致
 const KIND_COLOR: Record<string, string> = {
-  category: '#0A84FF',
-  tag: '#30D158',
-  topic: '#5E5CE6',
-  concept: '#FF9F0A',
+  category: '#1E3A5F',
+  tag: '#2F5D50',
+  topic: '#B23A2E',
+  concept: '#8A6A3B',
   domain: '#C77BFF',   // 域节点（P5 域折叠视图）
   default: '#5A5C6E',
 }
@@ -143,10 +143,10 @@ function radius(nd: PNode) {
       </g>
     </svg>
     <div class="kmap-legend">
-      <span><i style="background:#0A84FF"></i>分类</span>
-      <span><i style="background:#30D158"></i>标签</span>
-      <span><i style="background:#5E5CE6"></i>词条</span>
-      <span><i style="background:#FF9F0A"></i>概念</span>
+      <span><i style="background:#1E3A5F"></i>分类</span>
+      <span><i style="background:#2F5D50"></i>标签</span>
+      <span><i style="background:#B23A2E"></i>词条</span>
+      <span><i style="background:#8A6A3B"></i>概念</span>
       <span v-if="hasDomain"><i style="background:#C77BFF"></i>域</span>
     </div>
   </div>
@@ -154,7 +154,7 @@ function radius(nd: PNode) {
 
 <style scoped>
 .kmap{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:
-  radial-gradient(1200px 600px at 30% 20%, rgba(94,92,230,.06), transparent 60%);}
+  radial-gradient(1200px 600px at 30% 20%, color-mix(in srgb,var(--brand) 6%,transparent), transparent 60%);}
 .kmap svg{width:100%;height:100%}
 .km-edges line{stroke:#C9CBE4;stroke-linecap:round;opacity:.85}
 .km-node{cursor:pointer;transition:transform var(--dur-fast)}

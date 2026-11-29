@@ -370,7 +370,7 @@ watch(() => props.postId, () => { page.value = 1; load() })
 .cmt-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:18px}
 .cmt-item{display:flex;gap:11px}
 .ci-av{width:34px;height:34px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;
-  font-size:14px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--brand-2,#64D2FF),var(--brand))}
+  font-size:14px;font-weight:800;color:#fff;background:var(--brand)}
 .ci-bd{flex:1;min-width:0}
 .ci-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .ci-nm,.ci-rnm{font-size:13px;font-weight:800;color:var(--ink)}

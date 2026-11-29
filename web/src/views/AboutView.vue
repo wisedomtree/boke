@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { aboutApi } from '@/api/about'
@@ -64,7 +64,7 @@ onMounted(async () => {
 .ab-main{min-width:0}
 .about-card{background:var(--surface-2);border:1px solid var(--line);border-radius:calc(var(--r-card,14px));box-shadow:var(--paper-shadow);padding:40px 48px}
 .about-head{display:flex;align-items:center;gap:14px;padding-bottom:22px;border-bottom:1px solid var(--line);margin-bottom:24px}
-.about-ico{width:44px;height:44px;border-radius:13px;background:var(--brand);display:grid;place-items:center;color:#fff;box-shadow:0 10px 20px -8px rgba(94,92,230,.55);flex-shrink:0}
+.about-ico{width:44px;height:44px;border-radius:13px;background:var(--brand);display:grid;place-items:center;color:#fff;box-shadow:0 10px 20px -8px color-mix(in srgb,var(--brand) 55%,transparent);flex-shrink:0}
 .about-ico svg{width:20px;height:20px}
 .about-head h1{font-size:24px;font-weight:800;letter-spacing:-.4px}
 .about-sub{font-size:12px;color:var(--ink-3);margin-top:3px}

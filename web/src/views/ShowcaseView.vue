@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { aboutApi } from '@/api/about'
@@ -115,13 +115,13 @@ const descLines = computed(() =>
 .sc-cards{display:flex;flex-direction:column;gap:10px;max-height:52vh;overflow-y:auto;padding-right:2px}
 .sc-card{display:flex;flex-direction:column;gap:3px;text-align:left;padding:14px;border-radius:13px;border:1px solid var(--line);background:var(--surface-2);cursor:pointer;transition:all var(--dur-fast)}
 .sc-card:hover{transform:translateY(-2px);box-shadow:0 12px 26px -12px rgba(31,35,60,.25)}
-.sc-card.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.14)}
+.sc-card.active{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
 .sc-emo{font-size:24px}
 .sc-nm{font-size:13.5px;font-weight:800;color:var(--ink)}
 .sc-tg{font-size:11.5px;color:var(--ink-3);line-height:1.5}
 .sc-hint{font-size:11px;color:var(--ink-3);text-align:center;padding-top:10px;border-top:1px solid var(--line)}
 /* 合并区主展示：hero 通栏 */
-.sc-hero{position:relative;border-radius:calc(var(--r-card,14px));padding:34px 30px;color:#fff;overflow:hidden;isolation:isolate;box-shadow:0 30px 60px -20px rgba(94,92,230,.5);min-height:240px;display:flex;flex-direction:column;justify-content:flex-end}
+.sc-hero{position:relative;border-radius:calc(var(--r-card,14px));padding:34px 30px;color:#fff;overflow:hidden;isolation:isolate;box-shadow:0 30px 60px -20px color-mix(in srgb,var(--brand) 50%,transparent);min-height:240px;display:flex;flex-direction:column;justify-content:flex-end}
 .sc-hero::after{content:'';position:absolute;inset:0;background:radial-gradient(420px 260px at 85% -10%,rgba(255,255,255,.25),transparent 60%);pointer-events:none}
 .sc-hero-emo{position:absolute;top:24px;right:26px;font-size:64px;opacity:.9;filter:drop-shadow(0 10px 18px rgba(0,0,0,.25))}
 .sc-hero-in{position:relative;z-index:1}
@@ -139,10 +139,10 @@ const descLines = computed(() =>
 .sc-meta-e{font-size:34px;line-height:1}
 .sc-meta-t{font-size:13px;font-weight:800;color:var(--ink)}
 .sc-meta-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
-.sc-mtag{font-size:10.5px;font-weight:700;color:var(--brand);background:rgba(94,92,230,.1);padding:3px 10px;border-radius:99px}
+.sc-mtag{font-size:10.5px;font-weight:700;color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent);padding:3px 10px;border-radius:99px}
 .sc-meta-note{font-size:12px;color:var(--ink-3);line-height:1.7}
 .sc-actions{display:flex;gap:10px;margin-top:6px;flex-wrap:wrap}
-.sc-btn{background:var(--surface-2);color:var(--brand);font-size:12.5px;font-weight:700;padding:9px 18px;border-radius:10px;border:1px solid rgba(94,92,230,.2);box-shadow:0 8px 20px -6px rgba(94,92,230,.3)}
+.sc-btn{background:var(--surface-2);color:var(--brand);font-size:12.5px;font-weight:700;padding:9px 18px;border-radius:10px;border:1px solid color-mix(in srgb,var(--brand) 20%,transparent);box-shadow:0 8px 20px -6px color-mix(in srgb,var(--brand) 30%,transparent)}
 .sc-btn:hover{transform:translateY(-1px)}
 .sc-about{margin-top:14px;border-top:1px dashed var(--line);padding-top:14px;flex:1;display:flex;flex-direction:column;min-height:0}
 .sc-about-t{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--ink-3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}

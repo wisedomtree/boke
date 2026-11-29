@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 // 中栏「文件浏览器」的列表体：只渲染条目（列表/网格），过滤/排序/视图由 store + KbTopBar 驱动。
 // 三组共用一套交互，仅数据源与行内信息（发布态 / 格式 / 编译态）不同，避免三份近似实现漂移。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -464,17 +464,17 @@ onBeforeUnmount(() => document.removeEventListener('click', closeCtx))
 .kbx-pub.on{background:rgba(48,209,88,.16);color:#179a3b}
 .kbx-pub.off{background:rgba(30,32,50,.08);color:var(--ink-2)}
 .cf-ing{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--brand);margin-top:3px}
-.cf-ing .spin{width:10px;height:10px;border:2px solid rgba(94,92,230,.25);border-top-color:var(--brand);border-radius:50%;animation:spin .7s linear infinite}
+.cf-ing .spin{width:10px;height:10px;border:2px solid color-mix(in srgb,var(--brand) 25%,transparent);border-top-color:var(--brand);border-radius:50%;animation:spin .7s linear infinite}
 .kdot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--ink-3)}
-.kdot.green{background:#30D158}
-.kdot.orange{background:#FF9F0A}
-.kdot.blue{background:#0A84FF}
-.kdot.red{background:#FF375F}
+.kdot.green{background:#2F5D50}
+.kdot.orange{background:#8A6A3B}
+.kdot.blue{background:#1E3A5F}
+.kdot.red{background:#B23A2E}
 .kdot.gray{background:var(--ink-3)}
 /* 逐条编译（仅待编译词条）：小胶囊按钮，避免抢主操作视线 */
 .k-compile{flex:none;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:7px;
   font-size:10.5px;font-weight:700;color:var(--brand);border:1px solid color-mix(in srgb,var(--brand) 45%,transparent);
-  background:rgba(94,92,230,.08);cursor:pointer}
+  background:color-mix(in srgb,var(--brand) 8%,transparent);cursor:pointer}
 .k-compile:disabled{opacity:.6;cursor:default}
 .kbx-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   font-size:12px;color:var(--ink-3);padding:24px}

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useKbStore } from '@/stores/kb'
 import { useUiStore } from '@/stores/ui'
@@ -576,7 +576,7 @@ function clearCover() {
             back-title="返回文件夹列表"
             @back="backRec">
             <template #lead>
-              <div class="reader-ic" :style="{ background: 'linear-gradient(135deg,var(--brand),color-mix(in srgb, var(--brand) 70%, var(--brand-2)))' }">
+              <div class="reader-ic" :style="{ background: 'var(--brand)' }">
                 <Icon :name="iconOf(kb.current.public)" :size="16" />
               </div>
             </template>
@@ -892,10 +892,10 @@ function clearCover() {
 .cf-bd{flex:1;min-width:0}
 .cf-go{color:var(--ink-3);display:grid;place-items:center}
 .cf-go svg{width:14px;height:14px}
-.cfile.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.14)}
-.cfile.ingesting{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.14);opacity:.92}
+.cfile.active{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
+.cfile.ingesting{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent);opacity:.92}
 .cf-ing{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--brand);margin-top:3px}
-.cf-ing .spin{width:10px;height:10px;border:2px solid rgba(94,92,230,.25);border-top-color:var(--brand);border-radius:50%;animation:spin .7s linear infinite}
+.cf-ing .spin{width:10px;height:10px;border:2px solid color-mix(in srgb,var(--brand) 25%,transparent);border-top-color:var(--brand);border-radius:50%;animation:spin .7s linear infinite}
 
 /* 归一化双页签：原始保真 / Markdown 可读，右侧常驻状态让用户知道是否已转换 */
 .cf-tabsbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;
@@ -944,7 +944,7 @@ function clearCover() {
 .tl-item{display:flex;align-items:center;gap:9px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;
   background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent);cursor:pointer;text-align:left;transition:all var(--dur-fast)}
 .tl-item:hover{border-color:var(--brand);transform:translateX(2px)}
-.tl-item.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.14)}
+.tl-item.active{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
 .tl-st{width:7px;height:7px;border-radius:50%;flex:none;background:var(--ink-3)}
 .tl-st.ready{background:#30D158}
 .tl-st.indexing,.tl-st.pending_compile{background:#FF9F0A}

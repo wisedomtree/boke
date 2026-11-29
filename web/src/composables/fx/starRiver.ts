@@ -186,7 +186,7 @@ export function createStarRiver(): FxModule {
       // 位置由 shader 计算，但需给一个占位 position 让 three 计算包围盒
       geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
 
-      const colA = cssColor(host, '--brand', '#5E5CE6')
+      const colA = cssColor(host, '--brand', '#B23A2E')
       const colB = cssColor(host, '--brand-3', colA)
       // 暗色：参考项目的天蓝→薄荷冷色（加色混合下更亮）；亮色：同色相压深，正常混合下仍可辨
       coolDark = new THREE.Color('#9BDDFF')

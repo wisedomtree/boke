@@ -4,6 +4,7 @@
 // 检索不是独立面板：库内检索隐含在对话里（与知识库右侧 AI 对话同一套能力）。
 // 面板业务全部下沉到 panels/*，这里只管理布局与槽位。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import Icon from '@/components/Ui/Icon'
 import Split from '@/components/Ui/Split.vue'
 import { libraryPanels, panelDef, presetPanels } from './registry'
 import WorkbenchPane from './WorkbenchPane.vue'
@@ -200,7 +201,9 @@ function onSplitKey(index: number, e: KeyboardEvent) {
         <div class="wb-lib-head">
           <b>面板库</b>
           <span class="wb-spacer"></span>
-          <button class="wb-lib-toggle" :title="narrow ? '关闭面板库' : '收起面板库'" @click="toggleLibrary">‹</button>
+          <button class="wb-lib-toggle" :title="narrow ? '关闭面板库' : '收起面板库'" @click="toggleLibrary">
+            <Icon name="arrow-back" :size="14" />
+          </button>
         </div>
         <div class="wb-lib-list">
           <button
@@ -212,9 +215,11 @@ function onSplitKey(index: number, e: KeyboardEvent) {
             :aria-pressed="isPanelOpen(def.id)"
             @click="openFromLibrary(def.id)"
           >
-            <span class="wb-lib-ico" aria-hidden="true">{{ def.icon }}</span>
+            <span class="wb-lib-ico" aria-hidden="true"><Icon :name="def.icon" :size="14" /></span>
             <span class="wb-lib-name">{{ def.title }}</span>
-            <span class="wb-lib-add" aria-hidden="true">{{ isPanelOpen(def.id) ? '✓' : '+' }}</span>
+            <span class="wb-lib-add" aria-hidden="true">
+              <Icon :name="isPanelOpen(def.id) ? 'check' : 'plus'" :size="12" />
+            </span>
           </button>
         </div>
       </template>
@@ -228,10 +233,12 @@ function onSplitKey(index: number, e: KeyboardEvent) {
           :title="def.title"
           @click="openFromLibrary(def.id)"
         >
-          {{ def.icon }}
+          <Icon :name="def.icon" :size="16" />
         </button>
         <span class="wb-spacer"></span>
-        <button class="wb-rail-btn" title="展开面板库" @click="toggleLibrary">›</button>
+        <button class="wb-rail-btn" title="展开面板库" @click="toggleLibrary">
+          <Icon name="arrow-r" :size="14" />
+        </button>
       </template>
     </aside>
 
@@ -249,7 +256,10 @@ function onSplitKey(index: number, e: KeyboardEvent) {
     <main class="wb-frame mid-face" data-mid-face="workbench">
       <div class="mid-body">
         <header class="wb-bar">
-          <button v-if="!isFocus" class="wb-icon-btn" title="面板库" @click="toggleLibrary">☰</button>
+          <button v-if="!isFocus" class="wb-icon-btn" title="面板库" @click="toggleLibrary">
+            <Icon name="menu" :size="15" />
+          </button>
+          <span class="wb-bar-title">工作台</span>
           <span class="wb-spacer"></span>
           <button
             v-for="def in presets"
@@ -261,7 +271,7 @@ function onSplitKey(index: number, e: KeyboardEvent) {
             :aria-pressed="activePreset === def.id"
             @click="ws.togglePreset(def.id)"
           >
-            {{ def.icon }}
+            <Icon :name="def.icon" :size="15" />
           </button>
           <span class="wb-bar-sep"></span>
           <button
@@ -270,7 +280,7 @@ function onSplitKey(index: number, e: KeyboardEvent) {
             :aria-label="isFocus ? '退出专注' : '专注当前'"
             @click="ws.toggleFocus()"
           >
-            {{ isFocus ? '⤡' : '⤢' }}
+            <Icon :name="isFocus ? 'collapse' : 'expand'" :size="14" />
           </button>
         </header>
 
@@ -339,26 +349,30 @@ function onSplitKey(index: number, e: KeyboardEvent) {
 /* ===== 左栏内部（面板库） =====
    两类元素必须在视觉上分开：区域标题 / 收起控件（工具）与面板条目（内容）。
    条目用「图标瓦片 + 名称 + 打开指示」，收起控件退为无底色的工具按钮。 */
-.wb-lib-head{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--ink-3);padding:2px 2px 6px;min-width:0;border-bottom:1px solid var(--line)}
-.wb-lib-toggle{border:0;background:transparent;color:var(--ink-3);font-size:15px;line-height:1;cursor:pointer;padding:1px 5px;border-radius:6px}
-.wb-lib-toggle:hover{background:var(--surface-3);color:var(--ink)}
-.wb-lib-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:3px;padding:6px 0 0;padding-right:2px}
-.wb-lib-item{position:relative;display:flex;align-items:center;gap:9px;text-align:left;padding:7px 8px;border-radius:9px;border:1px solid transparent;background:transparent;cursor:pointer;color:var(--ink);min-width:0;transition:background var(--dur-fast),border-color var(--dur-fast)}
+.wb-lib-head{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--ink-3);padding:2px 2px 8px;min-width:0;border-bottom:1px solid var(--line)}
+.wb-lib-toggle{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:1px solid transparent;background:transparent;color:var(--ink-3);cursor:pointer;border-radius:7px;transition:background var(--dur-fast),color var(--dur-fast)}
+.wb-lib-toggle:hover{background:var(--surface-3);color:var(--ink);border-color:var(--line)}
+.wb-lib-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:8px 0 0;padding-right:2px}
+.wb-lib-item{position:relative;display:flex;align-items:center;gap:10px;text-align:left;padding:7px 8px;border-radius:10px;border:1px solid transparent;background:transparent;cursor:pointer;color:var(--ink);min-width:0;transition:background var(--dur-fast),border-color var(--dur-fast)}
 .wb-lib-item:hover{background:var(--surface-3)}
 .wb-lib-item.is-open{background:var(--surface-4);border-color:var(--line)}
 /* 已打开的面板：左侧品牌色细条，和悬停态区分开 */
-.wb-lib-item.is-open::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:2px;height:16px;border-radius:2px;background:var(--accent,#3B82F6)}
-.wb-lib-ico{flex:0 0 auto;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-size:13px;background:color-mix(in srgb,var(--accent,#3B82F6) 9%,var(--surface-3))}
+.wb-lib-item.is-open::before{content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);width:2px;height:15px;border-radius:2px;background:var(--accent)}
+/* 图标瓦片：默认是纸面上的浅浮雕（描边 + 极浅底），打开后才染上品牌色 */
+.wb-lib-ico{flex:0 0 auto;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--ink-2);background:var(--surface-3);border:1px solid var(--line);transition:color var(--dur-fast),background var(--dur-fast),border-color var(--dur-fast)}
+.wb-lib-item:hover .wb-lib-ico{color:var(--ink)}
+.wb-lib-item.is-open .wb-lib-ico{color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface-3));border-color:color-mix(in srgb,var(--accent) 26%,var(--line))}
 .wb-lib-name{flex:1;min-width:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 打开引导：未打开时 +，已打开时 ✓；默认低对比，悬停/激活才显现 */
-.wb-lib-add{flex:0 0 auto;width:18px;height:18px;border-radius:6px;display:grid;place-items:center;font-size:12px;color:var(--ink-3);opacity:.45;transition:opacity var(--dur-fast),background var(--dur-fast),color var(--dur-fast)}
+.wb-lib-add{flex:0 0 auto;width:18px;height:18px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-3);opacity:.45;transition:opacity var(--dur-fast),background var(--dur-fast),color var(--dur-fast)}
 .wb-lib-item:hover .wb-lib-add{opacity:1;background:var(--surface-3)}
-.wb-lib-item.is-open .wb-lib-add{opacity:1;color:var(--accent,#3B82F6)}
-.wb-rail-btn{position:relative;width:34px;height:34px;border:1px solid transparent;background:transparent;border-radius:9px;cursor:pointer;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);transition:background var(--dur-fast)}
-.wb-rail-btn:hover{background:var(--surface-3)}
-.wb-rail-btn.is-open{background:var(--surface-4);border-color:var(--line)}
-.wb-rail-btn.is-open::after{content:'';position:absolute;right:4px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--accent,#3B82F6)}
+.wb-lib-item.is-open .wb-lib-add{opacity:1;color:var(--accent)}
+.wb-rail-btn{position:relative;width:34px;height:34px;border:1px solid transparent;background:transparent;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);transition:background var(--dur-fast),color var(--dur-fast)}
+.wb-rail-btn:hover{background:var(--surface-3);color:var(--ink)}
+.wb-rail-btn.is-open{background:var(--surface-4);border-color:var(--line);color:var(--accent)}
+.wb-rail-btn.is-open::after{content:'';position:absolute;right:4px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
 .wb-spacer{flex:1;min-width:4px}
+.wb-bar-title{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--ink-3)}
 
 /* ===== 右区：顶栏（面板库 / 预置 / 专注） + 槽位 ===== */
 .wb-bar{display:flex;align-items:center;gap:4px;padding:0 2px 7px;border-bottom:1px solid var(--line);flex-wrap:nowrap;min-width:0}

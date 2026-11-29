@@ -148,8 +148,8 @@ async function submit() {
   display: grid; place-items: center;
   border-radius: 14px;
   color: #fff;
-  background: linear-gradient(135deg, var(--brand-2, #64D2FF), var(--brand, #5E5CE6));
-  box-shadow: 0 8px 20px rgba(94, 92, 230, 0.35);
+  background: var(--brand);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--brand) 30%, transparent);
 }
 .auth-head h3 { margin: 0; font-size: 19px; letter-spacing: 0.2px }
 .auth-head p { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-2, #8a8fa3); line-height: 1.5 }
@@ -164,8 +164,8 @@ async function submit() {
   font-size: 13.5px; cursor: pointer; transition: all var(--dur-fast) var(--ease-out);
 }
 .seg-btn.active {
-  background: linear-gradient(135deg, var(--brand-2, #64D2FF), var(--brand, #5E5CE6));
-  color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(94,92,230,.3);
+  background: var(--brand);
+  color: #fff; font-weight: 600; box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 26%, transparent);
 }
 .fields { display: grid; gap: 10px }
 .field {
@@ -193,10 +193,10 @@ async function submit() {
   border: none; border-radius: 13px;
   background: var(--brand, #5E5CE6);
   color: #fff; font-size: 14.5px; font-weight: 600; cursor: pointer;
-  box-shadow: 0 10px 24px rgba(94,92,230,.3);
+  box-shadow: 0 10px 24px color-mix(in srgb,var(--brand) 30%,transparent);
   transition: transform var(--dur-fast), opacity var(--dur-fast), box-shadow var(--dur-fast);
 }
-.auth-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(94,92,230,.4) }
+.auth-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 30px color-mix(in srgb,var(--brand) 40%,transparent) }
 .auth-submit:disabled { opacity: .7; cursor: not-allowed }
 .auth-foot { margin-top: 16px; text-align: center; font-size: 12.5px; color: var(--ink-2, #8a8fa3) }
 .auth-foot .link {

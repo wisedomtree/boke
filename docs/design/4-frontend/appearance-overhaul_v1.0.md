@@ -231,3 +231,36 @@ CDP 实测（同一 1512×900 视口 + 作者登录 + L2 玻璃开，抓模式�
 4. **暗色彩块**只治了两类高频元素；若后续新增分类色/新徽标，需要同步补暗色变体，否则会重新出现亮块。
 5. **玻璃祖先透明度极易复发**：任何人给 `.layer-kb` 或三栏的**上层容器**加 `opacity` / `filter` / `transform`
    都会破坏 `backdrop-filter` 采样（见 motion-design.md §5.2 #4）。改动模式层结构时必须复核这条。
+
+## 7. 纸本化改版（第103轮，用户选定方向：编辑部纸本 + 朱砂）
+
+### 7.1 结论
+
+去掉「紫强调 + 多色相光斑 + 渐变字」的 AI 生成观感，改为**暖白纸面 + 墨色层级 + 一处朱砂 + 标题衬线**。
+
+### 7.2 具体规则（现行）
+
+- **强调色**：新增印刷色板 `vermilion / ink / pine / ochre / graphite`（`theme/appearance.ts`），默认 `vermilion #B23A2E`；
+  旧键 `violet/sky/emerald/rose/amber` 在 `stores/ui.ts` 迁移到最近油墨色（避免选着紫、显示成红）。
+- **自选色**：只做同色相深浅推导（`shade`），不再沿色环推相邻色相，`shiftHue/HSL` 已删除。
+- **背景**：`.bg-base` 只留墨色径向晕（`color-mix(--ink 5%/3%)`）；`.orb` 统一为墨色低透明；
+  网格遮罩改墨色；删除深色专用彩色光斑规则。任何页面不得再引入 2 个以上色相的装饰渐变。
+- **字体**：新增 `--font-display`（Georgia / Songti SC / SimSun / Noto Serif），只作用于 `h1–h4`；
+  正文与控件保持系统无衬线。标题个性来自字面与字号，不靠颜色。
+- **默认风格预设**：`pearl`（暖白 #F1F0EB 纸面），原默认 `apple`。
+- **渐变清理**：Hero 主标题/副标题改纯色墨字；服务徽标、头像环、按钮、进度条、RetrieveLab 图例、
+  通知/AI 面板、展示项目封面、知识图谱节点与文件夹色板全部改为纯色或单色混合。
+- **`--accent` 别名**：`computeAppearance` 输出 `--accent = --brand`，修复工作台长期落到
+  `var(--accent,#3B82F6)` 兜底蓝的问题（全站紫色 `rgba(94,92,230,α)` 也已批量改为
+  `color-mix(in srgb,var(--brand) α,transparent)`）。
+
+### 7.3 验收
+
+- Lighthouse/浏览器实测（沙箱 8766 + 生产构建）：body 背景 `rgb(241,240,235)`，`background-image` 的装饰层均为墨色低透明；
+  Hero 标题为纯色衬线；工作台选中态 `rgb(178,58,46)`；控制台无报错。
+- `vitest 84` / `vue-tsc` / `build` 通过；`appearance.spec.ts` 与 `ui.spec.ts` 已同步新色键。
+
+### 7.4 防回流
+
+- 禁止再用「两个以上色相」的装饰渐变（含 `linear-gradient` 双彩、彩色 conic 环、彩色光斑）。
+- 强调色一律取 `--brand / --brand-2 / --brand-3`；不得写死 `#5E5CE6/#0A84FF` 等旧紫蓝，也不得依赖未定义变量的兜底色。

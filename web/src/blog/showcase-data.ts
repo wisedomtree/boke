@@ -75,7 +75,7 @@ export const SHOW_ITEMS: ShowItem[] = [
   {
     id: 'home', name: 'Boke 花园', tagline: '这里展示我做过、正在做的东西',
     tags: ['项目秀场', '概览'], emoji: '🌱',
-    grad: 'linear-gradient(135deg,#26264f,#5E5CE6 55%,#8E7BFF)',
+    grad: '#23262B',
     accent: '#8E7BFF',
     status: 'active', year: '2026', category: '站点',
     metrics: [
@@ -95,7 +95,7 @@ export const SHOW_ITEMS: ShowItem[] = [
   {
     id: 'boke', name: 'Boke · 个人知识库与博客', tagline: '一处沉淀，多形态绽放',
     tags: ['Vue3', 'FastAPI', '本地优先'], emoji: '✨',
-    grad: 'linear-gradient(135deg,#FF9F0A,#FF375F 60%,#8E7BFF)',
+    grad: '#2E2724',
     accent: '#FF9F0A',
     status: 'active', year: '2026', category: '应用',
     metrics: [
@@ -116,7 +116,7 @@ export const SHOW_ITEMS: ShowItem[] = [
   {
     id: 'collect', name: '收集夹 · 不是我写的', tagline: '把值得留下的东西沉淀进来',
     tags: ['收藏', '整理'], emoji: '📥',
-    grad: 'linear-gradient(135deg,#0A84FF,#5AC8FA 55%,#64D2FF)',
+    grad: '#1F2A33',
     accent: '#0A84FF',
     status: 'wip', year: '2026', category: '功能',
     metrics: [
@@ -135,7 +135,7 @@ export const SHOW_ITEMS: ShowItem[] = [
   {
     id: 'wiki', name: 'LLMwiki · 知识整理', tagline: '把零散知识按块整理成可回顾的条目',
     tags: ['知识库', '检索'], emoji: '🧩',
-    grad: 'linear-gradient(135deg,#30D158,#54E07A 55%,#5AC8FA)',
+    grad: '#242B26',
     accent: '#30D158',
     status: 'wip', year: '2026', category: '功能',
     metrics: [

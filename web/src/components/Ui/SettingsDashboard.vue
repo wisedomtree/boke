@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 // 访问看板（设计 §6）：作者专属的访问数据总览。
 // 数据全部来自 /stats/* 聚合接口；图表用自绘 SVG（不引第三方图表库，保持零新增依赖）。
 // 隐私口径见后端 stats_service：仅 ip_hash 与粗粒度设备，此处只呈现聚合结果。
@@ -265,7 +265,7 @@ const sourceMax = computed(() => Math.max(1, ...sources.value.map((s) => s.views
 .db-seg-btn{padding:5px 11px;border-radius:8px;border:1px solid transparent;background:transparent;font-size:11.5px;font-weight:700;
   color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast)}
 .db-seg-btn:hover{color:var(--ink)}
-.db-seg-btn.on{background:var(--surface-3);color:var(--brand);border-color:rgba(94,92,230,.16);box-shadow:0 2px 8px -3px rgba(31,35,60,.25)}
+.db-seg-btn.on{background:var(--surface-3);color:var(--brand);border-color:color-mix(in srgb,var(--brand) 16%,transparent);box-shadow:0 2px 8px -3px rgba(31,35,60,.25)}
 .db-legend{display:flex;gap:16px;margin:2px 0 4px}
 .lg{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-3)}
 .dot{width:9px;height:9px;border-radius:3px}

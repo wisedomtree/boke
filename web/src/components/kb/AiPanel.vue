@@ -167,13 +167,13 @@ const fmtTs = (ts: number) => {
 .ai-head{display:flex;align-items:center;justify-content:flex-start;padding:9px 11px 2px}
 .ai-fnwrap{position:relative;display:inline-flex;flex-shrink:0}
 .ai-fn{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 3px;border-radius:10px;border:1px solid transparent;background:transparent;cursor:pointer;transition:all var(--dur-fast)}
-.ai-fn:hover{border-color:rgba(94,92,230,.3);background:rgba(94,92,230,.05)}
+.ai-fn:hover{border-color:color-mix(in srgb,var(--brand) 30%,transparent);background:color-mix(in srgb,var(--brand) 5%,transparent)}
 .ai-fn-arr{display:grid;place-items:center;color:var(--ink-3)}
 .ai-fn-arr svg{transform:rotate(90deg)}
-/* 三服务统一为品牌系：Boke Agent=紫 / Harness=蓝 / 官网=青 */
-.ai-logo{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px;background:linear-gradient(135deg,var(--brand),color-mix(in srgb, var(--brand) 70%, var(--brand-2)))}
-.ai-logo.dsh{background:linear-gradient(135deg,var(--brand-2),color-mix(in srgb, var(--brand-2) 68%, var(--brand-3)))}
-.ai-logo.deepseek-web{background:linear-gradient(135deg,var(--brand-3),color-mix(in srgb, var(--brand-3) 70%, var(--brand-2)))}
+/* 三服务用同一色域里的纯色区分（第103轮：去掉彩色渐变，改为平涂） */
+.ai-logo{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px;background:var(--brand)}
+.ai-logo.dsh{background:var(--brand-2)}
+.ai-logo.deepseek-web{background:var(--brand-3)}
 .ai-tit-min{min-width:0}
 .ai-tit-min b{font-size:12.5px;color:var(--ink)}
 .ai-sub{font-size:10.5px;color:var(--ink-3)}
@@ -186,7 +186,7 @@ const fmtTs = (ts: number) => {
   padding:1px 5px;border-radius:99px}
 .ai-pop{position:absolute;z-index:40;min-width:168px;padding:4px;border-radius:11px;background:color-mix(in srgb,var(--paper) calc(var(--l4-a,1) * 100%),transparent);border:1px solid var(--line);box-shadow:0 16px 38px -12px rgba(20,22,40,.34);display:flex;flex-direction:column;gap:2px}
 .ai-pop button{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
-.ai-pop button:hover{background:rgba(94,92,230,.09);color:var(--brand)}
+.ai-pop button:hover{background:color-mix(in srgb,var(--brand) 9%,transparent);color:var(--brand)}
 .ai-pop button small{font-size:10px;font-weight:700;color:var(--ink-3);background:rgba(30,32,50,.06);padding:0 7px;border-radius:99px;margin-left:auto}
 .ai-pop svg{width:12px;height:12px}
 /* 弹出菜单：服务直选（在用绿点）*/
@@ -217,8 +217,8 @@ const fmtTs = (ts: number) => {
 .ao-head{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;border-bottom:1px solid var(--line);font-size:13px;font-weight:800;color:var(--ink)}
 .ao-body{flex:1;min-height:0;overflow-y:auto;padding:9px;display:flex;flex-direction:column;gap:6px}
 .ao-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--paper) calc(var(--l3-a,1) * 100%),transparent);cursor:pointer;text-align:left;transition:all var(--dur-fast)}
-.ao-item:hover{border-color:rgba(94,92,230,.35)}
-.ao-item.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.ao-item:hover{border-color:color-mix(in srgb,var(--brand) 35%,transparent)}
+.ao-item.active{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .ao-item .ai-logo{width:26px;height:26px;font-size:12px;flex-shrink:0}
 .ao-bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ao-bd b{font-size:12.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -228,9 +228,9 @@ const fmtTs = (ts: number) => {
 .ao-empty{font-size:11.5px;color:var(--ink-3);text-align:center;padding:22px 10px;line-height:1.7}
 .ao-item.hist{align-items:center}
 .ao-resume{display:flex;align-items:center;gap:9px;flex:1;min-width:0;background:none;border:none;cursor:pointer;text-align:left}
-.ao-dot{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,var(--brand),color-mix(in srgb, var(--brand) 70%, var(--brand-2)));flex-shrink:0}
-.ao-dot.dsh{background:linear-gradient(135deg,var(--brand-2),color-mix(in srgb, var(--brand-2) 68%, var(--brand-3)))}
-.ao-dot.deepseek-web{background:linear-gradient(135deg,var(--brand-3),color-mix(in srgb, var(--brand-3) 70%, var(--brand-2)))}
+.ao-dot{width:9px;height:9px;border-radius:50%;background:var(--brand);flex-shrink:0}
+.ao-dot.dsh{background:var(--brand-2)}
+.ao-dot.deepseek-web{background:var(--brand-3)}
 
 .slide-enter-active,.slide-leave-active{transition:transform var(--dur-mid) var(--ease-out),opacity var(--dur-mid) ease}
 .slide-enter-from,.slide-leave-to{transform:translateX(100%);opacity:0}

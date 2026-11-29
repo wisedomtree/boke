@@ -212,7 +212,7 @@ const mdHtml = computed(() => renderMarkdown(data.value?.text || ''))
 
 .cvp-mediacard{display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px;text-align:center}
 .cvp-mediaic{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;color:#fff;
-  background:linear-gradient(135deg,var(--brand),var(--brand-3))}
+  background:var(--brand)}
 .cvp-medianm{font-size:12px;color:var(--ink-2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cvp-mediacard audio{width:min(420px,100%)}
 

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿<script setup lang="ts">
+﻿﻿﻿<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { settingsApi, type InfraSettings } from '@/api/settings'
 import { openApi, type OpenApiKeyItem } from '@/api/openApi'
@@ -416,8 +416,8 @@ async function revokeKey(k: OpenApiKeyItem) {
 /* 开放 API：Key 创建与列表 */
 .oa-create{display:flex;gap:8px;margin-top:10px}
 .oa-create .inf-input{flex:1}
-.oa-new{margin-top:10px;padding:10px 12px;border:1px solid rgba(94,92,230,.35);border-radius:10px;
-  background:rgba(94,92,230,.06);display:flex;flex-direction:column;gap:6px}
+.oa-new{margin-top:10px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--brand) 35%,transparent);border-radius:10px;
+  background:color-mix(in srgb,var(--brand) 6%,transparent);display:flex;flex-direction:column;gap:6px}
 .oa-new-h{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--ink)}
 .oa-key{display:block;padding:8px 10px;border-radius:8px;background:var(--surface-3);border:1px dashed var(--line);
   font-size:12px;word-break:break-all;color:var(--ink)}

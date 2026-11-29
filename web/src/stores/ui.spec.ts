@@ -38,20 +38,20 @@ describe('ui store 双层持久化（作者默认 vs 访客会话）', () => {
   it('作者层 setAccent 写入 localStorage「boke-ui」', () => {
     const ui = freshStore()
     ui.layer = 'author'
-    ui.setAccent('rose' as Accent)
+    ui.setAccent('vermilion' as Accent)
     const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null')
     expect(saved).not.toBeNull()
-    expect(saved.accent).toBe('rose')
+    expect(saved.accent).toBe('vermilion')
   })
 
   it('会话层持久化写入 sessionStorage「boke-ui-session」而不污染作者默认', () => {
     const ui = freshStore()
     ui.layer = 'session'
-    ui.setAccent('sky' as Accent)
+    ui.setAccent('ink' as Accent)
     expect(localStorage.getItem(LS_KEY)).toBeNull()
     const s = JSON.parse(sessionStorage.getItem(LS_SESSION) || 'null')
     expect(s).not.toBeNull()
-    expect(s.accent).toBe('sky')
+    expect(s.accent).toBe('ink')
   })
 
   it('goMode(kb) 登录态切到作者层，goMode(blog) 回会话层', () => {
@@ -117,7 +117,7 @@ describe('ui store 主题方案（第51轮）', () => {
   it('保存后应用可还原整套外观，且不动阅读布局（列宽）', () => {
     const ui = freshStore()
     ui.layer = 'author'
-    ui.setAccent('rose' as Accent)
+    ui.setAccent('vermilion' as Accent)
     ui.setRadius('lg')
     ui.setBgStrength(20)
     const r = ui.saveTheme('夜读')
@@ -125,7 +125,7 @@ describe('ui store 主题方案（第51轮）', () => {
     expect(ui.themeMatches(ui.savedThemes[0])).toBe(true)
 
     // 手调几项外观 + 列宽，再应用快照
-    ui.setAccent('sky' as Accent)
+    ui.setAccent('ink' as Accent)
     ui.setRadius('sm')
     ui.setBgStrength(90)
     ui.setL2Opacity(20)
@@ -133,7 +133,7 @@ describe('ui store 主题方案（第51轮）', () => {
     expect(ui.themeMatches(ui.savedThemes[0])).toBe(false)
 
     expect(ui.applyTheme(r.id)).toBe(true)
-    expect(ui.accent).toBe('rose')
+    expect(ui.accent).toBe('vermilion')
     expect(ui.radius).toBe('lg')
     expect(ui.bgStrength).toBe(20)
     expect(ui.l2Opacity).toBe(96)

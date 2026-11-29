@@ -43,8 +43,8 @@ function pick(id: AiServiceId) {
   background:color-mix(in srgb,var(--paper) calc(var(--l4-a,1) * 100%),transparent);border:1px solid var(--line);
   box-shadow:0 18px 40px -14px rgba(20,22,40,.35);display:flex;flex-direction:column;gap:2px}
 .svc-item{display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border-radius:8px;text-align:left;cursor:pointer;color:var(--ink)}
-.svc-item:hover{background:rgba(94,92,230,.08)}
-.svc-item.active{background:rgba(94,92,230,.1)}
+.svc-item:hover{background:color-mix(in srgb,var(--brand) 8%,transparent)}
+.svc-item.active{background:color-mix(in srgb,var(--brand) 10%,transparent)}
 .svc-item.off{opacity:.62}
 .svc-dot{width:6px;height:6px;border-radius:50%;background:var(--mint);margin-top:6px;flex-shrink:0}
 .svc-item.off .svc-dot{background:#F59E0B}

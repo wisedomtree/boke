@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 // 数据后台：白名单业务表的通用增删改查（元数据驱动）+ 写审计查看。
 // 表/列结构完全由后端注册表下发，本组件只按列类型渲染控件与做值转换。
 import { computed, onMounted, ref } from 'vue'
@@ -463,7 +463,7 @@ function fmt(v: unknown): string {
 .ad-tab{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;border:1px solid transparent;
   background:transparent;color:var(--ink-2);font-size:13px;font-weight:600;cursor:pointer;text-align:left;transition:all var(--dur-fast)}
 .ad-tab:hover{background:rgba(30,32,50,.05);color:var(--ink)}
-.ad-tab.active{background:var(--surface-3);color:var(--brand);border-color:rgba(94,92,230,.18);box-shadow:0 3px 10px -3px rgba(31,35,60,.22)}
+.ad-tab.active{background:var(--surface-3);color:var(--brand);border-color:color-mix(in srgb,var(--brand) 18%,transparent);box-shadow:0 3px 10px -3px rgba(31,35,60,.22)}
 .ad-tab-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ad-tab-c{font-size:11px;font-weight:700;color:var(--ink-3);font-variant-numeric:tabular-nums}
 .ad-tab.active .ad-tab-c{color:var(--brand)}
@@ -488,7 +488,7 @@ function fmt(v: unknown): string {
 .ad-x:hover{color:var(--ink)}
 
 .ad-note{font-size:12px;color:var(--ink-2);line-height:1.6;background:rgba(30,32,50,.04);
-  border-left:3px solid rgba(94,92,230,.4);border-radius:6px;padding:8px 10px;margin-bottom:10px}
+  border-left:3px solid color-mix(in srgb,var(--brand) 40%,transparent);border-radius:6px;padding:8px 10px;margin-bottom:10px}
 
 .ad-tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:52vh}
 .ad-table{border-collapse:collapse;width:100%;font-size:12.5px}

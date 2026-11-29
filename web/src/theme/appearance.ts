@@ -7,13 +7,15 @@ import { PRESETS, type PresetNeutral } from './presets'
 import { RADII, DENSITIES } from './tokens'
 
 // ---- 强调色板与自选色推导 ----
-// 「相近色系」= 与主题色同族但不同色相的饱和色（沿色环相邻推移），而非向白/黑混合的淡色。
+// 纸本印刷色板（第103轮）：只保留低饱和、彼此不争夺的「油墨色」。
+// 为什么不用高饱和糖果色/多色相：那是典型的 AI 生成审美，且与纸面材质冲突。
+// brand2/brand3 仍是独立色（文件类型/图表需要区分），但同样收敛到同一套印刷色域。
 export const ACCENTS: Record<Exclude<Accent, 'custom'>, { brand: string; brandD: string; brand2: string; brand3: string }> = {
-  violet: { brand: '#5E5CE6', brandD: '#4543d6', brand2: '#3D7BFF', brand3: '#2BD1B8' },
-  sky: { brand: '#0A84FF', brandD: '#0068D6', brand2: '#14C6C9', brand3: '#25D6A0' },
-  emerald: { brand: '#30D158', brandD: '#1FA94B', brand2: '#1DC9A8', brand3: '#17C4D8' },
-  rose: { brand: '#FF375F', brandD: '#E0254C', brand2: '#FF5FB0', brand3: '#9A6BFF' },
-  amber: { brand: '#FF9F0A', brandD: '#E08600', brand2: '#FFC035', brand3: '#FF6A3D' },
+  vermilion: { brand: '#B23A2E', brandD: '#8E2B22', brand2: '#A9762F', brand3: '#2F5D50' },
+  ink: { brand: '#1E3A5F', brandD: '#152C49', brand2: '#4E6E8E', brand3: '#2F5D50' },
+  pine: { brand: '#24503E', brandD: '#183B2C', brand2: '#5E7A5B', brand3: '#A9762F' },
+  ochre: { brand: '#8A6A3B', brandD: '#6C5028', brand2: '#B23A2E', brand3: '#24503E' },
+  graphite: { brand: '#262626', brandD: '#111111', brand2: '#6B6B6B', brand3: '#B23A2E' },
 }
 
 export function hexToRgb(hex: string): [number, number, number] {
@@ -30,48 +32,15 @@ function shade(hex: string, amt: number): string {
   const k = Math.abs(amt)
   return `rgb(${clamp255(r + (t[0] - r) * k)},${clamp255(g + (t[1] - g) * k)},${clamp255(b + (t[2] - b) * k)})`
 }
-function hexToHsl(hex: string): [number, number, number] {
-  const [r0, g0, b0] = hexToRgb(hex).map((v) => v / 255)
-  const max = Math.max(r0, g0, b0), min = Math.min(r0, g0, b0)
-  const l = (max + min) / 2
-  const d = max - min
-  let h = 0
-  if (d !== 0) {
-    if (max === r0) h = ((g0 - b0) / d) % 6
-    else if (max === g0) h = (b0 - r0) / d + 2
-    else h = (r0 - g0) / d + 4
-    h *= 60
-    if (h < 0) h += 360
-  }
-  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
-  return [h, s, l]
-}
-function hslToHex(h: number, s: number, l: number): string {
-  h = ((h % 360) + 360) % 360
-  const c = (1 - Math.abs(2 * l - 1)) * s
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
-  const m = l - c / 2
-  let r = 0, g = 0, b = 0
-  if (h < 60) [r, g, b] = [c, x, 0]
-  else if (h < 120) [r, g, b] = [x, c, 0]
-  else if (h < 180) [r, g, b] = [0, c, x]
-  else if (h < 240) [r, g, b] = [0, x, c]
-  else if (h < 300) [r, g, b] = [x, 0, c]
-  else [r, g, b] = [c, 0, x]
-  return `rgb(${clamp255((r + m) * 255)},${clamp255((g + m) * 255)},${clamp255((b + m) * 255)})`
-}
-function shiftHue(hex: string, deg: number): string {
-  const [h, s, l] = hexToHsl(hex)
-  return hslToHex(h + deg, s, l)
-}
 
 export function resolveAccent(accent: Accent, custom: string) {
-  if (accent !== 'custom') return ACCENTS[accent] || ACCENTS.violet
+  if (accent !== 'custom') return ACCENTS[accent] || ACCENTS.vermilion
+  // 自选色也只做同色相深浅推导：不再沿色环推相邻色相，避免又回到多色相渐变观感
   return {
     brand: custom,
     brandD: shade(custom, -0.18),
-    brand2: shiftHue(custom, -32),
-    brand3: shiftHue(custom, -62),
+    brand2: shade(custom, 0.24),
+    brand3: shade(custom, -0.34),
   }
 }
 
@@ -149,6 +118,9 @@ export function computeAppearance(ui: AppearanceInput, fxLevel: string): Appeara
   vars['--brand-d'] = a.brandD
   vars['--brand-2'] = a.brand2
   vars['--brand-3'] = a.brand3
+  // --accent 是历史别名：工作台等组件曾写 var(--accent,#3B82F6)，但从未有值 → 一直落到 Tailwind 蓝。
+  // 这里统一指回品牌色，彻底消除「工作台高亮 ≠ 主题色」。
+  vars['--accent'] = a.brand
 
   // 2) 预设中性色 + 用户自定义文字色（不再有「开玻璃自动加深次级文字」的隐式补偿）
   const p = PRESETS[ui.stylePreset] || PRESETS.apple

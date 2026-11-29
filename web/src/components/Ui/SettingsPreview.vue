@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { useAccountStore } from '@/stores/account'
@@ -65,8 +65,8 @@ const nameInitial = computed(() => {
 })
 // AI 默认服务展示信息
 const aiSvcMap: Record<string, { name: string; kind: string; bg: string; desc: string }> = {
-  dsh: { name: 'DeepSeek Harness', kind: '本地', bg: 'linear-gradient(135deg,#0A84FF,#64D2FF)', desc: '本机 WebUI，经插件接入 Boke 后可对话检索。' },
-  'deepseek-web': { name: 'DeepSeek 官网', kind: '网页', bg: 'linear-gradient(135deg,#FF9F0A,#FF375F)', desc: '右侧内嵌打开，用于免费澄清概念与聊天。' },
+  dsh: { name: 'DeepSeek Harness', kind: '本地', bg: 'var(--brand-2)', desc: '本机 WebUI，经插件接入 Boke 后可对话检索。' },
+  'deepseek-web': { name: 'DeepSeek 官网', kind: '网页', bg: 'var(--brand-3)', desc: '右侧内嵌打开，用于免费澄清概念与聊天。' },
 }
 const aiSvc = computed(() => (ui.aiDefault === 'deepseek-web' ? aiSvcMap['deepseek-web'] : aiSvcMap.dsh))
 const aiSvcName = computed(() => aiSvc.value.name)
@@ -269,7 +269,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
       <div class="pv-block">
         <div class="pv-bt">配色与形态</div>
         <div class="pv-acc">
-          <span v-for="a in ['violet','sky','emerald','rose','amber']" :key="a" class="pv-accd"
+          <span v-for="a in ['vermilion','ink','pine','ochre','graphite']" :key="a" class="pv-accd"
             :class="{ on: ui.accent === a }"></span>
           <span class="pv-fs" :style="{ fontSize: pvFsPx }">Aa</span>
         </div>
@@ -320,7 +320,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
       <div class="pv-block">
         <div class="pv-bt">DeepSeek 官网</div>
         <div class="pv-ai-svc">
-          <span class="pv-ai-dot" style="background:linear-gradient(135deg,#FF9F0A,#FF375F)"></span>
+          <span class="pv-ai-dot" style="background:var(--brand-3)"></span>
           <span class="pv-ai-t">内嵌可交互 <i>扫码登录</i></span>
         </div>
         <div class="pv-caption" style="padding:0;padding-top:4px">Electron 下以独立浏览器上下文承载官网，可完成扫码登录，登录态可清理。</div>
@@ -329,7 +329,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
       <div class="pv-block">
         <div class="pv-bt">DeepSeek Harness</div>
         <div class="pv-ai-svc">
-          <span class="pv-ai-dot" style="background:linear-gradient(135deg,#0A84FF,#64D2FF)"></span>
+          <span class="pv-ai-dot" style="background:var(--brand-2)"></span>
           <span class="pv-ai-t">连通性检测 <i>{{ ui.aiHarnessUrl }}</i></span>
         </div>
         <div class="pv-caption" style="padding:0;padding-top:4px">经「接入 Boke」插件联通知识库后可用于对话检索；DSH 插件桥为后续迭代。</div>
@@ -494,7 +494,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-live .dot{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(48,209,88,.18)}
 .pv-window{background:rgba(30,32,50,.035);border:1px solid var(--line);border-radius:calc(var(--pv-r));padding:10px}
 .pv-top{display:flex;align-items:center;gap:5px;margin-bottom:8px}
-.pv-brand{width:14px;height:14px;border-radius:5px;background:linear-gradient(135deg,var(--brand),var(--brand-2))}
+.pv-brand{width:14px;height:14px;border-radius:5px;background:var(--brand)}
 .pv-cap{width:34%;height:6px;border-radius:3px;background:rgba(30,32,50,.12)}
 .pv-cap.sm{width:16%}
 .pv-pill{width:24px;height:10px;border-radius:99px;background:var(--brand);margin-left:auto}
@@ -511,12 +511,12 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-bt{font-size:10.5px;font-weight:700;color:var(--ink-3)}
 .pv-bar{display:flex;gap:3px;height:16px;align-items:stretch}
 .pv-seg{border-radius:4px;background:var(--surface-3);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
-.pv-seg.mid{background:linear-gradient(180deg,var(--brand),var(--brand-2));border:none;min-width:60px}
+.pv-seg.mid{background:var(--brand);border:none;min-width:60px}
 .pv-txt{font-size:9px;color:var(--ink-3);font-style:normal;white-space:nowrap}
 .pv-seg.mid .pv-txt{color:#fff}
 .pv-acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pv-accd{width:14px;height:14px;border-radius:50%;opacity:.35;background:var(--brand)}
-.pv-accd.on{opacity:1;box-shadow:0 0 0 3px rgba(94,92,230,.22)}
+.pv-accd.on{opacity:1;box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
 .pv-accd:first-child{background:#5E5CE6}
 .pv-accd:nth-child(2){background:#0A84FF}
 .pv-accd:nth-child(3){background:#30D158}
@@ -526,7 +526,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-chips{display:flex;gap:6px;flex-wrap:wrap}
 .pv-chip{font-size:9.5px;color:var(--ink-2);background:rgba(30,32,50,.06);padding:3px 8px;border-radius:99px}
 .pv-bgbar{height:7px;border-radius:99px;background:rgba(30,32,50,.08);overflow:hidden}
-.pv-bgbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--brand),var(--brand-2));transition:width var(--dur-fast)}
+.pv-bgbar i{display:block;height:100%;border-radius:99px;background:var(--brand);transition:width var(--dur-fast)}
 .pv-caption{font-size:10.5px;color:var(--ink-3);line-height:1.55;padding:0 2px}
 /* 初始页静态缩略卡 */
 .pv-earth{width:100%;height:176px;display:block;border-radius:calc(var(--pv-r) - 4px);border:1px solid var(--line)}
@@ -544,7 +544,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-card-bio{font-size:10.5px;color:var(--ink-3);line-height:1.5;max-width:200px}
 .pv-card-social{display:flex;gap:6px;margin-top:4px}
 .pv-sico{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;color:var(--ink-3);background:rgba(30,32,50,.05)}
-.pv-sico.on{color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand-2))}
+.pv-sico.on{color:#fff;background:var(--brand)}
 /* API 统计 */
 .pv-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .pv-stat{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--surface-3);border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);padding:10px 4px;box-shadow:0 3px 10px -5px rgba(31,35,60,.25)}
@@ -568,7 +568,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-arrows{display:flex;flex-direction:column;gap:3px;flex-shrink:0}
 .pv-rbtn{width:22px;height:22px;display:grid;place-items:center;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer;transition:all var(--dur-fast)}
 .pv-rbtn svg{width:11px;height:11px}
-.pv-rbtn:hover:not(:disabled){color:var(--brand);border-color:rgba(94,92,230,.35);background:rgba(94,92,230,.08)}
+.pv-rbtn:hover:not(:disabled){color:var(--brand);border-color:color-mix(in srgb,var(--brand) 35%,transparent);background:color-mix(in srgb,var(--brand) 8%,transparent)}
 .pv-rbtn:disabled{opacity:.3;cursor:default}
 .pv-cempty{font-size:10px;color:var(--ink-3);padding:12px 2px;text-align:center}
 .pv-foot{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mint);font-weight:600}
@@ -576,7 +576,7 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-ai-svc{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:calc(var(--pv-r) - 4px);background:var(--surface-3)}
 .pv-ai-dot{width:24px;height:24px;border-radius:8px;flex-shrink:0}
 .pv-ai-t{font-size:12.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px}
-.pv-ai-t i{font-style:normal;font-size:9.5px;font-weight:700;color:var(--brand);background:rgba(94,92,230,.12);padding:1px 7px;border-radius:99px}
+.pv-ai-t i{font-style:normal;font-size:9.5px;font-weight:700;color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent);padding:1px 7px;border-radius:99px}
 .pv-ai-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 4px;border-bottom:1px dashed var(--line);font-size:12px}
 .pv-ai-row:last-child{border-bottom:none}
 .pv-ai-row b{color:var(--ink);font-weight:700}
@@ -586,16 +586,16 @@ const compilePipeline = computed<PipeStage[]>(() => [
 .pv-onoff{margin-left:auto;font-size:10px;font-weight:800;color:var(--ink-3);background:rgba(30,32,50,.07);padding:2px 9px;border-radius:99px}
 .pv-onoff.on{color:#fff;background:var(--brand)}
 /* 检索与生成 · 全流程流水线 */
-.pv-brief{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:rgba(94,92,230,.08);border:1px solid rgba(94,92,230,.18);border-radius:calc(var(--pv-r) - 4px)}
+.pv-brief{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:color-mix(in srgb,var(--brand) 8%,transparent);border:1px solid color-mix(in srgb,var(--brand) 18%,transparent);border-radius:calc(var(--pv-r) - 4px)}
 .pv-brief-l{display:flex;align-items:center;gap:7px;min-width:0}
-.pv-modesel{font-size:12px;font-weight:800;color:var(--brand);background:linear-gradient(135deg,var(--brand-2),var(--brand));color:#fff;padding:3px 10px;border-radius:99px;flex-shrink:0}
+.pv-modesel{font-size:12px;font-weight:800;background:var(--brand);color:#fff;padding:3px 10px;border-radius:99px;flex-shrink:0}
 .pv-brief-d{font-size:10.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pv-brief-r{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:var(--mint);flex-shrink:0}
 .pipe{display:flex;flex-direction:column;gap:6px;max-height:100%;overflow:auto}
 .pipe-stage{display:flex;gap:9px}
 .pipe-rail{display:flex;flex-direction:column;align-items:center;flex-shrink:0;width:22px}
 .pipe-node{width:20px;height:20px;border-radius:7px;display:grid;place-items:center;font-size:10.5px;font-weight:800;color:var(--ink-2);background:rgba(30,32,50,.08);outline:1px solid var(--line)}
-.pipe-node.hot{color:#fff;background:var(--brand);outline:none;box-shadow:0 4px 10px -2px rgba(94,92,230,.5)}
+.pipe-node.hot{color:#fff;background:var(--brand);outline:none;box-shadow:0 4px 10px -2px color-mix(in srgb,var(--brand) 50%,transparent)}
 .pipe-link{flex:1;display:grid;place-items:center;color:var(--ink-3);width:14px;border-left:1.5px dashed rgba(30,32,50,.18)}
 .pipe-link svg{transform:translateY(1px) rotate(90deg);width:11px;height:11px}
 .pipe-card{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);box-shadow:0 2px 8px -4px rgba(31,35,60,.28)}

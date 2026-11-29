@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 单个槽位：只负责「外壳 + 注入上下文 + 加载态」，不感知面板内部业务。
 import { computed, onBeforeUnmount, onErrorCaptured, provide, reactive, ref, watchEffect } from 'vue'
+import Icon from '@/components/Ui/Icon'
 import { panelDef } from './registry'
 import { WORKBENCH_PANEL_KEY } from './usePanelContext'
 import type { ContextHandler, PanelInjected, PaneState } from './types'
@@ -119,7 +120,12 @@ onBeforeUnmount(() => {
         @mousedown.stop
         @dragstart="onDragStart"
         @dragend="dropActive = false"
-      >⠿</span>
+      >
+        <Icon name="dots" :size="13" />
+      </span>
+      <span class="wb-pane-ico" aria-hidden="true">
+        <Icon :name="descriptor?.icon ?? 'file'" :size="13" />
+      </span>
       <span class="wb-pane-title">{{ descriptor?.title ?? pane.panelId }}</span>
       <span class="wb-spacer" />
       <button
@@ -129,18 +135,21 @@ onBeforeUnmount(() => {
         @mousedown.stop
         @click.stop="emit('close')"
       >
-        ×
+        <Icon name="close" :size="13" />
       </button>
     </header>
     <div class="wb-pane-body">
       <div v-if="failed" class="wb-pane-fail">
-        <p>面板加载失败，其他面板不受影响。</p>
+        <Icon name="alert" :size="20" />
+        <p>面板加载失败</p>
         <button class="wb-pane-retry" @click="retry">重试</button>
       </div>
       <Suspense v-else>
         <component :is="descriptor?.component" :key="retryKey" />
         <template #fallback>
-          <div class="wb-pane-loading">加载中…</div>
+          <div class="wb-pane-skeleton" aria-label="加载中">
+            <span></span><span></span><span></span>
+          </div>
         </template>
       </Suspense>
     </div>
@@ -148,19 +157,29 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.wb-pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface-3);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.wb-pane.is-active{border-color:color-mix(in srgb,var(--accent,#3B82F6) 42%,var(--line))}
-.wb-pane.is-drop{border-color:var(--accent,#3B82F6);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#3B82F6) 22%,transparent) inset}
-.wb-pane-head{display:flex;align-items:center;gap:7px;padding:6px 8px 6px 10px;border-bottom:1px solid var(--line);flex-wrap:nowrap;min-width:0}
-.wb-drag{flex:0 0 auto;color:var(--ink-3);cursor:grab;font-size:12px;line-height:1;padding:2px 1px;user-select:none}
+.wb-pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface-3);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+.wb-pane.is-active{border-color:color-mix(in srgb,var(--accent) 42%,var(--line))}
+.wb-pane.is-drop{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent) inset}
+.wb-pane-head{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 8px;min-height:34px;border-bottom:1px solid var(--line);flex-wrap:nowrap;min-width:0}
+.wb-drag{flex:0 0 auto;color:var(--ink-4);cursor:grab;line-height:1;padding:3px 1px;user-select:none;display:inline-flex;border-radius:5px}
+.wb-drag:hover{color:var(--ink-3);background:var(--surface-4)}
 .wb-drag:active{cursor:grabbing}
+/* 面板图标：与左侧面板库同一块「瓦片」，让标题行一眼可辨，而不是一行纯文字 */
+.wb-pane-ico{flex:0 0 auto;width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface-4));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line))}
 .wb-pane-title{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap}
 .wb-spacer{flex:1;min-width:4px}
-.wb-pane-btn{border:1px solid transparent;background:transparent;color:var(--ink-3);border-radius:6px;width:22px;height:22px;line-height:1;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-.wb-pane-btn:hover:not(:disabled){background:var(--surface-4);color:var(--ink)}
+.wb-pane-btn{border:1px solid transparent;background:transparent;color:var(--ink-3);border-radius:6px;width:22px;height:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.wb-pane-btn:hover:not(:disabled){background:var(--surface-4);color:var(--ink);border-color:var(--line)}
 .wb-pane-btn:disabled{opacity:.35;cursor:not-allowed}
 .wb-pane-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-.wb-pane-loading,.wb-pane-fail{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:11.5px;color:var(--ink-3);padding:20px;text-align:center}
+.wb-pane-fail{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;font-size:11.5px;color:var(--ink-3);padding:20px;text-align:center}
 .wb-pane-fail p{margin:0}
 .wb-pane-retry{border:1px solid var(--line);background:var(--surface-4);color:var(--ink-2);border-radius:8px;padding:5px 12px;font-size:11px;cursor:pointer}
+.wb-pane-retry:hover{border-color:var(--accent);color:var(--accent)}
+/* 加载骨架：用与纸面同源的墨色块，比「加载中…」更有进度感，也避免文字抖动 */
+.wb-pane-skeleton{flex:1;display:flex;flex-direction:column;gap:10px;padding:16px 14px}
+.wb-pane-skeleton span{display:block;height:9px;border-radius:5px;background:linear-gradient(90deg,var(--surface-3) 25%,var(--surface-4) 37%,var(--surface-3) 63%);background-size:400% 100%;animation:wb-shimmer 1.4s ease infinite}
+.wb-pane-skeleton span:nth-child(2){width:82%}
+.wb-pane-skeleton span:nth-child(3){width:64%}
+@keyframes wb-shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
 </style>

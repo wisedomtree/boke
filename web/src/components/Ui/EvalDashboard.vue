@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { onMounted, ref, computed } from 'vue'
 import { evalApi, type Health, type Metrics, type Quality, type EvalSetInfo, type RetrieverName } from '@/api/eval'
 import Icon from '@/components/Ui/Icon'
@@ -325,7 +325,7 @@ const diagLabel: Record<string, string> = { split: '可考虑拆分', merge: '�
   background:var(--surface-3);border:1px solid var(--line);border-radius:10px;padding:8px 11px}
 .q-diag-row.warn{border-color:rgba(255,159,10,.4)}
 .q-tag{flex-shrink:0;font-size:10.5px;font-weight:750;padding:2px 8px;border-radius:7px;
-  color:var(--brand);background:rgba(94,92,230,.12)}
+  color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent)}
 .q-tag.merge{color:#FF9F0A;background:rgba(255,159,10,.14)}
 .q-tag.error{color:#FF375F;background:rgba(255,55,95,.12)}
 .q-msg{min-width:0;line-height:1.5}

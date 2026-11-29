@@ -375,7 +375,7 @@ function setLyricNum(kind: 'size' | 'y', raw: string): void {
    为什么只改舞台：弹窗外壳与抽屉仍是纸面材质，局部变黑才能把视线收进可视化，而不是整窗失灵。
    同时把 ink 令牌在舞台内部翻转成浅色，歌词/控制条在黑底上才读得清。 */
 .mpl.is-ink .mpl-stage{background:
-  radial-gradient(130% 86% at 50% 0%, rgba(94,92,230,.10), transparent 66%),
+  radial-gradient(130% 86% at 50% 0%, color-mix(in srgb,var(--brand) 10%,transparent), transparent 66%),
   radial-gradient(86% 70% at 50% 108%, rgba(43,209,184,.06), transparent 72%),
   #04050A}
 .mpl.is-ink .mpl-lyr{--ink:#EBEDF5;--ink-2:#A9ACC6;--ink-3:#7A7C98;--ink-4:#53566e}
@@ -426,7 +426,7 @@ function setLyricNum(kind: 'size' | 'y', raw: string): void {
   padding:3px 9px;font-size:10.5px;font-weight:700;color:var(--ink-3);cursor:pointer;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:all var(--dur-fast)}
 .mpl-pl:hover{color:var(--ink);border-color:color-mix(in srgb,var(--brand) 40%,transparent)}
-.mpl-pl.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--brand),var(--brand-3,var(--brand)))}
+.mpl-pl.on{color:#fff;border-color:transparent;background:var(--brand)}
 .mpl-plhint{flex:none;font-size:10px;color:var(--ink-3);padding:0 2px;white-space:nowrap}
 .mpl.is-ink .mpl-pl{border-color:rgba(255,255,255,.16)}
 .mpl.is-ink .mpl-pl.on{border-color:transparent}
@@ -530,9 +530,9 @@ function setLyricNum(kind: 'size' | 'y', raw: string): void {
 .mpl-btn:hover{color:var(--brand);background:color-mix(in srgb,var(--brand) 9%,transparent)}
 .mpl-btn.on{color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent)}
 .mpl-play{width:40px;height:40px;border-radius:50%;color:#fff;
-  background:linear-gradient(135deg,var(--brand),var(--brand-3,var(--brand)));
+  background:var(--brand);
   box-shadow:0 8px 18px -8px color-mix(in srgb,var(--brand) 65%,transparent)}
-.mpl-play:hover{color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand-3,var(--brand)));transform:scale(1.05)}
+.mpl-play:hover{color:#fff;background:var(--brand-d);transform:scale(1.05)}
 .mpl-pause{display:flex;gap:3px;align-items:center;justify-content:center}
 .mpl-pause i{display:block;width:3.5px;height:13px;border-radius:2px;background:currentColor}
 

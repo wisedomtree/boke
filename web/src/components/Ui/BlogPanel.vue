@@ -21,11 +21,11 @@ function rangeStyle(v: number, min: number, max: number) {
 }
 
 const accents: { k: Accent; c: string }[] = [
-  { k: 'violet', c: '#5E5CE6' },
-  { k: 'sky', c: '#0A84FF' },
-  { k: 'emerald', c: '#30D158' },
-  { k: 'rose', c: '#FF375F' },
-  { k: 'amber', c: '#FF9F0A' },
+  { k: 'vermilion', c: '#B23A2E' },
+  { k: 'ink', c: '#1E3A5F' },
+  { k: 'pine', c: '#24503E' },
+  { k: 'ochre', c: '#8A6A3B' },
+  { k: 'graphite', c: '#262626' },
 ]
 const fonts: { k: Fs; t: string }[] = [
   { k: 'xs', t: '紧凑 12' }, { k: 'sm', t: '偏小 13' }, { k: 'md', t: '标准 14' },

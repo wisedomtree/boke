@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 // 统一评论管理（设计 §4.8）：评论的唯一工作台。
 // 分区：待审（flagged 置顶）/ 已发布 / 已拒绝 / 已下架 / 回收站 / 屏蔽词。
 // 状态流转全部经审核接口，通用 CRUD 不参与（post_comments 在注册表中为只读）。
@@ -356,15 +356,15 @@ onMounted(() => { loadStats(); loadList() })
 .cm-tabs{display:flex;gap:3px;margin-bottom:14px;padding:4px;border-radius:13px;background:rgba(30,32,50,.05);border:1px solid rgba(30,32,50,.06);flex-wrap:wrap}
 .cm-tab{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:10px;font-size:12.5px;font-weight:700;color:var(--ink-2);background:transparent;border:1px solid transparent;cursor:pointer;transition:all var(--dur-fast)}
 .cm-tab:hover{color:var(--ink);background:rgba(30,32,50,.05)}
-.cm-tab.active{background:var(--surface-3);color:var(--brand);border-color:rgba(94,92,230,.16);box-shadow:0 3px 10px -3px rgba(31,35,60,.25)}
+.cm-tab.active{background:var(--surface-3);color:var(--brand);border-color:color-mix(in srgb,var(--brand) 16%,transparent);box-shadow:0 3px 10px -3px rgba(31,35,60,.25)}
 .cm-tab em{font-style:normal;font-size:10px;font-weight:800;padding:1px 6px;border-radius:99px;background:rgba(30,32,50,.1);color:var(--ink-3)}
 .cm-tab em.hot{background:rgba(255,55,95,.16);color:#e33555}
 .cm-bar,.cm-add{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
 .cm-in,.cm-sel{border:1px solid rgba(30,32,50,.13);border-radius:9px;padding:8px 11px;font-size:12.5px;outline:none;background:var(--surface-3);color:var(--ink);transition:border-color var(--dur-fast)}
 .cm-in{min-width:150px;flex:1}
-.cm-in:focus,.cm-sel:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.cm-in:focus,.cm-sel:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .cm-chip{display:inline-flex;align-items:center;gap:5px;padding:8px 12px;border-radius:9px;font-size:12px;font-weight:700;color:var(--ink-2);background:var(--surface-3);border:1px solid rgba(30,32,50,.13);cursor:pointer;transition:all var(--dur-fast)}
-.cm-chip.on{color:var(--brand);border-color:rgba(94,92,230,.35);background:rgba(94,92,230,.08)}
+.cm-chip.on{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 35%,transparent);background:color-mix(in srgb,var(--brand) 8%,transparent)}
 .sp{flex:1}
 .cm-sel-info{font-size:12px;font-weight:700;color:var(--brand)}
 .cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -404,6 +404,6 @@ onMounted(() => { loadStats(); loadList() })
 .cm-modal{width:min(380px,92vw);background:var(--surface-4);border:1px solid var(--line);border-radius:14px;box-shadow:0 22px 56px -16px rgba(0,0,0,.45);padding:18px;display:flex;flex-direction:column;gap:10px}
 .cm-modal b{font-size:13.5px;font-weight:800;color:var(--ink)}
 .cm-modal textarea{border:1px solid rgba(30,32,50,.13);border-radius:9px;padding:9px 11px;font-size:12.5px;outline:none;background:var(--surface-3);color:var(--ink);resize:vertical;font-family:inherit}
-.cm-modal textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.cm-modal textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 .cm-modal-ops{display:flex;justify-content:flex-end;gap:8px}
 </style>

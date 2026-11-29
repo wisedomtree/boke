@@ -231,18 +231,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onExpandKey))
 .wd-ops .btn.mini:hover:not(:disabled){color:var(--ink);border-color:rgba(31,35,60,.3)}
 .wd-ops .btn.mini:disabled{opacity:.38;cursor:default}
 .wd-ops .btn.mini.ok{color:#fff;background:var(--brand);border-color:transparent}
-.wd-ops .btn.mini.ok:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 10px -4px rgba(94,92,230,.5)}
+.wd-ops .btn.mini.ok:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 10px -4px color-mix(in srgb,var(--brand) 50%,transparent)}
 .wd-div{width:1px;height:16px;background:var(--line);margin:0 4px}
-.add-w{border:1px dashed rgba(94,92,230,.35);border-radius:12px;padding:12px 14px;margin-top:12px;margin-bottom:12px;background:rgba(94,92,230,.035);display:flex;flex-direction:column;gap:10px}
+.add-w{border:1px dashed color-mix(in srgb,var(--brand) 35%,transparent);border-radius:12px;padding:12px 14px;margin-top:12px;margin-bottom:12px;background:color-mix(in srgb,var(--brand) 4%,transparent);display:flex;flex-direction:column;gap:10px}
 .aw-t{font-size:11px;font-weight:800;color:var(--ink-3);letter-spacing:.3px}
 .aw-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .aw-card{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);cursor:pointer;transition:all var(--dur-fast)}
 .aw-card b{font-size:12.5px;color:var(--ink)}
 .aw-card span{font-size:10.5px;color:var(--ink-3);line-height:1.45}
-.aw-card:hover{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.1)}
+.aw-card:hover{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 10%,transparent)}
 .aw-custom{display:flex;gap:8px;align-items:center}
 .ed-mini{height:30px;padding:0 10px;border:1px solid rgba(30,32,50,.13);border-radius:8px;font-size:12px;outline:none;background:var(--surface-3);color:var(--ink)}
-.ed-mini:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12)}
+.ed-mini:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
 /* 列表项共享（AK 点/标签） */
 .ak-nm{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink)}
 .ak-dot{width:8px;height:8px;border-radius:50%;background:rgba(30,32,50,.18);flex-shrink:0}

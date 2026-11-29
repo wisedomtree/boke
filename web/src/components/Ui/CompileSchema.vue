@@ -110,7 +110,7 @@ onBeforeUnmount(() => { if (savedTimer) clearTimeout(savedTimer) })
 <style scoped>
 .schema-detail{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .sf-row{display:grid;grid-template-columns:72px 88px 40px 1fr;gap:6px;align-items:center;padding:6px 8px;border-radius:7px;font-size:11px}
-.sf-row.head{background:rgba(94,92,230,.08);color:var(--brand);font-weight:700}
+.sf-row.head{background:color-mix(in srgb,var(--brand) 8%,transparent);color:var(--brand);font-weight:700}
 .sf-row b{color:var(--ink);font-weight:700}
 .sf-row i{font-style:normal;color:var(--ink-2)}
 .sf-row span.req{color:var(--brand)}

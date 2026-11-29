@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
   transition:background var(--dur-fast)}
 .br-item:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .bd{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:13px;
-  background:linear-gradient(135deg,var(--brand),var(--brand-2))}
+  background:var(--brand)}
 .br-main{display:flex;flex-direction:column;gap:1px;min-width:0}
 .bt{font-size:12px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bx{font-size:10.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -344,7 +344,7 @@ onBeforeUnmount(() => {
 .rd-toc li{font-size:11px;color:var(--ink-2)}
 .rd-toc li.lv3{padding-left:14px;color:var(--ink-3)}
 .rd-open{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:0;border-radius:9px;
-  background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;font-size:12px;font-weight:700;
+  background:var(--brand);color:#fff;font-size:12px;font-weight:700;
   cursor:pointer;transition:filter var(--dur-fast)}
 .rd-open:hover{filter:brightness(1.06)}
 .rd-back{display:none;align-items:center;gap:4px;margin-bottom:10px;padding:4px 8px;border:1px solid var(--line);

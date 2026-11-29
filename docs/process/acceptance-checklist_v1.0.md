@@ -5,7 +5,8 @@
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
 > v1.11（2026-11-30）：只读 MCP Client——stdio 服务器配置与净化、`readOnlyHint`/allow 筛选、60s 发现缓存、1–60s 超时与失败降级、`mcp` external 来源；`/api/ai/ops` 增 `mcp` 字段与校验，设置中心可启停/粘贴 JSON；测试基线 **294 / 84**。
 > v1.12（2026-11-30）：开放 API（只读）——`api_keys` 仅存 sha256 + `bk_` 前缀、明文只回显一次、撤销保留审计；`/api/open/keys` 作者管理，`/api/open/v1/{health,search,documents/{id}}` 凭 Key 只读公开内容并按 Key 限流；总开关默认关闭；测试基线 **297 / 84**。
-> v1.13（2026-11-30）：IM 出站推送（飞书/企微/通用 Webhook）+ 简报钩子；eval-gate 接入 CI（仓库评估集 + 基线）；沙箱实例脚本；Lighthouse 实测首屏 LCP；测试基线 **304 / 84**。
+> v1.13（2026-11-30）：IM 出站推送（飞书/企微/通用 Webhook）+ 简报钩子；eval-gate 接入 CI（仓库评估集 + 基线）；沙箱实例脚本；Lighthouse 实测首屏 LCP；测试基线 **305 / 84**。
+> v1.14（2026-11-30）：视觉改版（ADR-100）——默认朱砂 #B23A2E + 印刷色板、暖白纸面、标题衬线；全站彩色渐变与旧紫蓝清理；工作台改用线性图标 + 骨架加载 + 图标化失败态；实测无控制台错误，测试基线 **305 / 84**（不变）。
 > v1.10（2026-11-30）：查询改写接线（`query_rewrite` 开关 → `unified_search`，失败回退、`rewritten_query` 回显，评测/bench 固定关闭）；服务端会话历史注入（写入当前问题前读取最近 `keep_turns` 轮原文，按 token 预算裁剪；摘要压缩仍留前端）；测试基线 **290 / 84**。
 > v1.9（2026-11-30）：Agent 观测面板 P1/P2——概览趋势/技能×工具矩阵/Prompt/记忆·索引·评测/存储；`agent_run_steps` 执行步骤时间线；`guardrail_hits` 与 `access_counters` 采集；测试基线仍 **283 / 84**。
 > v1.8（2026-11-30）：Agent 观测面板——工作台新增 `agent` 面板（概览/运行/日志），后端补 `/api/agent/overview|runs|runs/{id}|activity` 与 `agent_feedback` 反馈；测试基线 **283 / 84**。

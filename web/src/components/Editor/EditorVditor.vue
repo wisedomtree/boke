@@ -420,7 +420,7 @@ function insertRef(hit: SearchHit) {
 .vditor-wrap :deep(.vditor-reset table td),
 .vditor-wrap :deep(.vditor-reset table th){
   padding:7px 12px;border:1px solid var(--line);word-break:break-word;white-space:normal;text-align:left}
-.vditor-wrap :deep(.vditor-reset table th){font-weight:700;color:var(--ink);background:rgba(94,92,230,.08)}
+.vditor-wrap :deep(.vditor-reset table th){font-weight:700;color:var(--ink);background:color-mix(in srgb,var(--brand) 8%,transparent)}
 .vditor-wrap :deep(.vditor-reset table tbody tr:nth-child(2n)){background:rgba(30,32,50,.03)}
 
 /* ---- 选中文本浮动工具栏（Teleport 到 body，fixed 定位） ---- */
@@ -430,11 +430,11 @@ function insertRef(hit: SearchHit) {
 .sel-toolbar.flip{transform:translate(-50%,0);margin-top:10px}
 .st-btn{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:99px;
   font-size:12px;font-weight:700;color:var(--ink-2);cursor:pointer;white-space:nowrap}
-.st-btn:hover:not(:disabled){color:var(--brand);background:rgba(94,92,230,.09)}
+.st-btn:hover:not(:disabled){color:var(--brand);background:color-mix(in srgb,var(--brand) 9%,transparent)}
 .st-btn:disabled{opacity:.5;cursor:default}
 .st-btn svg{width:12px;height:12px}
 .st-sep{width:1px;height:16px;background:var(--line);margin:0 3px}
-.st-spin{width:11px;height:11px;border:2px solid rgba(94,92,230,.25);border-top-color:var(--brand);
+.st-spin{width:11px;height:11px;border:2px solid color-mix(in srgb,var(--brand) 25%,transparent);border-top-color:var(--brand);
   border-radius:50%;animation:st-rot .7s linear infinite;display:inline-block}
 @keyframes st-rot{to{transform:rotate(360deg)}}
 
@@ -461,7 +461,7 @@ function insertRef(hit: SearchHit) {
 .st-ref-list{max-height:240px;overflow-y:auto;padding:4px}
 .st-ref-item{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border-radius:8px;
   font-size:12px;color:var(--ink);cursor:pointer;text-align:left}
-.st-ref-item:hover{background:rgba(94,92,230,.09);color:var(--brand)}
+.st-ref-item:hover{background:color-mix(in srgb,var(--brand) 9%,transparent);color:var(--brand)}
 .st-ref-k{flex-shrink:0;font-size:9px;font-weight:800;color:var(--ink-3);background:rgba(30,32,50,.07);
   padding:2px 6px;border-radius:5px;text-transform:uppercase}
 .st-ref-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

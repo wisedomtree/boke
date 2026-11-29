@@ -39,6 +39,6 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>()
 .cd-head{display:flex;align-items:center;justify-content:space-between;padding:13px 16px 6px;font-size:13.5px;font-weight:800;color:var(--ink)}
 .cd-msg{font-size:12.5px;color:var(--ink-2);line-height:1.7;padding:8px 16px 14px;margin:0}
 .cd-ops{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px 14px}
-.btn.danger{background:linear-gradient(135deg,#FF375F,#ff6b8a)}
+.btn.danger{background:#B3261E}
 .btn.danger:hover:not(:disabled){box-shadow:0 4px 14px -4px rgba(255,55,95,.6)}
 </style>

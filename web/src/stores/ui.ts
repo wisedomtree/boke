@@ -9,7 +9,7 @@ export type Theme = 'light' | 'dark'
 // 界面字号档位（基准 px 见 App.vue FS_BASE）：xs 紧凑 12 / sm 偏小 13 / md 标准 14 / lg 偏大 16 / xl 放大 18
 export type Fs = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 export type Layout = 'cols-1' | 'cols-2'
-export type Accent = 'violet' | 'sky' | 'emerald' | 'rose' | 'amber' | 'custom'
+export type Accent = 'vermilion' | 'ink' | 'pine' | 'ochre' | 'graphite' | 'custom'
 export type Radius = 'sm' | 'md' | 'lg'
 export type Density = 'cozy' | 'comfy' | 'loose'
 export type BgEffect = 'on' | 'off'
@@ -279,7 +279,12 @@ function normalizeTextColors(raw: unknown): TextColors {
 // ---- 主题方案校验（第51轮）：坏条目直接丢弃，字段级非法值回落默认，不整包信任 localStorage ----
 const THEME_LIMIT = 12
 const THEME_NAME_MAX = 24
-const ACCENT_KEYS: readonly Accent[] = ['violet', 'sky', 'emerald', 'rose', 'amber', 'custom']
+const ACCENT_KEYS: readonly Accent[] = ['vermilion', 'ink', 'pine', 'ochre', 'graphite', 'custom']
+// 旧强调色键的迁移映射：历史 localStorage 里的糖果色键一律落到最接近的纸本油墨色，
+// 避免「选着紫罗兰、显示成朱砂」的错位，也避免旧值被 pick 丢弃后无提示地回到默认。
+const LEGACY_ACCENTS: Record<string, Accent> = {
+  violet: 'vermilion', sky: 'ink', emerald: 'pine', rose: 'vermilion', amber: 'ochre',
+}
 const PRESET_KEYS: readonly StylePreset[] = ['apple', 'mono', 'graphite', 'pearl']
 const RADIUS_KEYS: readonly Radius[] = ['sm', 'md', 'lg']
 const DENSITY_KEYS: readonly Density[] = ['cozy', 'comfy', 'loose']
@@ -297,9 +302,9 @@ function normalizeSnapshot(raw: unknown): ThemeSnapshot | null {
     typeof v === 'number' && Number.isFinite(v) ? Math.round(clampN(v, lo, hi) * 100) / 100 : dflt
   return {
     theme: r.theme === 'dark' ? 'dark' : 'light',
-    stylePreset: pick(r.stylePreset, PRESET_KEYS, 'apple'),
-    accent: pick(r.accent, ACCENT_KEYS, 'violet'),
-    accentCustom: typeof r.accentCustom === 'string' && HEX_RE.test(r.accentCustom) ? r.accentCustom : '#5E5CE6',
+    stylePreset: pick(r.stylePreset, PRESET_KEYS, 'pearl'),
+    accent: pick(LEGACY_ACCENTS[String(r.accent)] ?? r.accent, ACCENT_KEYS, 'vermilion'),
+    accentCustom: typeof r.accentCustom === 'string' && HEX_RE.test(r.accentCustom) ? r.accentCustom : '#B23A2E',
     textColors: normalizeTextColors(r.textColors),
     radius: pick(r.radius, RADIUS_KEYS, 'md'),
     density: pick(r.density, DENSITY_KEYS, 'comfy'),
@@ -365,11 +370,11 @@ export const useUiStore = defineStore('ui', {
     mainGap: 1,
     layout: 'cols-2' as Layout,          // 博客文章流默认双栏
     // 个性化（作者默认）
-    accent: 'violet' as Accent,
-    accentCustom: '#5E5CE6',            // 自选强调色（hex），仅 accent==='custom' 时生效
+    accent: 'vermilion' as Accent,
+    accentCustom: '#B23A2E',            // 自选强调色（hex），仅 accent==='custom' 时生效
     radius: 'md' as Radius,
     density: 'comfy' as Density,
-    stylePreset: 'apple' as StylePreset,   // 预设风格：控制中性色与质感；强调色仍独立可调
+    stylePreset: 'pearl' as StylePreset,  // 默认暖白纸面（第103轮：编辑部纸本方向）   // 预设风格：控制中性色与质感；强调色仍独立可调
     textColors: defaultTextColors(),       // 文字颜色（作者层）：四档、按主题分别保存
     // 主题方案（第51轮）：外观快照列表，一键切换整套观感（最多 12 套，见 ADR-44）
     savedThemes: [] as SavedTheme[],

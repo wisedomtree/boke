@@ -360,14 +360,14 @@ const hasActivity = computed(() => {
 .hh-label{font-size:11px;font-weight:700;color:var(--ink-2);flex:1;white-space:nowrap}
 .hh-btn{width:20px;height:20px;display:grid;place-items:center;border-radius:6px;color:var(--ink-3);background:transparent;cursor:pointer;transition:all var(--dur-fast)}
 .hh-btn:hover{background:rgba(30,32,50,.08);color:var(--ink)}
-.hh-today{font-size:9.5px;color:var(--brand);padding:2px 7px;border-radius:6px;background:rgba(94,92,230,.12);cursor:pointer;margin-left:2px}
+.hh-today{font-size:9.5px;color:var(--brand);padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--brand) 12%,transparent);cursor:pointer;margin-left:2px}
 .heat-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;width:100%}
 .hwl{height:16px;line-height:16px;font-size:9px;font-weight:700;color:var(--ink-3);text-align:center;white-space:nowrap}
 .hcell{width:100%;aspect-ratio:1;min-height:20px;border-radius:6px;background:rgba(30,32,50,.06);display:grid;place-items:center;font-size:9px;font-weight:700;color:var(--ink-3);position:relative;transition:transform var(--dur-fast) var(--ease-out)}
 .hcell:not(.blank):hover{transform:scale(1.06);z-index:2}
 .hcell.blank{visibility:hidden}
-.hcell.l1{background:rgba(94,92,230,.22);color:#43439a}
-.hcell.l2{background:rgba(94,92,230,.5);color:#fff}
+.hcell.l1{background:color-mix(in srgb,var(--brand) 22%,transparent);color:#43439a}
+.hcell.l2{background:color-mix(in srgb,var(--brand) 50%,transparent);color:#fff}
 .hcell.l3{background:var(--brand);color:#fff}
 .hcell.today{box-shadow:0 0 0 1.5px var(--brand);z-index:1}
 html[data-fx=low] .hcell{transition:none}
@@ -376,7 +376,7 @@ html[data-fx=low] .hcell:not(.blank):hover{transform:none}
   font-family:var(--mono);line-height:14px;padding:0 4px}
 .hn-dot{width:6px;height:6px;border-radius:50%;flex:none}
 .hn-post{background:var(--brand)}
-.hn-login{background:var(--brand-3,#2BD1B8)}
+.hn-login{background:var(--brand-3,#2F5D50)}
 
 /* ---------- 详情态 ---------- */
 .ad{display:flex;flex-direction:column;gap:12px;height:100%;min-height:0}
@@ -429,8 +429,8 @@ html[data-fx=low] .hcell:not(.blank):hover{transform:none}
   grid-auto-columns:minmax(9px,1fr);gap:3px;min-width:100%}
 .ad-hc{aspect-ratio:1;min-height:9px;border-radius:2.5px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .ad-hc.blank{visibility:hidden}
-.ad-hc.l1{background:rgba(94,92,230,.22)}
-.ad-hc.l2{background:rgba(94,92,230,.5)}
+.ad-hc.l1{background:color-mix(in srgb,var(--brand) 22%,transparent)}
+.ad-hc.l2{background:color-mix(in srgb,var(--brand) 50%,transparent)}
 .ad-hc.l3{background:var(--brand)}
 .ad-hc.l0{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .ad-heatfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:10px;color:var(--ink-3);font-variant-numeric:tabular-nums}

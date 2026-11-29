@@ -1,4 +1,4 @@
-// 工作台面板静态注册表：新增面板 = 新建组件 + 在此加一行，容器与路由零改动。
+﻿// 工作台面板静态注册表：新增面板 = 新建组件 + 在此加一行，容器与路由零改动。
 // 组件统一用 defineAsyncComponent，首次打开才加载；不用的面板不会进入首屏包。
 //
 // kind 决定入口：app 进左侧面板库、可多槽并排；preset 是工作台自带能力，
@@ -12,7 +12,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     title: 'GitHub 趋势',
     desc: '按语言与时间窗浏览热门仓库',
     kind: 'app',
-    icon: '📈',
+    icon: 'trending',
     component: defineAsyncComponent(() => import('./panels/TrendingPanel.vue')),
     access: 'author',
     trust: 'external',
@@ -26,7 +26,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     title: '网页',
     desc: '内联打开外部链接并阅读正文',
     kind: 'app',
-    icon: '🌐',
+    icon: 'link',
     component: defineAsyncComponent(() => import('./panels/WebPanel.vue')),
     access: 'author',
     trust: 'external',
@@ -40,7 +40,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     title: '每日简报',
     desc: '按日浏览已生成的趋势简报（只读缓存，不触发抓取）',
     kind: 'app',
-    icon: '🗞️',
+    icon: 'news',
     component: defineAsyncComponent(() => import('./panels/BriefingPanel.vue')),
     access: 'author',
     trust: 'external',
@@ -54,7 +54,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     title: 'Agent 观测',
     desc: '看 Agent 状态、技能工具、运行记录与活动日志',
     kind: 'app',
-    icon: '🛰️',
+    icon: 'activity',
     component: defineAsyncComponent(() => import('./panels/AgentPanel.vue')),
     access: 'author',
     trust: 'library',
@@ -68,7 +68,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     title: '对话',
     desc: '工作台唯一的 AI 入口：问答、查库、联网均在这里',
     kind: 'preset',
-    icon: '💬',
+    icon: 'chat',
     component: defineAsyncComponent(() => import('./panels/ChatPanel.vue')),
     access: 'author',
     trust: 'mixed',
@@ -82,7 +82,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     title: '记录',
     desc: '随手写下的想法，落成知识库中的私有文档',
     kind: 'preset',
-    icon: '📝',
+    icon: 'pencil',
     component: defineAsyncComponent(() => import('./panels/DraftPanel.vue')),
     access: 'author',
     trust: 'library',
@@ -111,3 +111,4 @@ export function libraryPanels(): PanelDescriptor[] {
 export function presetPanels(): PanelDescriptor[] {
   return sortedPanels().filter((p) => p.kind === 'preset')
 }
+

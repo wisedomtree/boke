@@ -180,14 +180,14 @@ onBeforeUnmount(() => {
 .cp-badge{font-size:9.5px;font-weight:700;color:#B2500A;background:rgba(255,159,10,.14);padding:2px 7px;border-radius:99px}
 .cp-ic{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--ink-3);
   display:grid;place-items:center;cursor:pointer;transition:all var(--dur-fast);flex-shrink:0}
-.cp-ic:hover,.cp-ic.on{color:var(--brand);border-color:var(--brand);background:rgba(94,92,230,.07)}
+.cp-ic:hover,.cp-ic.on{color:var(--brand);border-color:var(--brand);background:color-mix(in srgb,var(--brand) 7%,transparent)}
 .cp-ic.del:hover{color:#FF375F;border-color:#FF375F;background:rgba(255,55,95,.06)}
 .cp-hist{flex-shrink:0;max-height:180px;overflow:auto;padding:6px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
 .cp-empty{font-size:11px;color:var(--ink-3);text-align:center;padding:8px 0}
 .cp-sep{font-size:10px;color:var(--ink-3);letter-spacing:.04em;padding:8px 0 3px;border-top:1px dashed var(--line);margin-top:4px}
 .cp-arch{display:flex;align-items:center;gap:4px}
 .cp-arch-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;text-align:left;padding:5px 7px;border-radius:7px;cursor:pointer}
-.cp-arch-main:hover{background:rgba(94,92,230,.07)}
+.cp-arch-main:hover{background:color-mix(in srgb,var(--brand) 7%,transparent)}
 .cp-arch-t{font-size:11.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cp-arch-main small{font-size:9.5px;color:var(--ink-3)}
 .cp-webnote{flex-shrink:0;margin:8px 10px 0;padding:8px 10px;border-radius:9px;font-size:11px;
@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
   box-shadow:0 10px 28px rgba(20,22,40,.16);display:flex;flex-direction:column;gap:3px}
 .cp-job{display:flex;align-items:center;justify-content:space-between;gap:6px;
   padding:7px 8px;border-radius:7px;text-align:left;font-size:11.5px;color:var(--ink);cursor:pointer}
-.cp-job:hover{background:rgba(94,92,230,.08)}
+.cp-job:hover{background:color-mix(in srgb,var(--brand) 8%,transparent)}
 .cp-job:disabled{opacity:.55;cursor:default}
 .cp-job small{font-size:9.5px;color:var(--ink-3)}
 .cp-jobs-hint{padding:5px 7px 3px;font-size:9.5px;color:var(--ink-3);line-height:1.5}

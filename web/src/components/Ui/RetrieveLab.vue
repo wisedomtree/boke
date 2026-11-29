@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 // 设置中心 G5/G6：检索与生成 —— 切分策略框架 + 向量化自检 + 向量库统计
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { settingsApi, type ChunkerStrategy, type RetrieveSettings } from '@/api/settings'
@@ -210,8 +210,8 @@ onMounted(() => { load(); refreshVec() })
 .strat-card b{font-size:12.5px;color:var(--ink)}
 .strat-card i{font-style:normal;font-size:10px;color:var(--ink-3);line-height:1.5}
 .strat-card small{font-size:9.5px;color:var(--brand);opacity:.8}
-.strat-card:hover{border-color:rgba(94,92,230,.4)}
-.strat-card.active{border-color:var(--brand);box-shadow:0 0 0 3px rgba(94,92,230,.12);background:rgba(94,92,230,.04)}
+.strat-card:hover{border-color:color-mix(in srgb,var(--brand) 40%,transparent)}
+.strat-card.active{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent);background:color-mix(in srgb,var(--brand) 4%,transparent)}
 .strat-params{display:flex;flex-direction:column;gap:9px}
 .prow{display:flex;align-items:center;gap:8px}
 .prow span{font-size:11px;color:var(--ink-2);width:88px;flex-shrink:0}
@@ -220,7 +220,7 @@ onMounted(() => { load(); refreshVec() })
 .strat-save{justify-content:space-between;align-items:center}
 .embed-test{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:var(--ink-2);flex-wrap:wrap}
 .capsule{display:inline-flex;align-items:center;padding:3px 9px;border-radius:99px;font-size:10px;font-weight:700;background:rgba(30,32,50,.07);color:var(--ink-2)}
-.capsule.remote{background:rgba(94,92,230,.12);color:var(--brand)}
+.capsule.remote{background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand)}
 .capsule.hash{background:rgba(255,159,10,.14);color:#B2500A}
 .capsule.warn{background:rgba(255,159,10,.14);color:#B2500A}
 .capsule.err{background:rgba(255,55,95,.12);color:#D70040}
@@ -231,8 +231,8 @@ onMounted(() => { load(); refreshVec() })
 .vb-row b{min-width:34px;text-align:right;color:var(--ink)}
 .vb-track{flex:1;height:8px;border-radius:99px;background:rgba(30,32,50,.08);overflow:hidden}
 .vb-track i{display:block;height:100%;border-radius:99px}
-.vb-compiled{background:linear-gradient(90deg,#5E5CE6,#8E7BFF)}
-.vb-raw{background:linear-gradient(90deg,#0A84FF,#64D2FF)}
-.vb-personal{background:linear-gradient(90deg,#30D158,#5AC8FA)}
+.vb-compiled{background:var(--brand)}
+.vb-raw{background:var(--brand-2)}
+.vb-personal{background:var(--brand-3)}
 .btn-sm{padding:6px 12px;font-size:11.5px;border-radius:8px}
 </style>

@@ -208,13 +208,13 @@ const cvs = ref<HTMLCanvasElement | null>(null)
 let parts: BinaryEarthPart[] = []
 let moonParts: BinaryEarthPart[] = []
 let morph = 0                     // 银河成形进度 0（01 地球）→1（银河），直接跟随进度前段
-const accent = ref('#5E5CE6')
-const accent2 = ref('#5AC8FA')
+const accent = ref('#B23A2E')
+const accent2 = ref('#2F5D50')
 
 function syncAccent() {
   const cs = getComputedStyle(document.documentElement)
-  accent.value = (cs.getPropertyValue('--brand') || '#5E5CE6').trim() || '#5E5CE6'
-  accent2.value = (cs.getPropertyValue('--brand-3') || '#5AC8FA').trim() || '#5AC8FA'
+  accent.value = (cs.getPropertyValue('--brand') || '#B23A2E').trim() || '#B23A2E'
+  accent2.value = (cs.getPropertyValue('--brand-3') || '#2F5D50').trim() || '#2F5D50'
 }
 syncAccent()
 watch(() => ui.accent + ui.theme, syncAccent)
@@ -500,13 +500,11 @@ onBeforeUnmount(() => {
 /* 需求②：文字对比度令牌——深色主题用暗色投影、浅色主题用白描边 + 冷灰投影，
    让文字在任何衬底（含调到最透后露出的壁纸）上都能与底面拉开层次。 */
 .blog-hero.bh-dark{--hero-tshadow:0 1px 0 rgba(255,255,255,.16),0 2px 4px rgba(4,6,14,.55),0 12px 30px rgba(4,6,14,.34);--hero-glow:0 2px 10px rgba(4,6,14,.50);
-  --hero-hi:color-mix(in srgb,var(--brand-2) 24%,#fff);--hero-mid:color-mix(in srgb,var(--brand) 42%,var(--brand-2));
-  --hero-sec:color-mix(in srgb,var(--brand-2) 58%,#cfd8ff);
-  --hero-3d:drop-shadow(0 1px 0 rgba(255,255,255,.30)) drop-shadow(0 2px 2px rgba(0,0,0,.45)) drop-shadow(0 12px 26px rgba(0,0,0,.42)) saturate(1.16)}
+  --hero-sec:color-mix(in srgb,var(--brand) 62%,var(--ink));
+  --hero-3d:drop-shadow(0 1px 0 rgba(255,255,255,.30)) drop-shadow(0 2px 2px rgba(0,0,0,.45)) drop-shadow(0 12px 26px rgba(0,0,0,.42)) saturate(1.06)}
 .blog-hero.bh-light{--hero-tshadow:0 1px 0 rgba(255,255,255,.95),0 2px 4px rgba(26,28,44,.24),0 10px 26px rgba(26,28,44,.18);--hero-glow:0 1px 3px rgba(40,40,60,.32);
-  --hero-hi:color-mix(in srgb,var(--brand-2) 18%,#fff);--hero-mid:color-mix(in srgb,var(--brand) 46%,var(--brand-2));
-  --hero-sec:color-mix(in srgb,var(--brand) 72%,#33334a);
-  --hero-3d:drop-shadow(0 1px 0 rgba(255,255,255,.95)) drop-shadow(0 2px 3px rgba(26,28,44,.28)) drop-shadow(0 10px 20px rgba(26,28,44,.20)) saturate(1.16)}
+  --hero-sec:color-mix(in srgb,var(--brand) 72%,var(--ink));
+  --hero-3d:drop-shadow(0 1px 0 rgba(255,255,255,.95)) drop-shadow(0 2px 3px rgba(26,28,44,.28)) drop-shadow(0 10px 20px rgba(26,28,44,.20)) saturate(1.06)}
 
 .bh-binary{position:absolute;inset:0;width:100%;height:100%;z-index:1}
 
@@ -517,8 +515,8 @@ onBeforeUnmount(() => {
 @keyframes bhTw{0%,100%{opacity:var(--o,.5)}50%{opacity:1}}
 
 .bh-neb{position:absolute;border-radius:50%;filter:blur(80px);pointer-events:none;mix-blend-mode:screen;transition:transform var(--dur-mid) ease}
-.bh-n1{width:640px;height:640px;left:-160px;top:-120px;background:radial-gradient(circle,color-mix(in srgb,var(--brand) 34%,transparent),transparent 70%);transform:translate(var(--px,-0px), var(--py,-0px)) scale(1.06)}
-.bh-n2{width:560px;height:560px;right:-140px;bottom:-120px;background:radial-gradient(circle,color-mix(in srgb,var(--brand-3) 26%,transparent),transparent 70%);transform:translate(calc(var(--px,-0px) * -1), calc(var(--py,-0px) * -1))}
+.bh-n1{width:640px;height:640px;left:-160px;top:-120px;background:radial-gradient(circle,color-mix(in srgb,var(--brand) 26%,transparent),transparent 70%);transform:translate(var(--px,-0px), var(--py,-0px)) scale(1.06)}
+.bh-n2{width:560px;height:560px;right:-140px;bottom:-120px;background:radial-gradient(circle,color-mix(in srgb,var(--ink) 7%,transparent),transparent 70%);transform:translate(calc(var(--px,-0px) * -1), calc(var(--py,-0px) * -1))}
 
 /* 文字锚点：整体向右上偏移，与偏右的地球构成更匀称的对角构图。
    T39：.bh-txt 退化为「perspective 容器 + 层级」，原 flex 布局与内边距移交 .bh-3d（相机变换层） */
@@ -553,18 +551,18 @@ onBeforeUnmount(() => {
 /* T27 需求①：字阶和谐化——主标题收敛，引导语微升，缩小标题与辅助字间的跳跃 */
 .bh-title{font-size:clamp(40px,6vw,74px);font-weight:900;letter-spacing:-3px;line-height:1.04;margin:0}
 .bh-greet{display:block;font-size:clamp(19px,2.6vw,28px);font-weight:700;color:var(--hero-sec);letter-spacing:0;margin-bottom:14px}
-/* 主名字：品牌渐变字（白→相近色系流动），后缀保持次级色，形成主副层级 */
-.bh-name{background:linear-gradient(115deg,var(--hero-hi) 15%,var(--hero-mid) 58%,var(--brand-3) 98%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
+/* 主名字（第103轮）：从「多色相渐变字」改为单色墨字 + 衬线字面。
+   为什么：渐变文字是最典型的 AI 生成观感，且在深/浅主题下都难保证对比度；
+   改用编辑部式大字后，个性来自字体与字号关系，而不是颜色。 */
+.bh-name{color:var(--ink);font-family:var(--font-display);font-weight:700;letter-spacing:-1.5px;
   filter:var(--hero-3d);white-space:nowrap}
 /* 浅色：极简问候（小字引导 + 大字博客名），与地球重叠；投影创造字浮于星球前的景深 */
 .bh-lname{display:block;margin:0 0 6px}
 .bh-lgreet{display:block;font-size:clamp(19px,2.6vw,28px);font-weight:700;letter-spacing:0;color:var(--hero-sec);margin-bottom:12px}
 .bh-lmain{display:block;font-size:clamp(40px,6vw,74px);font-weight:900;letter-spacing:-3px;color:var(--ink,#23232b);
   text-shadow:0 1px 0 rgba(255,255,255,.6),0 14px 34px rgba(30,30,40,.14)}
-.blog-hero.bh-light .bh-lmain{font-size:clamp(40px,6vw,74px);letter-spacing:-3px;white-space:nowrap;
-  background:linear-gradient(115deg,var(--brand) 12%,var(--hero-mid) 58%,color-mix(in srgb,var(--brand-3) 55%,var(--brand-2)) 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;
+.blog-hero.bh-light .bh-lmain{font-size:clamp(40px,6vw,74px);letter-spacing:-1.5px;white-space:nowrap;
+  color:var(--ink);font-family:var(--font-display);font-weight:700;
   filter:var(--hero-3d)}
 .bh-suffix{font-style:normal;font-size:.9em;font-weight:600;letter-spacing:0;margin-left:.1em;
   color:var(--hero-sec);text-shadow:none}
@@ -578,8 +576,8 @@ onBeforeUnmount(() => {
 .bh-dec{height:1px;width:46px;flex-shrink:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--brand) 58%,transparent))}
 .bh-deco .bh-dec:last-child{background:linear-gradient(90deg,color-mix(in srgb,var(--brand) 58%,transparent),transparent)}
 .bh-dec-star{width:8px;height:8px;flex-shrink:0;transform:rotate(45deg);border-radius:2px;
-  background:linear-gradient(135deg,var(--brand-2),var(--brand-3));
-  box-shadow:0 0 10px color-mix(in srgb,var(--brand) 42%,transparent)}
+  background:var(--brand);
+  box-shadow:0 0 10px color-mix(in srgb,var(--brand) 32%,transparent)}
 .bh-bio{font-size:clamp(14px,1.5vw,16px);color:var(--hero-sec);line-height:1.9;margin:16px 0 0}
 .bh-bio b{color:var(--ink,#fff);font-weight:700}
 .bh-stats{display:flex;gap:30px;margin-top:34px}
@@ -608,8 +606,8 @@ onBeforeUnmount(() => {
 .pl-o1{fill:var(--brand)}
 .pl-o2{fill:var(--brand-2)}
 .pl-o3{fill:var(--brand-3)}
-.pl-o4{fill:#FF9F0A}
-.pl-o5{fill:#64D2FF}
+.pl-o4{fill:#A9762F}
+.pl-o5{fill:#2F5D50}
 .sun{fill:#FFE9A8;transform-origin:0 0}
 /* T7.2 辉光分层：sun-glow2/sun-glow/sun-halo 的 fill=url(#bh-sunglow) 在模板上指定，
    CSS 不得声明 fill（样式表特异性会覆盖 presentation attribute，导致渐变失效） */

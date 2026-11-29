@@ -50,7 +50,7 @@ function draw(cv: HTMLCanvasElement, dt: number, t: number): void {
 
   const cx = w / 2, cy = h / 2
   const R = Math.min(w, h) / 2
-  const brand = getComputedStyle(cv).getPropertyValue('--brand').trim() || '#5E5CE6'
+  const brand = getComputedStyle(cv).getPropertyValue('--brand').trim() || '#B23A2E'
   const style = ui.fx.reverbStyle
 
   ctx.lineCap = 'round'

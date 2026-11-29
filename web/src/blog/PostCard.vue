@@ -30,7 +30,8 @@ const typeMeta: Record<string, { l: string; c: string }> = {
   music: { l: '音乐', c: 'pill-teal' },
   link: { l: '链接', c: 'pill-warm' },
 }
-const catGrad = { 技术: '#0A84FF', 设计: '#FF375F', 生活: '#FF9F0A', 偏好: '#30B0C7' } as Record<string, string>
+// 分类色改为纸本印刷色域（第103轮）：只保留色相倾向，不再用高饱和原色
+const catGrad = { 技术: '#1E3A5F', 设计: '#B23A2E', 生活: '#8A6A3B', 偏好: '#2F5D50' } as Record<string, string>
 const emoji: Record<string, string> = {
   article: '📘', project: '🚀', video: '🎬', music: '🎵', link: '🔗',
 }
@@ -42,16 +43,12 @@ const emoji: Record<string, string> = {
 // 且先把分类色与中性灰混到 45%，降低色度：否则 #0A84FF/#FF9F0A 这类高饱和原色即使占比很低
 // 也会在近黑底上显出「脏蓝 / 土黄」，暗色下最不讨喜的正是这一点。
 const grad = computed(() => {
-  const base = catGrad[props.post.category] || '#5E5CE6'
+  const base = catGrad[props.post.category] || '#1E3A5F'
+  // 单色平涂（不再做双色渐变）：分类靠色相区分即可，渐变只会重新引入「彩块感」
   if (ui.theme === 'dark') {
-    const dim = `color-mix(in srgb, ${base} 45%, #7A8094)`
-    const from = `color-mix(in srgb, ${dim} 12%, #12131A)`
-    const to = `color-mix(in srgb, ${dim} 6%, #0B0C11)`
-    return `linear-gradient(135deg, ${from}, ${to})`
+    return `color-mix(in srgb, color-mix(in srgb, ${base} 45%, #7A8094) 9%, #12131A)`
   }
-  const from = `color-mix(in srgb, ${base} 14%, var(--paper))`
-  const to = `color-mix(in srgb, ${base} 7%, var(--paper))`
-  return `linear-gradient(135deg, ${from}, ${to})`
+  return `color-mix(in srgb, ${base} 10%, var(--paper))`
 })
 const meta = computed(() => props.post.content_type as string)
 const tm = computed(() => typeMeta[props.post.content_type] || typeMeta.article)
@@ -123,7 +120,7 @@ const headStyle = computed(() => {
   border:1px solid rgba(255,255,255,.28);cursor:pointer;opacity:0;transform:translateY(-3px);
   transition:opacity var(--dur-fast) ease,transform var(--dur-fast) ease,background var(--dur-fast) ease}
 .ccard:hover .cc-edit{opacity:1;transform:none}
-.cc-edit:hover{background:rgba(94,92,230,.85)}
+.cc-edit:hover{background:color-mix(in srgb,var(--brand) 85%,transparent)}
 .cc-times{position:absolute;bottom:9px;right:10px;font-size:10px;font-weight:700;background:rgba(0,0,0,.32);backdrop-filter:blur(6px);padding:2px 8px;border-radius:99px;color:#fff}
 /* 互动计数：与元信息同行，数字用等宽避免跳动 */
 .cc-stat{color:var(--ink-3);font-variant-numeric:tabular-nums}
