@@ -25,6 +25,7 @@
 | 2026-11-19 | 前端设计 | `../design/4-frontend/knowledge-base-design_v1.1.md` | v1.1 现行（知识库定位 / 信息架构 / 三条流水线 / Agent 能力矩阵） |
 | 2026-11-22 | 前端设计 | `../design/4-frontend/sidebar-widget-framework_v1.0.md` | v1.0 现行（侧栏组件框架与详情态） |
 | 2026-11-24 | 前端设计 | `../design/4-frontend/workbench-platform_v0.1.md` | v0.3 现行（工作台平台化） |
+| 2026-11-30 | 前端设计 | `../design/4-frontend/agent-observability-panel_v1.0.md` | v1.0 现行（Agent 观测面板：七层内容/呈现/数据契约/分期，P0 已实施，P1/P2 待排期） |
 | 2026-11-02 | 动效规范 | `../design/4-frontend/motion-design.md` | v2.0 现行（曲线、时长、动画清单、中区铁律） |
 | 2026-11-02 | 页面结构 | `../design/4-frontend/page-structure-and-effects_v1.0.md` | v1.0 现行 |
 | 2026-11-01 | 外观设计 | `../design/4-frontend/appearance-overhaul_v1.0.md` | v1.0 现行 |

@@ -183,7 +183,7 @@ WorkbenchShell ─── 记录便签（M1）
 | 人工反馈 | 新表 `agent_feedback` + `POST /api/agent/runs/{id}/feedback`（有用/无用 + 备注），作为调优数据支撑 | ✅ |
 | 面板 | `AgentPanel.vue`：概览 / 运行 / 日志三页签；状态卡、技能工具清单、最常用工具、降级原因、运行详情与消息回放、反馈按钮；可见时 30s 刷新，隐藏暂停 | ✅ |
 | 注册 | `PANEL_IDS` 增 `agent`（应用类，单实例）；面板库顺序：趋势 → 网页 → 简报 → Agent 观测 | ✅ |
-| 架构视图 | `GET /api/agent/architecture` + `ai/architecture.py`：七层职责与逐项落地状态（done/partial/planned，数量与开关实时探测）、8 步处理流程、安全设计、兜底策略；前端第三页签「架构」 | ✅ |
+| 架构视图 | `GET /api/agent/architecture` + `ai/architecture.py`：七层职责与逐项落地状态（done/partial/planned，数量与开关实时探测）、8 步处理流程、安全设计、兜底策略；前端第三页签「架构」。内容规格见 [agent-observability-panel_v1.0.md](../design/4-frontend/agent-observability-panel_v1.0.md) | ✅ |
 | 验收 | `pytest` 新增 2 项；`vitest` 84 / `vue-tsc` / `build` 通过；未登录访问 401 | ✅ |
 
 ## 5. 接口契约
