@@ -68,3 +68,4 @@
 | 第96轮 | 2026-11-30 | 工作台 M8：Agent 观测面板（后端 overview/runs/activity/feedback + 架构快照 + 前端 AgentPanel 四页签）；新增 2 项测试（281→283）；工作台计划升 v2.3、需求升 V2.4、验收升 v1.8 | Agent 架构 P2/P3、查询改写、压缩下沉仍未启动 |
 | 第97轮 | 2026-11-30 | Agent 观测面板分层设计定稿：新增 `docs/design/4-frontend/agent-observability-panel_v1.0.md`；登记过程索引；P1/P2 范围与数据契约（含新增 `agent_run_steps`）已明确 | P1 增强与 P2 采集已于第98轮落地 |
 | 第98轮 | 2026-11-30 | 观测面板 P1/P2：概览趋势/技能矩阵/Prompt/记忆·索引·评测/存储；架构页逐层下钻；`agent_run_steps` 步骤时间线；`guardrail_hits` 与 `access_counters`；新增测试断言（仍 2 项用例，覆盖新字段）；设计文档状态改「P0–P2 已实施」 | Agent 架构 P2/P3、查询改写、压缩下沉仍未启动 |
+| 第101轮 | 2026-11-30 | 开放 API（只读）落地：`app/open_api.py` + `routers/open_api.py`、`api_keys` 表（sha256+前缀）、`/api/open/keys` 与 `/api/open/v1/*`、按 Key 限流、设置中心基础设施区块；设计 §14 / ADR-98 / 验收 v1.12·E-13 / 01·02 同步；经用户确认压缩 03 中 26 条过长 ADR 结论（159.1KB → 141.0KB） | 全局梳理待第 110 轮；IM / 灰度沙箱 / LCP / eval-gate CI / Docker 实机待办 |
