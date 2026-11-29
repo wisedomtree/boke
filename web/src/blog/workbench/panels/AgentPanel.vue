@@ -66,22 +66,22 @@ async function loadLogs() {
   } finally { loading.value = false }
 }
 
-async function loadArch() {
+async function loadArch(force = false) {
   // 架构页同时复用概览里的逐层数据（技能矩阵 / 记忆 / 索引 / 存储），缺哪份补哪份
-  if (arch.value && ov.value) return
+  if (!force && arch.value && ov.value) return
   loading.value = true
   error.value = ''
   try {
-    if (!ov.value) ov.value = await agentApi.overview(7)
-    if (!arch.value) arch.value = await agentApi.architecture()
+    if (force || !ov.value) ov.value = await agentApi.overview(7)
+    if (force || !arch.value) arch.value = await agentApi.architecture()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally { loading.value = false }
 }
 
-async function load() {
+async function load(force = false) {
   if (tab.value === 'overview') await loadOverview()
-  else if (tab.value === 'arch') await loadArch()
+  else if (tab.value === 'arch') await loadArch(force)
   else if (tab.value === 'runs') await loadRuns()
   else await loadLogs()
 }
@@ -169,7 +169,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
     <div class="ap-head">
       <span class="ap-title">Agent 观测</span>
       <span class="ap-pill" :class="{ on: ov?.capabilities?.mode === 'real' }">{{ mode }}</span>
-      <button class="ap-refresh" type="button" :disabled="loading" title="刷新" @click="load">↻</button>
+      <button class="ap-refresh" type="button" :disabled="loading" title="刷新" @click="load(true)">↻</button>
     </div>
 
     <div class="ap-tabs" role="tablist">
