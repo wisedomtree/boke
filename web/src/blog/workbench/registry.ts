@@ -50,6 +50,20 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     order: 3,
   },
   {
+    id: 'agent',
+    title: 'Agent 观测',
+    desc: '看 Agent 状态、技能工具、运行记录与活动日志',
+    kind: 'app',
+    icon: '🛰️',
+    component: defineAsyncComponent(() => import('./panels/AgentPanel.vue')),
+    access: 'author',
+    trust: 'library',
+    defaultFlex: 0.45,
+    minWidth: 300,
+    maxInstances: 1,
+    order: 4,
+  },
+  {
     id: 'chat',
     title: '对话',
     desc: '工作台唯一的 AI 入口：问答、查库、联网均在这里',
@@ -61,7 +75,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     defaultFlex: 0.55,
     minWidth: 280,
     maxInstances: 1,
-    order: 4,
+    order: 5,
   },
   {
     id: 'draft',
@@ -75,7 +89,7 @@ export const PANEL_REGISTRY: PanelDescriptor[] = [
     defaultFlex: 0.5,
     minWidth: 280,
     maxInstances: 1,
-    order: 5,
+    order: 6,
   },
 ]
 

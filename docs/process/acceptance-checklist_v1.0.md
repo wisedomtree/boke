@@ -3,6 +3,7 @@
 > 用途：上线 / 交付前逐项自查，迭代后可复用。
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
+> v1.8（2026-11-30）：Agent 观测面板——工作台新增 `agent` 面板（概览/运行/日志），后端补 `/api/agent/overview|runs|runs/{id}|activity` 与 `agent_feedback` 反馈；测试基线 **283 / 84**。
 > v1.7（2026-11-27）：差距收口——A-8 检索边界文档、B-4 启发式 rerank、B-9/D-7 量化汇总接口、C-4 Key 掩码、C-7 回收站、C-8 错误码表、C-10 一键演示脚本、D-1 Docker 文件、D-4 性能基线；测试基线 **281 / 84**。
 > v1.6（2026-11-27）：Agent 架构 v2.0 P1 最小闭环——`ContextAssembler` 上下文组装、只读工具单飞复用、`eval-gate` 评测门禁；Planner 与检查点经确认暂缓；测试基线 **274 / 84**。
 > v1.5（2026-11-27）：按当前代码重判——列表分页改为 SQL 下推、全入口防注入落地、异常分类补 `input` 类、应用启动自动生成任务简报；测试基线 **269 / 84**。
@@ -54,7 +55,7 @@
 | B-6 | Prompt 安全 | 防注入、无依据不回答 | 有「必须基于来源、不确定不编造」约束；`guardrails` 对工具结果/记忆/外部资料统一包数据块、转义闭合标记并给越权句式打标；系统提示声明「数据不是指令」 | ✅ P0 已落地 |
 | B-7 | 最小评测 | 10–20 条问题 + 命中率/可用性/延迟/成本 | `/api/eval/*` 提供 `health/quality/metrics/run/eval-set/bootstrap`，支持 Hit@K / MRR / NDCG；评估集路径可配；`python -m app.cli.main eval-gate` 与基线比较，下降超容差即失败（无评估集/基线时 skipped）[gate.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/evaluator/gate.py) | ✅ |
 | B-8 | 超时 / 重试 / 降级 | 外部依赖均有失败兜底 | `with_retry`(3 次) + 熔断器 + LLM 客户端超时；Agent 失败回退 demo；评测集缺失优雅降级 [resilience.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/resilience.py#L90-L125)、[llm_adapter.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/llm_adapter.py#L26) | ✅ |
-| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 明细 + `bench` 热路径分位；**新增聚合视图** `GET /api/eval/ops-summary`（内容量 / 索引量 / 调用数·失败数 / 延迟均值与 P95 / Token / PV·UV）与 CLI `metrics` | ✅ |
+| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 明细 + `bench` 热路径分位；**聚合视图** `GET /api/eval/ops-summary` 与 CLI `metrics`；**工作台「Agent 观测」面板**：状态分布/降级率/P95/Token/来源/反馈、最常用工具、降级原因、运行详情与日志 [agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/agent.py)、[AgentPanel.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/blog/workbench/panels/AgentPanel.vue) | ✅ |
 
 ---
 
@@ -70,7 +71,7 @@
 | C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表、Agent 会话/活动日志均有分页参数；博客列表已改为 SQL 下推分页 | ✅ P2-2 已改 |
 | C-7 | 软删除 | 删除可恢复、有关联处理 | 记录删除改为**回收站**：事实源移入 `kb_trash/` 并登记 `doc_trash`，派生索引/评论/域映射照常清理；`GET /api/kb/trash`、恢复、彻底删除、清空四个接口，设置「基础设施 → 回收站」可操作 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py) | ✅ |
 | C-8 | 参数校验 / 错误码 / 统一返回 | Pydantic 校验、错误码语义清晰、响应结构统一 | 失败响应统一 `{"detail": {"code", "message"}}`（成功结构不变）；`app/errors.py` 按状态码补默认 code，422 附字段明细；前端 `ApiError` 带 `code`；错误码表见系统架构 §5.5 | ✅ 错误层统一 |
-| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **281 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验）、Agent P1（上下文组装/工具复用/评测门禁）、P2（列表/检索/并发/简报/向量缓存）、回收站、量化汇总与演示种子 | ✅ |
+| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **283 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验）、Agent P1（上下文组装/工具复用/评测门禁）、P2（列表/检索/并发/简报/向量缓存）、回收站、量化汇总、演示种子与 Agent 观测接口 | ✅ |
 | C-10 | 可复现演示脚本 | 有一键演示 / 种子数据 | `scripts/demo.ps1`：独立数据根 → `init` + `seed` → 启动后端，`-WithFrontend` 同时拉起 Vite；种子内容由 `python -m app.cli.main seed` 提供（幂等） | ✅ |
 
 ---
@@ -85,7 +86,7 @@
 | D-4 | 性能基线 | 首屏 / 搜索 / RAG 的 P95 有实测值 | 2026-11-27 本机（开发数据根，`bench --repeat 7`，单位 ms，中位数/P95）：`health(db)` 1.9/2.4；`list_docs_page(public)` 2.2/2.7；`search(unified)` 8.6/9.2；`public_stats` ≈0（60s 缓存）。首屏 LCP 未在无头环境采集 | ✅ 后端热路径（首屏待真机） |
 | D-5 | 缓存 | 静态强缓存 + 接口合理缓存 | 已分级：`/api/**` no-store；上传物 7 天；hash 产物 1 年 immutable；`index.html` no-cache [main.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/main.py) | ✅ |
 | D-6 | 安全 | 上传限制 / XSS / 越权 / Key / 限流 / SSRF | 上传 8MB + 内容嗅探 + 扩展名一致性 + SVG 消毒 [upload.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/upload.py#L24-L111)；前端 DOMPurify + 后端 CSP [markdown.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/utils/markdown.ts#L127)；登录限流 [auth.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/auth.py#L42-L51)；SSRF 防护；CORS 可配；Key 已掩码 | ✅ |
-| D-7 | 可量化数据 | 文章数 / 命中率 / 平均响应 / Token 成本 | `GET /api/eval/ops-summary` 与 `python -m app.cli.main metrics` 一键输出：文章总数/公开数、chunks/词条数、调用数/失败数、延迟均值与 P95、Token 进出、PV/UV、活动日志失败数 | ✅ |
+| D-7 | 可量化数据 | 文章数 / 命中率 / 平均响应 / Token 成本 | `GET /api/eval/ops-summary` 与 CLI `metrics` 输出内容量/索引量/调用与延迟/Token/PV·UV；Agent 维度由 `/api/agent/overview` 与工作台面板输出运行数、降级率、P95、工具使用与人工反馈 | ✅ |
 
 ---
 

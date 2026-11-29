@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+﻿﻿﻿﻿<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { settingsApi, type InfraSettings } from '@/api/settings'
 import { kbApi, type TrashItem } from '@/api/kb'

@@ -1,4 +1,4 @@
-﻿﻿<script setup lang="ts">
+﻿﻿﻿﻿﻿﻿<script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useUiStore, type Accent, type ApiKeyItem, type BgEffect, type Density, type Fs, type PersonalTab, type Radius, type SettingsTab, type StylePreset, type TextTier } from '@/stores/ui'
 import { PRESETS } from '@/theme/presets'

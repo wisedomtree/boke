@@ -226,6 +226,17 @@ CREATE TABLE IF NOT EXISTS agent_runs (
 CREATE INDEX IF NOT EXISTS idx_agent_runs_created ON agent_runs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id, created_at);
 
+-- Agent 观测面板（第96轮）：运行结果的人工反馈，作为后续调优的数据支撑。
+-- 与 agent_runs 一对多：同一运行可先标「无用」再修正为「有用」，以最新一条为准聚合。
+CREATE TABLE IF NOT EXISTS agent_feedback (
+    id         TEXT PRIMARY KEY,
+    run_id     TEXT NOT NULL,
+    useful     INTEGER NOT NULL,               -- 1=有用 / 0=无用
+    note       TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_feedback_run ON agent_feedback(run_id, created_at DESC);
+
 -- 音乐信息表（第 19 轮 C1）：初始页 GalaxyPlayer 曲目管理事实源。
 -- 音频文件存放在 music_dir，表内存储引用文件名与歌词文本及元数据，支持多首增删改查。
 CREATE TABLE IF NOT EXISTS music_tracks (

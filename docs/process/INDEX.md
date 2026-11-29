@@ -11,13 +11,13 @@
 | 2026-11-27 | 系统架构 | `../design/2-architecture/system-architecture_v2.0.md` | **V2.0 现行（唯一权威）**：分层架构 / 模块职责边界 / 五类数据流 / 开发与生产部署 / 技术栈实测清单 / 选型评估 / 前端工具链升级计划 |
 | 2026-11-24 | 架构设计 | `../design/2-architecture/project-comprehension-framework_v1.0.md` | v1.0 现行（跨系统理解框架：知识库 / AI / 工作台 / 组件 / 个性化 + 设置）；2026-11-27 新增 §1.1 目录结构地图（按职责找文件夹、新文件归属、生成物清单） |
 | 2026-11-23 | 需求基线 | `../../requirements-boke-v2.0.md` | V2.3 现行：V2.0 以实现为基线重写；V2.1 补全 Agent 运维 §A6.5–A6.10；V2.2 同步实现状态；V2.3 差距收口（掩码/回收站/错误码/rerank/边界文档），基线 281/84 |
-| 2026-11-23 | 验收清单 | `acceptance-checklist_v1.0.md` | v1.7：A–E 五组逐项判定 + F 整改清单；差距收口后 A 9/0、B 8/1、C 10/0、D 6/1、E 12/0（基线 280 / 84） |
+| 2026-11-23 | 验收清单 | `acceptance-checklist_v1.0.md` | v1.8：A–E 五组逐项判定 + F 整改清单；差距收口后 A 9/0、B 8/1、C 10/0、D 6/1、E 12/0（基线 283 / 84） |
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p0-launch-plan.md` | v1.0：P0 上线可用开发计划（单机 SQLite + 单 worker） |
 | 2026-11-23 | 阶段验收 | `stage-20261123-p0-acceptance.md` | P0 验收记录：README/.env.example、缓存分级、health、索引、nginx/systemd/备份 |
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p1-plan.md` | v1.0：P1 计划与实施记录（工作台、外部获取、目录级导出、首屏分包） |
 | 2026-11-23 | 阶段任务卡 | `stage-20261123-p2-plan.md` | v1.2：P2 开发计划；**P2-1 ～ P2-7 全部实施**（P2-4 随 P0、P2-7 仅阶段 A）；基线见 §3 |
 | 2026-11-27 | 阶段任务卡 | `stage-20261127-gap-plan.md` | v1.0：差距收口计划；A-8 / B-4 / B-9 / C-4 / C-7 / C-8 / C-10 / D-1 / D-4 / D-7 已实施（Docker 本机未实测） |
-| 2026-11-24 | 阶段任务卡 | `stage-20261124-workbench-plan.md` | **v2.2 现行**：M0–M7 全部完成（M6 趋势/网页/简报于 2026-11-27 补齐；当前基线 pytest 281 / vitest 84） |
+| 2026-11-24 | 阶段任务卡 | `stage-20261124-workbench-plan.md` | **v2.3 现行**：M0–M8 全部完成（M6 趋势/网页/简报于 2026-11-27 补齐；M8 Agent 观测面板于 2026-11-30 补齐；当前基线 pytest 283 / vitest 84） |
 | 2026-08-31 | AI Agent 设计 | `../design/5-backend/ai-agent-design_v1.0.md` | V1.3 现行；§12 Agent 运维 M1–M5 已实施 |
 | 2026-11-27 | Agent 系统架构 | `../design/5-backend/agent-system-architecture_v2.0.md` | **V2.2 现行**：七层 + 全生命周期、模块职责、接口/SSE/工具/技能契约、异常/性能/扩展、P0–P3；P0 已实施；P1 最小闭环已实施（ContextAssembler / 只读工具单飞复用 / 评测门禁），Planner 与检查点暂缓 |
 | 2026-08-29 | 页面设计 | `../design/1-product/pages-design-v1.0.md` | V1.3 已定稿 |

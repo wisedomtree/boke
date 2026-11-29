@@ -64,8 +64,75 @@ export interface AgentSessionDetail {
   runs: AgentRunRow[]
 }
 
+// ---- Agent 观测（第96轮）：工作台面板数据 ----
+export interface AgentToolInfo {
+  id: string
+  name: string
+  desc: string
+  write: boolean
+  enabled: boolean
+}
+export interface AgentSkillInfo {
+  id: string
+  name?: string
+  desc: string
+  tools: string[]
+  writable: boolean
+}
+export interface AgentOverview {
+  window_days: number
+  since: string
+  capabilities: AgentStatus & { status?: string; retrieval?: Record<string, unknown> }
+  skills: AgentSkillInfo[]
+  tools: AgentToolInfo[]
+  budgets: {
+    max_steps: number; max_tokens: number; write_policy: string
+    allow_write: boolean; memory_enabled: boolean; context_enabled: boolean
+  }
+  stats: {
+    sessions: number; runs: number
+    status: Record<string, number>
+    degraded_rate: number
+    latency_ms_avg: number | null
+    latency_ms_p95: number | null
+    tokens_in: number; tokens_out: number; sources: number
+    feedback: { useful: number; useless: number }
+  }
+  top_tools: { name: string; count: number }[]
+  skill_use: { skill: string; count: number }[]
+  degraded_reasons: { reason: string; count: number }[]
+  activity: Record<string, number>
+  last_run: { query: string; status: string; skill: string; at: string } | null
+}
+export interface AgentActivityItem {
+  id: string
+  ts: string
+  kind: string
+  title: string
+  detail?: string
+  status: string
+  run_id?: string
+  duration_ms?: number
+}
+export interface AgentRunDetail {
+  run: AgentRunRow
+  messages: { role: string; content: string; trust?: string; created_at: string }[]
+}
+
 export const agentApi = {
   status: () => http.get<AgentStatus>('/ai/status'),
+
+  // ---- 观测面板 ----
+  overview: (days = 7) => http.get<AgentOverview>(`/agent/overview${http.qs({ days })}`),
+  runs: (p: { limit?: number; offset?: number; status?: string; skill?: string; days?: number } = {}) =>
+    http.get<{ items: AgentRunRow[]; total: number; limit: number; offset: number }>(
+      `/agent/runs${http.qs(p as Record<string, unknown>)}`),
+  run: (id: string) => http.get<AgentRunDetail>(`/agent/runs/${id}`),
+  feedback: (id: string, useful: boolean, note = '') =>
+    http.post<{ ok: boolean; useful: boolean }>(`/agent/runs/${id}/feedback`, { useful, note }),
+  activity: (p: { kind?: string; status?: string; days?: number; limit?: number; offset?: number } = {}) =>
+    http.get<{ items: AgentActivityItem[]; total: number; limit: number; offset: number }>(
+      `/agent/activity${http.qs(p as Record<string, unknown>)}`),
 
   ask: (o: AskOpts) => http.post<AgentAnswer>('/agent/ask', {
     query: o.query, scope: o.scope || 'unified', mode: o.mode || 'balanced',

@@ -1,6 +1,6 @@
 # 工作台与 Agent 运维开发计划 v2.0
 
-日期：2026-11-24 | 状态：v2.2（M0–M7 全部实施；M6 于 2026-11-27 完成）
+日期：2026-11-24 | 状态：v2.3（M0–M8 全部实施；M6 于 2026-11-27 完成、M8 于 2026-11-30 完成）
 设计基线：[workbench-platform_v0.1.md](../design/4-frontend/workbench-platform_v0.1.md) v0.3、[ai-agent-design_v1.0.md](../design/5-backend/ai-agent-design_v1.0.md) §12（v1.3 运维层）
 需求基线：[requirements-boke-v2.0.md](../../requirements-boke-v2.0.md) §A6.5–A6.10、§A13
 验收基线：[acceptance-checklist_v1.0.md](./acceptance-checklist_v1.0.md) v1.1 E 组
@@ -173,6 +173,18 @@ WorkbenchShell ─── 记录便签（M1）
 | 文档回写 | 设计稿 / 需求 / 验收清单 / 本计划 / `docs/process/INDEX.md` / 项目记忆 | ✅ 本计划与项目记忆已同步 |
 | 验收判定 | 按验收清单 E 组逐项更新 ✅/⚠️/❌，并记录证据 | ✅ E 组已复判为 10✅ / 2⚠️ / 0❌（E-4 input 类、E-7 全站防注入） |
 
+### M8 Agent 观测面板（已完成 2026-11-30）
+
+| 任务 | 交付 | 状态 |
+| :--- | :--- | :--- |
+| 后端聚合 | `GET /api/agent/overview?days=`：能力清单（技能/工具/可信度）+ 装配状态 + 预算 + 近 N 天运行指标（状态分布/降级率/延迟均值与 P95/Token/来源数）+ 反馈统计 + 最常用工具 + 降级原因 | ✅ |
+| 运行记录 | `GET /api/agent/runs`（状态/技能筛选、分页）与 `GET /api/agent/runs/{id}`（运行行 + 会话消息回放） | ✅ |
+| 活动日志 | `GET /api/agent/activity`：复用 `activity_log.list_logs`，按 `kind/status/days` 分页 | ✅ |
+| 人工反馈 | 新表 `agent_feedback` + `POST /api/agent/runs/{id}/feedback`（有用/无用 + 备注），作为调优数据支撑 | ✅ |
+| 面板 | `AgentPanel.vue`：概览 / 运行 / 日志三页签；状态卡、技能工具清单、最常用工具、降级原因、运行详情与消息回放、反馈按钮；可见时 30s 刷新，隐藏暂停 | ✅ |
+| 注册 | `PANEL_IDS` 增 `agent`（应用类，单实例）；面板库顺序：趋势 → 网页 → 简报 → Agent 观测 | ✅ |
+| 验收 | `pytest` 新增 2 项；`vitest` 84 / `vue-tsc` / `build` 通过；未登录访问 401 | ✅ |
+
 ## 5. 接口契约
 
 | 端点 | 方法 | 用途 | 关键约束 |
@@ -184,6 +196,10 @@ WorkbenchShell ─── 记录便签（M1）
 | `/api/ai/jobs/{job_id}/run` | POST | 触发管理任务 | 作者守卫；预算与确认；产物固定私有 |
 | `/api/agent/ask`、`/ask/stream` | POST | 对话 | 只增字段：`degraded_reason`、`SourceRef.trust` |
 | `/api/ai/logs` | GET/DELETE | 技术明细 | 保留；与活动日志通过 `run_id` 关联 |
+| `/api/agent/overview` | GET | 观测面板首屏聚合 | 作者守卫；只读；`days` 1–90 |
+| `/api/agent/runs`、`/runs/{id}` | GET | 运行列表 / 详情（含消息回放） | 作者守卫；分页；`status/skill/days` 筛选 |
+| `/api/agent/activity` | GET | 人类可读活动日志 | 作者守卫；复用 `activity_log.list_logs` |
+| `/api/agent/runs/{id}/feedback` | POST | 有用/无用反馈 + 备注 | 作者守卫；运行不存在 404；同运行可多次提交，以最新为准 |
 
 ## 6. 数据模型
 
@@ -200,6 +216,16 @@ CREATE TABLE IF NOT EXISTS agent_activity_log (
   duration_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_agent_activity_ts ON agent_activity_log(ts DESC);
+
+-- M8：运行结果的人工反馈（调优数据支撑）
+CREATE TABLE IF NOT EXISTS agent_feedback (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  useful INTEGER NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_feedback_run ON agent_feedback(run_id, created_at DESC);
 ```
 
 运行时设置新增键：`agent_write_policy`、`agent_memory_enabled`、`agent_memory_profile_limit`、`agent_context_enabled`、`agent_context_max_turns`、`agent_context_keep_turns`、`agent_context_max_tokens`、`agent_max_steps`、`agent_max_tokens`、`agent_retry_attempts`、`agent_activity_retention_days`、`agent_management_jobs`。

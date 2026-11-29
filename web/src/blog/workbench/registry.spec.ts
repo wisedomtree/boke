@@ -23,8 +23,8 @@ describe('面板注册表', () => {
     }
   })
 
-  it('分类：预置 = 对话/记录；应用 = 趋势/网页/简报', () => {
-    expect(libraryPanels().map((p) => p.id)).toEqual(['trending', 'web', 'briefing'])
+  it('分类：预置 = 对话/记录；应用 = 趋势/网页/简报/观测', () => {
+    expect(libraryPanels().map((p) => p.id)).toEqual(['trending', 'web', 'briefing', 'agent'])
     expect(presetPanels().map((p) => p.id)).toEqual(['chat', 'draft'])
   })
 

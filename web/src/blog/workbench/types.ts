@@ -2,7 +2,7 @@
 // 面板之间禁止互相 import，只允许调用 WorkspaceApi 发意图（见设计稿 workbench-platform_v0.1）。
 import type { Component } from 'vue'
 
-export const PANEL_IDS = ['trending', 'web', 'briefing', 'chat', 'draft'] as const
+export const PANEL_IDS = ['trending', 'web', 'briefing', 'agent', 'chat', 'draft'] as const
 export type PanelId = (typeof PANEL_IDS)[number]
 
 // 预置 = 工作台自带能力（对话 / 记录），由右侧顶栏按钮切换，固定在右区最右列；
