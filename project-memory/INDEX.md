@@ -10,12 +10,13 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 01-功能设计.md | 功能 | 本地优先个人知识博客：前台公开博客（Hero 初始页 / 博客首页 / 三栏 widget）+ 后台知识库（记录 / 收集 / LLM Wiki / 设置）。MD 为事实源、SQLite(`boke.db`) 为可重建派生索引；混合检索 + RAG + LangGraph Agent。含六大子系统（可替换 RAG 管线 / widget 组件系统 / Agent 三层 / 评测闭环 / 博客个性化 / 互动与统计）、动态域（ADR-34/35，P0–P5 已落地）、音乐视觉特效（ADR-36–43 已落地）、收集双产物（ADR-60）、评测基线 + 记忆 v1（ADR-61）、知识库 UI 规格（ADR-51–59）、侧栏详情态（ADR-62–66）、工作台与目录级导出（ADR-69/70）、Agent 运维层（ADR-78/79，M1–M5 已实施） | 改功能行为、改交互规格、确认「这个功能到底怎么定义的」 | 现行 |
 | 02-代码结构.md | 结构 | 前端 `web/`：api / blog / components（ai·对话内核 / composables·fx / widgets / kb / Ui）/ kb / router / stores / styles / theme / utils / views；后端 `server/`：ai（含 `activity_log` / `maintenance`）/ cli / db / knowledge / models / routers；`deploy/` 生产部署。关键入口：`theme/appearance.ts`（外观令牌唯一计算）、`composables/useMidMorph.ts`、`components/ai/useAiChat.ts`（对话共享内核）、`routers/admin.py` + `db/table_registry.py`（数据后台）、`knowledge/workbench_service.py`、`memory_service.py`、`office_preview.py`、`fs_folders.py`、`evaluator/` | 定位模块、判断新文件归属、改动跨层链路 | 现行 |
-| 03-决策记录.md | 决策 | 93 条 ADR 摘要表（编号 / 主题 / 一句话结论 / 轮次 / 状态）+ 现行硬约束 37 条。新增决策加在表格顶部；推翻旧决策只改「状态」列、不删旧行；正文背景与验收数据见 `docs/process/work-log.md`，代码注释为最终事实源 | 动手前查「这件事以前定过吗」、判断是否与历史决策冲突 | 现行 |
+| 03-决策记录.md | 决策 | 94 条 ADR 摘要表（编号 / 主题 / 一句话结论 / 轮次 / 状态）+ 现行硬约束 37 条。新增决策加在表格顶部；推翻旧决策只改「状态」列、不删旧行；正文背景与验收数据见 `docs/process/work-log.md`，代码注释为最终事实源 | 动手前查「这件事以前定过吗」、判断是否与历史决策冲突 | 现行 |
 
 ## 最近 3 轮
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第98轮 | ADR-94 | **观测面板 P1/P2 落地**：概览增趋势/技能矩阵/Prompt/记忆·索引·评测/存储；架构页逐层下钻；`agent_run_steps` 步骤时间线；护栏命中与接入计数采集；pytest 283 / vitest 84 / vue-tsc / build 全绿 |
 | 第97轮 | ADR-93 | **Agent 观测面板分层设计定稿**：新增 `agent-observability-panel_v1.0.md`，逐层定义内容/呈现/数据来源/空态；P1 仅用已有数据做增强，P2 再补 `agent_run_steps`、护栏命中与入口计数；隐私边界（无 Key、相对路径、查询截断） |
 | 第96轮 | ADR-91/92 | **工作台 Agent 观测面板 + 架构视图**：后端 `/api/agent/overview|architecture|runs|runs/{id}|activity` + `agent_feedback`；前端 `AgentPanel.vue` 四页签（概览/架构/运行/日志），架构页展示七层职责与落地状态、8 步流程、安全与兜底；pytest 283 / vitest 84 / vue-tsc / build 全绿 |
 | 第95轮 | ADR-90 | **验收差距收口**：Key 掩码（空 key 保持原值）；记录回收站（`kb_trash` + `doc_trash` + 恢复/彻底删除）；统一错误码 `{detail:{code,message}}`；启发式 rerank（默认开）；检索边界文档；`ops-summary` 量化汇总；`scripts/demo.ps1`（并修复 `seed` 两处漂移）；Dockerfile/compose（本机未实测）；`bench` 基线 search 8.6/9.2ms。pytest 281 / vitest 84 / vue-tsc / build 全绿 |
@@ -71,4 +72,5 @@
 | 第94轮 | 2026-11-27 | Agent 架构 P1 最小闭环：`ai/context_assembler.py`、`tools._memo` 只读单飞复用、`evaluator/gate.py` + `eval-gate`；新增 5 项测试（269→274）；架构文档升 V2.2，需求/验收/02 基线同步 | Planner 与检查点经用户确认暂缓（触发条件写入架构文档 P1 表） |
 | 第95轮 | 2026-11-27 | 验收差距收口：新增 `stage-20261127-gap-plan.md`；A-8 边界文档 / B-4 rerank / B-9·D-7 汇总 / C-4 掩码 / C-7 回收站 / C-8 错误码 / C-10 演示脚本 / D-1 Docker 文件 / D-4 实测基线；新增 7 项测试（274→281）；需求 V2.3、验收 v1.7、系统架构 §5.5、02/03/INDEX 同步 | Docker 本机无守护进程未实测；首屏 LCP 未采集；评测未接 CI |
 | 第96轮 | 2026-11-30 | 工作台 M8：Agent 观测面板（后端 overview/runs/activity/feedback + 架构快照 + 前端 AgentPanel 四页签）；新增 2 项测试（281→283）；工作台计划升 v2.3、需求升 V2.4、验收升 v1.8 | Agent 架构 P2/P3、查询改写、压缩下沉仍未启动 |
-| 第97轮 | 2026-11-30 | Agent 观测面板分层设计定稿：新增 `docs/design/4-frontend/agent-observability-panel_v1.0.md`；登记过程索引；P1/P2 范围与数据契约（含新增 `agent_run_steps`）已明确 | P1 增强与 P2 采集待排期 |
+| 第97轮 | 2026-11-30 | Agent 观测面板分层设计定稿：新增 `docs/design/4-frontend/agent-observability-panel_v1.0.md`；登记过程索引；P1/P2 范围与数据契约（含新增 `agent_run_steps`）已明确 | P1 增强与 P2 采集已于第98轮落地 |
+| 第98轮 | 2026-11-30 | 观测面板 P1/P2：概览趋势/技能矩阵/Prompt/记忆·索引·评测/存储；架构页逐层下钻；`agent_run_steps` 步骤时间线；`guardrail_hits` 与 `access_counters`；新增测试断言（仍 2 项用例，覆盖新字段）；设计文档状态改「P0–P2 已实施」 | Agent 架构 P2/P3、查询改写、压缩下沉仍未启动 |

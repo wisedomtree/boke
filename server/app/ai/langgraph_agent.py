@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncGenerator
 
@@ -123,8 +124,13 @@ def _config(bundle: _SkillBundle) -> dict | None:
 
 
 async def stream(query: str, scope: str, mode: str, skill: str,
-                 caps: dict | None = None) -> AsyncGenerator[dict[str, Any], None]:
-    """产出现有契约的 SSE 事件序列。"""
+                 caps: dict | None = None,
+                 steps: list[dict] | None = None) -> AsyncGenerator[dict[str, Any], None]:
+    """产出现有契约的 SSE 事件序列。
+
+    steps：可选的外部收集器；传入时写入本次运行的步骤瀑布（模型轮次 / 工具调用），
+    由调用方在结束后落库。默认 None，不改变既有调用行为。
+    """
     bundle = get_agent(skill, caps)
     # 上下文组装（记忆块 + 用户问题）：预算与顺序规则收敛到 context_assembler
     ctx = context_assembler.assemble(query)
@@ -142,6 +148,10 @@ async def stream(query: str, scope: str, mode: str, skill: str,
     seen_sources: dict[tuple[str, str, str], SourceRef] = {}
     pending_tool: tuple[str, dict] | None = None
     degraded_reason = ""
+    model_start: float | None = None
+    model_name = ""
+    model_tokens = (0, 0)          # (prompt, completion) 上一轮模型结束时的累计值
+    tool_start: float | None = None
 
     max_steps = max(0, int(runtime_settings.get("agent_max_steps") or 0))
     max_tokens = max(0, int(runtime_settings.get("agent_max_tokens") or 0))
@@ -152,6 +162,7 @@ async def stream(query: str, scope: str, mode: str, skill: str,
 
     for attempt in range(attempts):
         tools.reset_sources()
+        mark = len(steps) if steps is not None else 0   # 重试时丢弃上一轮半成品步骤
         if attempt:
             # 重试前清空半成品，避免来源与回答重复
             seen_sources.clear()
@@ -163,7 +174,12 @@ async def stream(query: str, scope: str, mode: str, skill: str,
                 et = ev.get("event")
                 data = ev.get("data") or {}
 
-                if et == "on_chat_model_stream":
+                if et == "on_chat_model_start":
+                    # 记录模型轮次耗时：end 时结算；langgraph 可能多轮调用
+                    model_start = time.monotonic()
+                    model_name = str(ev.get("name") or "model")
+
+                elif et == "on_chat_model_stream":
                     chunk = data.get("chunk")
                     content = getattr(chunk, "content", None) or (chunk or {}).get("content")
                     if content:
@@ -182,6 +198,17 @@ async def stream(query: str, scope: str, mode: str, skill: str,
                         token_usage["prompt_tokens"] += usage.get("input_tokens", 0) or 0
                         token_usage["completion_tokens"] += usage.get("output_tokens", 0) or 0
                         token_usage["total_tokens"] += usage.get("total_tokens", 0) or 0
+                    if steps is not None and model_start is not None:
+                        tin = token_usage["prompt_tokens"] - model_tokens[0]
+                        tout = token_usage["completion_tokens"] - model_tokens[1]
+                        model_tokens = (token_usage["prompt_tokens"],
+                                        token_usage["completion_tokens"])
+                        steps.append({
+                            "kind": "model", "name": model_name, "status": "ok",
+                            "duration_ms": int((time.monotonic() - model_start) * 1000),
+                            "detail": f"{tin}+{tout} tok" if (tin or tout) else "",
+                        })
+                    model_start = None
                     if max_tokens and token_usage["total_tokens"] > max_tokens:
                         degraded_reason = f"已达 token 预算 {max_tokens}，提前收尾"
                         break
@@ -190,6 +217,7 @@ async def stream(query: str, scope: str, mode: str, skill: str,
                     name = ev.get("name", "")
                     args = data.get("input") or data.get("args") or {}
                     pending_tool = (name, _params_of(args))
+                    tool_start = time.monotonic()
                     step_count += 1
                     if max_steps and step_count > max_steps:
                         degraded_reason = f"已达步数上限 {max_steps}，提前收尾"
@@ -206,6 +234,15 @@ async def stream(query: str, scope: str, mode: str, skill: str,
                     need = skills.needs_approval(name)
                     wrote = wrote or (name in bundle.write_names and not need)
                     emitted_tool = True
+                    if steps is not None:
+                        steps.append({
+                            "kind": "tool", "name": name,
+                            "status": "pending" if need else "ok",
+                            "duration_ms": (int((time.monotonic() - tool_start) * 1000)
+                                            if tool_start is not None else None),
+                            "detail": "待确认（写回）" if need else "",
+                        })
+                    tool_start = None
                     yield {"event": "tool_call",
                            "data": {"name": name, "params": params,
                                     "result_summary": summary, "need_approval": need}}
@@ -214,6 +251,14 @@ async def stream(query: str, scope: str, mode: str, skill: str,
                     name, params = pending_tool or (ev.get("name", ""), {})
                     pending_tool = None
                     emitted_tool = True
+                    if steps is not None:
+                        steps.append({
+                            "kind": "tool", "name": name, "status": "failed",
+                            "duration_ms": (int((time.monotonic() - tool_start) * 1000)
+                                            if tool_start is not None else None),
+                            "detail": str(data.get("error", ""))[:200],
+                        })
+                    tool_start = None
                     logger.exception("agent tool error: %s", data.get("error", ""))
                     yield {"event": "tool_call",
                            "data": {"name": name, "params": params,
@@ -228,6 +273,10 @@ async def stream(query: str, scope: str, mode: str, skill: str,
                          and attempt < attempts - 1)
             if can_retry:
                 logger.warning("Agent 依赖异常，第 %s 次重试：%s", attempt + 1, err)
+                if steps is not None:
+                    del steps[mark:]      # 丢弃失败轮的半成品步骤，时间线只留最终一轮
+                    model_start = None
+                    tool_start = None
                 continue
             raise AgentRunError(kind, reason) from err
 

@@ -85,6 +85,18 @@ export interface AgentOverview {
   capabilities: AgentStatus & { status?: string; retrieval?: Record<string, unknown> }
   skills: AgentSkillInfo[]
   tools: AgentToolInfo[]
+  skill_tools: { skill: string; writable: boolean; tools: string[] }[]
+  prompts: { id: string; version: string; desc: string }[]
+  trend: { day: string; runs: number; degraded: number; failed: number; tokens: number; p95: number | null }[]
+  memory: Record<string, number>
+  index: {
+    version: number; status: string; updated_at: string | null
+    chunks: Record<string, number>; chunk_total: number; rebuild_failed: number
+  }
+  eval: { has_baseline: boolean; metric?: string; value?: number; tolerance?: number; updated_at?: string; error?: string }
+  storage: { db_bytes: number; tables: Record<string, number>; trash: number }
+  guardrails: { source: string; rule: string; count: number }[]
+  access: { total: number; by_status: Record<string, number>; top_paths: { path: string; count: number }[] }
   budgets: {
     max_steps: number; max_tokens: number; write_policy: string
     allow_write: boolean; memory_enabled: boolean; context_enabled: boolean
@@ -114,9 +126,18 @@ export interface AgentActivityItem {
   run_id?: string
   duration_ms?: number
 }
+export interface AgentRunStep {
+  seq: number
+  kind: 'model' | 'tool' | 'confirm'
+  name: string
+  status: string
+  duration_ms: number | null
+  detail: string
+}
 export interface AgentRunDetail {
   run: AgentRunRow
   messages: { role: string; content: string; trust?: string; created_at: string }[]
+  steps: AgentRunStep[]
 }
 
 // ---- 架构现状（技术文档式） ----
@@ -133,6 +154,11 @@ export interface AgentArchitecture {
   generated_at: string
   mode: string
   counts: Record<string, number>
+  model: {
+    small_model: string
+    routes: { task: string; mode: string }[]
+    prompts: { id: string; version: string; desc: string }[]
+  }
   layers: ArchLayer[]
   flow: { step: number; name: string; where: string; desc: string }[]
   security: { name: string; desc: string }[]

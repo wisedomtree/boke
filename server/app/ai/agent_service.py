@@ -87,10 +87,16 @@ def run(query: str, scope: str, mode: str | None, skill: str | None = None,
                 ans = asyncio.run(langgraph_agent.run(query, scope, mode, skill, caps))
             ans.run_id, ans.session_id, ans.trace_id = run_id, sid, trace_id
             _record_chat(run_id, query, ans, started, "")
+            # 非流式链路无事件流：按「模型一轮 + 工具调用」补最小步骤，耗时只对模型轮可信
+            steps = [{"kind": "model", "name": "non-stream", "status": "ok",
+                      "duration_ms": int((time.monotonic() - started) * 1000),
+                      "detail": ""}]
+            steps += [{"kind": "tool", "name": c.name, "status": "ok",
+                       "duration_ms": None, "detail": ""} for c in ans.tool_calls]
             _finish_run(sid, run_id, query=query, answer=ans.answer,
                         tool_names=[c.name for c in ans.tool_calls], sources=ans.sources,
                         usage=ans.token_usage, trust=ans.trust,
-                        degraded=ans.degraded_reason, started=started)
+                        degraded=ans.degraded_reason, started=started, steps=steps)
             return ans
         except Exception as e:  # noqa: BLE001
             degraded = _degraded_reason(e)
@@ -102,7 +108,10 @@ def run(query: str, scope: str, mode: str | None, skill: str | None = None,
     _finish_run(sid, run_id, query=query, answer=ans.answer,
                 tool_names=[c.name for c in ans.tool_calls], sources=ans.sources,
                 usage=ans.token_usage, trust=ans.trust, degraded=degraded,
-                started=started)
+                started=started,
+                steps=[{"kind": "model", "name": "offline-demo", "status": "ok",
+                        "duration_ms": int((time.monotonic() - started) * 1000),
+                        "detail": "未配置模型或真实链路不可用"}])
     return ans
 
 
@@ -121,9 +130,11 @@ async def stream(query: str, scope: str, mode: str | None, skill: str | None = N
     final_answer = ""
     usage: dict[str, int] = {}
     source_rows: list[dict] = []
+    steps: list[dict] = []          # P2：运行步骤瀑布，真实链路与 demo 都会落库
     if _real_ok():
         try:
-            async for ev in langgraph_agent.stream(query, scope, mode, skill, caps):
+            async for ev in langgraph_agent.stream(query, scope, mode, skill, caps,
+                                                   steps=steps):
                 _track(ev, tool_names)
                 _stamp(ev, ids)
                 if ev.get("event") == "sources":
@@ -142,7 +153,8 @@ async def stream(query: str, scope: str, mode: str | None, skill: str | None = N
                          tool_names=tool_names, source_count=source_count, trust=trust)
             _finish_run(sid, run_id, query=query, answer=final_answer,
                         tool_names=tool_names, sources=source_rows, usage=usage,
-                        trust=trust, degraded=degraded, started=started)
+                        trust=trust, degraded=degraded, started=started,
+                        steps=steps)
             return
         except Exception as e:  # noqa: BLE001
             degraded = _degraded_reason(e)
@@ -169,11 +181,15 @@ async def stream(query: str, scope: str, mode: str | None, skill: str | None = N
             source_rows = d.get("sources", source_rows) or source_rows
         yield ev
     call_logs.record("boke", "stream", "demo", query=query)
+    if not steps:
+        steps.append({"kind": "model", "name": "offline-demo", "status": "ok",
+                      "duration_ms": int((time.monotonic() - started) * 1000),
+                      "detail": "未配置模型或真实链路不可用"})
     _record_chat(run_id, query, None, started, degraded,
                  tool_names=tool_names, source_count=source_count, trust=trust)
     _finish_run(sid, run_id, query=query, answer=final_answer, tool_names=tool_names,
                 sources=source_rows, usage=usage, trust=trust, degraded=degraded,
-                started=started)
+                started=started, steps=steps)
 
 
 def _stamp(ev: dict[str, Any], ids: dict[str, str]) -> None:
@@ -207,7 +223,8 @@ def _begin_run(query: str, scope: str, mode: str, skill: str,
 
 def _finish_run(session_id: str, run_id: str, *, query: str, answer: str,
                 tool_names: list[str], sources: list, usage: dict,
-                trust: str, degraded: str, started: float) -> None:
+                trust: str, degraded: str, started: float,
+                steps: list[dict] | None = None) -> None:
     """落助手消息 + 运行结果。sources 允许是 SourceRef 或 dict。"""
     try:
         rows = [_src_row(s) for s in (sources or [])]
@@ -219,6 +236,8 @@ def _finish_run(session_id: str, run_id: str, *, query: str, answer: str,
             degraded_reason=degraded, token_usage=usage, tool_calls=tool_names,
             source_count=len(rows),
             duration_ms=int((time.monotonic() - started) * 1000))
+        if steps:
+            session_store.add_run_steps(run_id, steps)
     except Exception as e:  # noqa: BLE001
         logger.warning("运行记录落库失败：%s", e)
 

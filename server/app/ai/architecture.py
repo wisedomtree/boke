@@ -18,12 +18,13 @@ from .agent_service import capabilities
 # 固定表名白名单：只统计本模块声明的表，避免把任意标识符拼进 SQL
 _COUNT_TABLES = (
     "agent_sessions", "agent_messages", "agent_runs", "agent_feedback",
-    "agent_activity_log", "ai_call_logs", "memory_item", "chunks",
-    "documents", "admin_audit_logs",
+    "agent_run_steps", "agent_activity_log", "ai_call_logs", "memory_item",
+    "chunks", "documents", "doc_trash", "admin_audit_logs",
 )
 
 
 def _counts() -> dict[str, int]:
+    """固定表名白名单的实时行数；旧库缺表按 0 处理，供架构页与概览复用。"""
     out: dict[str, int] = {}
     with db() as con:
         for table in _COUNT_TABLES:
@@ -41,6 +42,11 @@ def _status(items: list[dict]) -> str:
     if states == {"planned"}:
         return "planned"
     return "partial"
+
+
+def counts() -> dict[str, int]:
+    """公开入口：概览与架构页共用同一份行数口径。"""
+    return _counts()
 
 
 def snapshot() -> dict:
@@ -189,6 +195,11 @@ def snapshot() -> dict:
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "mode": caps.get("mode"),
         "counts": counts,
+        "model": {
+            "small_model": light_model,
+            "routes": [{"task": k, "mode": v} for k, v in model_router.TASK_MODE.items()],
+            "prompts": prompt_items,
+        },
         "layers": layers,
         "flow": [
             {"step": 1, "name": "接入校验", "where": "routers/agent.py",

@@ -127,6 +127,34 @@ def overview(days: int = 7) -> dict:
         act = con.execute(
             "SELECT kind, count(*) n FROM agent_activity_log WHERE ts >= ? GROUP BY kind",
             (since,)).fetchall()
+        try:
+            mem = con.execute(
+                "SELECT status, count(*) n FROM memory_item GROUP BY status").fetchall()
+        except Exception:  # noqa: BLE001 旧库未迁移
+            mem = []
+        try:
+            meta = con.execute(
+                "SELECT version, status, finished_at FROM index_meta"
+                " ORDER BY version DESC LIMIT 1").fetchone()
+            chunk_kinds = {r["kind"]: int(r["n"]) for r in con.execute(
+                "SELECT kind, count(*) n FROM chunks GROUP BY kind")}
+            rebuild_failed = int(con.execute(
+                "SELECT count(*) n FROM rebuild_logs WHERE status='error'").fetchone()["n"])
+        except Exception:  # noqa: BLE001
+            meta, chunk_kinds, rebuild_failed = None, {}, 0
+        try:
+            guard = con.execute(
+                "SELECT source, rule, sum(count) n FROM guardrail_hits WHERE day >= ?"
+                " GROUP BY source, rule ORDER BY n DESC", (since[:10],)).fetchall()
+        except Exception:  # noqa: BLE001
+            guard = []
+        try:
+            access = con.execute(
+                "SELECT path, status, sum(count) n FROM access_counters WHERE day >= ?"
+                " GROUP BY path, status", (since[:10],)).fetchall()
+        except Exception:  # noqa: BLE001
+            access = []
+
     durations = [int(r["duration_ms"]) for r in rows if r["duration_ms"] is not None]
     tokens_in = tokens_out = source_total = 0
     tools: dict[str, int] = {}
@@ -150,6 +178,83 @@ def overview(days: int = 7) -> dict:
     feedback = {"useful": 0, "useless": 0}
     for row in fb:
         feedback["useful" if row["useful"] else "useless"] = int(row["n"])
+
+    # 7/14 日趋势：按天聚合，末位为今天；无数据的日期不补零（避免误导）
+    trend_map: dict[str, dict] = {}
+    for r in rows:
+        day = (r["created_at"] or "")[:10]
+        if not day:
+            continue
+        b = trend_map.setdefault(day, {"day": day, "runs": 0, "degraded": 0,
+                                       "failed": 0, "tokens": 0, "_d": []})
+        b["runs"] += 1
+        if r["status"] == "degraded":
+            b["degraded"] += 1
+        elif r["status"] == "failed":
+            b["failed"] += 1
+        u = _json_load(r["token_usage"], {})
+        b["tokens"] += int(u.get("total_tokens") or 0)
+        if r["duration_ms"] is not None:
+            b["_d"].append(int(r["duration_ms"]))
+    trend = []
+    for day in sorted(trend_map)[-14:]:
+        b = trend_map[day]
+        b["p95"] = _pct(b.pop("_d"), 0.95)
+        trend.append(b)
+
+    memory = {"pending": 0, "active": 0, "invalidated": 0, "archived": 0, "rejected": 0}
+    for row in mem:
+        memory[row["status"]] = int(row["n"])
+    index = {
+        "version": int(meta["version"]) if meta else 0,
+        "status": (meta["status"] if meta else "idle"),
+        "updated_at": (meta["finished_at"] if meta else None),
+        "chunks": chunk_kinds,
+        "chunk_total": int(sum(chunk_kinds.values())),
+        "rebuild_failed": rebuild_failed,
+    }
+
+    eval_state = None
+    try:
+        from ..knowledge.evaluator import gate
+        base = gate.load_baseline()
+        if base:
+            eval_state = {"has_baseline": True, **base}
+        else:
+            eval_state = {"has_baseline": False, "metric": gate.DEFAULT_METRIC,
+                          "tolerance": gate.DEFAULT_TOLERANCE}
+    except Exception:  # noqa: BLE001 评估模块不可用不应阻塞面板
+        eval_state = {"has_baseline": False, "error": "评估模块不可用"}
+
+    from ..ai import architecture, prompts
+    from ..config import settings
+    table_counts = architecture.counts()
+    try:
+        db_bytes = settings.sqlite_path.stat().st_size
+    except OSError:
+        db_bytes = 0
+    storage = {
+        "db_bytes": int(db_bytes),
+        "tables": {k: table_counts.get(k, 0) for k in (
+            "agent_sessions", "agent_messages", "agent_runs", "agent_feedback",
+            "agent_activity_log", "memory_item", "chunks", "documents")},
+        "trash": table_counts.get("doc_trash", 0),
+    }
+
+    access_total = {"2xx": 0, "4xx": 0, "5xx": 0}
+    access_paths: dict[str, int] = {}
+    for row in access:
+        n = int(row["n"])
+        cls = f"{int(row['status']) // 100}xx"
+        access_total[cls] = access_total.get(cls, 0) + n
+        access_paths[row["path"]] = access_paths.get(row["path"], 0) + n
+    access_state = {
+        "total": sum(access_total.values()),
+        "by_status": access_total,
+        "top_paths": sorted(({"path": k, "count": v} for k, v in access_paths.items()),
+                            key=lambda x: -x["count"])[:6],
+    }
+
     return {
         "window_days": days,
         "since": since,
@@ -157,6 +262,21 @@ def overview(days: int = 7) -> dict:
         # 与设置页同源：面板只做展示，不重复定义技能/工具
         "skills": caps.get("skills", []),
         "tools": caps.get("tools", []),
+        "skill_tools": [
+            {"skill": sid, "writable": bool(skills.WRITABLE.get(sid)),
+             "tools": list(skills.SKILL_TOOLS.get(sid, []))}
+            for sid in skills.SKILLS
+        ],
+        "prompts": prompts.registry.list(),
+        "trend": trend,
+        "memory": memory,
+        "index": index,
+        "eval": eval_state,
+        "storage": storage,
+        "guardrails": sorted(
+            ({"source": r["source"], "rule": r["rule"], "count": int(r["n"])}
+             for r in guard), key=lambda x: -x["count"])[:10],
+        "access": access_state,
         "budgets": {
             "max_steps": int(runtime_settings.get("agent_max_steps") or 0),
             "max_tokens": int(runtime_settings.get("agent_max_tokens") or 0),
@@ -245,7 +365,8 @@ def get_run(run_id: str) -> dict:
                 d = dict(m)
                 d["sources"] = _json_load(d.get("sources"), [])
                 messages.append(d)
-    return {"run": run, "messages": messages}
+        steps = session_store.get_run_steps(run_id)
+    return {"run": run, "messages": messages, "steps": steps}
 
 
 @router.get("/activity")

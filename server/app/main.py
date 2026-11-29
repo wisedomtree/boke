@@ -143,6 +143,36 @@ async def slow_request_log(request, call_next):
     return response
 
 
+def _access_group(path: str) -> str:
+    """接入计数按路由模板归并：避免 /runs/<id> 这类路径把基数打散。"""
+    if path.startswith("/api/agent/runs/"):
+        return "/api/agent/runs/:id"
+    return path
+
+
+def _bump_access(path: str, status: int) -> None:
+    from datetime import date
+
+    from .db.database import db
+    with db() as con:
+        con.execute(
+            "INSERT INTO access_counters (day, path, status, count) VALUES (?,?,?,1)"
+            " ON CONFLICT(day, path, status) DO UPDATE SET count = count + 1",
+            (date.today().isoformat(), _access_group(path), int(status)))
+
+
+# Agent 接入计数（P2）：只统计 /api/agent*，只记路径模板与状态码，不记 query/请求体
+@app.middleware("http")
+async def agent_access_count(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/agent"):
+        try:
+            _bump_access(request.url.path, response.status_code)
+        except Exception:  # noqa: BLE001 统计失败不能影响请求
+            pass
+    return response
+
+
 def _warn_open_cors() -> None:
     """非本机部署且 CORS 仍为通配时提示收紧（allow_credentials=False 只降说明问题，不消除暴露）。"""
     if settings.allow_origins != ["*"]:

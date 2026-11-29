@@ -237,6 +237,39 @@ CREATE TABLE IF NOT EXISTS agent_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_agent_feedback_run ON agent_feedback(run_id, created_at DESC);
 
+-- Agent 观测 P2（第97轮）：单次运行的步骤瀑布（模型轮次 / 工具调用 / 写确认）。
+-- 与 agent_runs.tool_calls（仅名字序列）互补：这里带耗时与状态，用于定位慢点与失败点。
+CREATE TABLE IF NOT EXISTS agent_run_steps (
+    id          TEXT PRIMARY KEY,
+    run_id      TEXT NOT NULL,
+    seq         INTEGER NOT NULL,
+    kind        TEXT NOT NULL,                 -- model|tool|confirm
+    name        TEXT,
+    status      TEXT NOT NULL,                 -- ok|failed|pending
+    duration_ms INTEGER,
+    detail      TEXT,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_run_steps_run ON agent_run_steps(run_id, seq);
+
+-- 护栏命中（P2）：只统计真正命中注入规则的次数，按天/来源/规则聚合；不含原文。
+CREATE TABLE IF NOT EXISTS guardrail_hits (
+    day    TEXT NOT NULL,
+    source TEXT NOT NULL,                      -- library|external|memory|tool
+    rule   TEXT NOT NULL,
+    count  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, source, rule)
+);
+
+-- 接入层计数（P2）：仅统计 /api/agent*，按天/路径/状态码聚合，不记 query 与请求体。
+CREATE TABLE IF NOT EXISTS access_counters (
+    day    TEXT NOT NULL,
+    path   TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    count  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, path, status)
+);
+
 -- 音乐信息表（第 19 轮 C1）：初始页 GalaxyPlayer 曲目管理事实源。
 -- 音频文件存放在 music_dir，表内存储引用文件名与歌词文本及元数据，支持多首增删改查。
 CREATE TABLE IF NOT EXISTS music_tracks (

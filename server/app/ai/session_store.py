@@ -114,6 +114,32 @@ def finish_run(run_id: str, *, status: str, trust: str = "", degraded_reason: st
         )
 
 
+def add_run_steps(run_id: str, steps: list[dict]) -> None:
+    """运行步骤落库（P2）：编排层只产出内存列表，这里一次性写入，避免逐步 IO。"""
+    if not steps:
+        return
+    now = _now()
+    with db() as con:
+        for i, s in enumerate(steps):
+            con.execute(
+                "INSERT INTO agent_run_steps (id, run_id, seq, kind, name, status,"
+                " duration_ms, detail, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (uuid.uuid4().hex, run_id, i, str(s.get("kind") or "tool"),
+                 (s.get("name") or "")[:120] or None, str(s.get("status") or "ok"),
+                 int(s.get("duration_ms") or 0) or None,
+                 (str(s.get("detail") or ""))[:300] or None, now),
+            )
+
+
+def get_run_steps(run_id: str, limit: int = 100) -> list[dict]:
+    with db() as con:
+        rows = con.execute(
+            "SELECT seq, kind, name, status, duration_ms, detail FROM agent_run_steps"
+            " WHERE run_id = ? ORDER BY seq ASC LIMIT ?", (run_id, max(1, min(limit, 300))),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def list_sessions(limit: int = 20, offset: int = 0) -> dict:
     limit = max(1, min(int(limit), 100))
     offset = max(0, int(offset))

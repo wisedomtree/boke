@@ -184,6 +184,8 @@ WorkbenchShell ─── 记录便签（M1）
 | 面板 | `AgentPanel.vue`：概览 / 运行 / 日志三页签；状态卡、技能工具清单、最常用工具、降级原因、运行详情与消息回放、反馈按钮；可见时 30s 刷新，隐藏暂停 | ✅ |
 | 注册 | `PANEL_IDS` 增 `agent`（应用类，单实例）；面板库顺序：趋势 → 网页 → 简报 → Agent 观测 | ✅ |
 | 架构视图 | `GET /api/agent/architecture` + `ai/architecture.py`：七层职责与逐项落地状态（done/partial/planned，数量与开关实时探测）、8 步处理流程、安全设计、兜底策略；前端第三页签「架构」。内容规格见 [agent-observability-panel_v1.0.md](../design/4-frontend/agent-observability-panel_v1.0.md) | ✅ |
+| P1 层详情 | 概览补 `trend`（14 日柱）、`skill_tools`、`prompts`、`memory`、`index`、`eval`、`storage`；架构页就地展示模型路由/Prompt 注册表/技能×工具矩阵/记忆·索引·评测健康/存储表 | ✅ |
+| P2 采集与时间线 | 新表 `agent_run_steps`（模型轮次/工具/确认，带耗时与状态）；编排层埋点并落库；运行详情展示执行步骤时间线；新表 `guardrail_hits`（按天/来源/规则聚合）与 `access_counters`（仅 `/api/agent*`，按天/路径模板/状态码），概览展示护栏命中与接入计数 | ✅ |
 | 验收 | `pytest` 新增 2 项；`vitest` 84 / `vue-tsc` / `build` 通过；未登录访问 401 | ✅ |
 
 ## 5. 接口契约

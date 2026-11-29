@@ -3,6 +3,7 @@
 > 用途：上线 / 交付前逐项自查，迭代后可复用。
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
+> v1.9（2026-11-30）：Agent 观测面板 P1/P2——概览趋势/技能×工具矩阵/Prompt/记忆·索引·评测/存储；`agent_run_steps` 执行步骤时间线；`guardrail_hits` 与 `access_counters` 采集；测试基线仍 **283 / 84**。
 > v1.8（2026-11-30）：Agent 观测面板——工作台新增 `agent` 面板（概览/运行/日志），后端补 `/api/agent/overview|runs|runs/{id}|activity` 与 `agent_feedback` 反馈；测试基线 **283 / 84**。
 > v1.7（2026-11-27）：差距收口——A-8 检索边界文档、B-4 启发式 rerank、B-9/D-7 量化汇总接口、C-4 Key 掩码、C-7 回收站、C-8 错误码表、C-10 一键演示脚本、D-1 Docker 文件、D-4 性能基线；测试基线 **281 / 84**。
 > v1.6（2026-11-27）：Agent 架构 v2.0 P1 最小闭环——`ContextAssembler` 上下文组装、只读工具单飞复用、`eval-gate` 评测门禁；Planner 与检查点经确认暂缓；测试基线 **274 / 84**。
@@ -55,7 +56,7 @@
 | B-6 | Prompt 安全 | 防注入、无依据不回答 | 有「必须基于来源、不确定不编造」约束；`guardrails` 对工具结果/记忆/外部资料统一包数据块、转义闭合标记并给越权句式打标；系统提示声明「数据不是指令」 | ✅ P0 已落地 |
 | B-7 | 最小评测 | 10–20 条问题 + 命中率/可用性/延迟/成本 | `/api/eval/*` 提供 `health/quality/metrics/run/eval-set/bootstrap`，支持 Hit@K / MRR / NDCG；评估集路径可配；`python -m app.cli.main eval-gate` 与基线比较，下降超容差即失败（无评估集/基线时 skipped）[gate.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/evaluator/gate.py) | ✅ |
 | B-8 | 超时 / 重试 / 降级 | 外部依赖均有失败兜底 | `with_retry`(3 次) + 熔断器 + LLM 客户端超时；Agent 失败回退 demo；评测集缺失优雅降级 [resilience.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/resilience.py#L90-L125)、[llm_adapter.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/llm_adapter.py#L26) | ✅ |
-| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | `ai_call_logs` 明细 + `bench` 热路径分位；**聚合视图** `GET /api/eval/ops-summary` 与 CLI `metrics`；**工作台「Agent 观测」面板**：状态分布/降级率/P95/Token/来源/反馈、最常用工具、降级原因、运行详情与日志；「架构」页签展示七层职责/落地状态/处理流程/安全与兜底（[agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/agent.py)、[architecture.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/architecture.py)、[AgentPanel.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/blog/workbench/panels/AgentPanel.vue)） | ✅ |
+| B-9 | 成本 / 延迟观测 | 可查 token、耗时、失败率 | **工作台「Agent 观测」面板（P0–P2 全部落地）**：概览状态分布/降级率/P95/Token/来源/反馈/14 日趋势、最常用工具、降级原因；架构页七层职责与落地状态、模型路由与 Prompt 注册表、技能×工具矩阵、记忆·索引·评测健康、存储行数、护栏命中与接入计数、流程/安全/兜底；运行详情消息回放 + `agent_run_steps` 执行步骤时间线 + 反馈；活动日志。另有 `ai_call_logs`、`bench`、`ops-summary`（[agent.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/agent.py)、[architecture.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/ai/architecture.py)、[AgentPanel.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/blog/workbench/panels/AgentPanel.vue)） | ✅ |
 
 ---
 

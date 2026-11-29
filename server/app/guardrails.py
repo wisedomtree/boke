@@ -60,6 +60,25 @@ def scan(text: str) -> list[str]:
     return hits
 
 
+def record_hits(source: str, rules: list[str]) -> None:
+    """把命中规则按天聚合（P2 观测）：只记次数，不存原文；失败静默，不影响主链路。"""
+    if not rules:
+        return
+    try:
+        from datetime import date
+
+        from .db.database import db
+        day = date.today().isoformat()
+        with db() as con:
+            for rule in rules:
+                con.execute(
+                    "INSERT INTO guardrail_hits (day, source, rule, count) VALUES (?,?,?,1)"
+                    " ON CONFLICT(day, source, rule) DO UPDATE SET count = count + 1",
+                    (day, source or "library", rule))
+    except Exception:  # noqa: BLE001 统计失败不能影响回答
+        pass
+
+
 def _attr(value: str) -> str:
     return clean(str(value or ""), limit=300).replace("\n", " ").replace("\r", " ").replace('"', "&quot;")
 
@@ -85,6 +104,7 @@ def wrap_data(text: str, *, source: str = "library", url: str = "", title: str =
     hits = scan(body)
     if hits:
         attrs.append(f'flags="{",".join(hits)}"')
+        record_hits(source, hits)
     head = f"<{tag} {' '.join(attrs)}>" if attrs else f"<{tag}>"
     return f"{head}\n{body}\n</{tag}>"
 

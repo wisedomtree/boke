@@ -67,10 +67,14 @@ async function loadLogs() {
 }
 
 async function loadArch() {
-  if (arch.value) return   // 架构是低频变化数据，进入页签时取一次即可
+  // 架构页同时复用概览里的逐层数据（技能矩阵 / 记忆 / 索引 / 存储），缺哪份补哪份
+  if (arch.value && ov.value) return
   loading.value = true
   error.value = ''
-  try { arch.value = await agentApi.architecture() } catch (e) {
+  try {
+    if (!ov.value) ov.value = await agentApi.overview(7)
+    if (!arch.value) arch.value = await agentApi.architecture()
+  } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally { loading.value = false }
 }
@@ -139,6 +143,19 @@ const scaleChips = computed(() => {
   ]
 })
 
+const trendMax = computed(() =>
+  Math.max(1, ...(ov.value?.trend || []).map((d) => d.runs)))
+function dayLabel(day: string) { return day.slice(5) }
+function fmtBytes(n: number) {
+  if (!n) return '0 B'
+  if (n > 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
+  if (n > 1024) return `${(n / 1024).toFixed(0)} KB`
+  return `${n} B`
+}
+function stepIcon(kind: string) {
+  return kind === 'model' ? '◈' : kind === 'confirm' ? '⏸' : '▸'
+}
+
 onMounted(load)
 onMounted(() => {
   // 可见时 30s 刷新当前页；隐藏（窄屏/焦点模式）自动暂停，避免后台耗电与无效请求
@@ -194,6 +211,18 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
           <span class="ap-chip">检索 {{ ov.capabilities.retrieval?.mode || '—' }}</span>
         </div>
 
+        <section v-if="ov.trend.length" class="ap-sec">
+          <h4>近 {{ ov.trend.length }} 天运行 <small>柱高=运行数，琥珀=含降级/失败</small></h4>
+          <div class="ap-trend">
+            <div v-for="d in ov.trend" :key="d.day" class="ap-trend-col"
+                 :title="`${d.day} · ${d.runs} 次 · 降级 ${d.degraded} · 失败 ${d.failed} · P95 ${fmtMs(d.p95)}`">
+              <i :class="{ warn: d.degraded || d.failed }"
+                 :style="{ height: `${Math.max(6, (d.runs / trendMax) * 100)}%` }" />
+              <span>{{ dayLabel(d.day) }}</span>
+            </div>
+          </div>
+        </section>
+
         <section class="ap-sec">
           <h4>技能 <small>{{ ov.skills.length }}</small></h4>
           <div v-for="s in ov.skills" :key="s.id" class="ap-skill" :title="s.desc">
@@ -237,7 +266,7 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
     <!-- 架构：技术文档式现状 -->
     <div v-else-if="tab === 'arch'" class="ap-body">
       <p v-if="loading && !arch" class="ap-msg">读取中…</p>
-      <template v-else-if="arch">
+      <template v-else-if="arch && ov">
         <div class="ap-doc-head">
           <span>架构现状</span>
           <small>{{ arch.mode === 'real' ? '真实模型' : '离线 demo' }} ·
@@ -262,6 +291,87 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
               <span class="ap-item-name">{{ it.name }}</span>
               <span class="ap-item-note">{{ it.note }}</span>
             </div>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h4>模型与 Prompt <small>路由 / 注册表</small></h4>
+          <div class="ap-chips">
+            <span class="ap-chip">小模型 {{ arch.model.small_model || '未启用' }}</span>
+          </div>
+          <div class="ap-route">
+            <span v-for="r in arch.model.routes" :key="r.task" class="ap-chip">
+              {{ r.task }} → {{ r.mode }}
+            </span>
+          </div>
+          <div v-for="p in arch.model.prompts" :key="`${p.id}@${p.version}`" class="ap-item done">
+            <i class="ap-item-dot" />
+            <span class="ap-item-name">{{ p.id }}</span>
+            <span class="ap-item-note">{{ p.version }} · {{ p.desc }}</span>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h4>技能 × 工具</h4>
+          <div class="ap-matrix">
+            <table>
+              <thead>
+                <tr>
+                  <th>技能</th>
+                  <th v-for="t in ov.tools" :key="t.id" :title="t.id">{{ t.id.slice(0, 2) }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in ov.skill_tools" :key="s.skill">
+                  <th :title="s.skill">{{ s.skill }}<em v-if="s.writable">写</em></th>
+                  <td v-for="t in ov.tools" :key="t.id">
+                    <i class="ap-cell" :class="{ on: s.tools.includes(t.id), w: t.write && s.tools.includes(t.id) }" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h4>记忆 / 索引 / 评测</h4>
+          <div class="ap-check" :class="{ warn: ov.memory.pending > 0 }">
+            <b>{{ ov.memory.pending > 0 ? '!' : '✓' }}</b>
+            <span>记忆：待审批 {{ ov.memory.pending }} · 活跃 {{ ov.memory.active }} ·
+              失效 {{ ov.memory.invalidated }}</span>
+          </div>
+          <div class="ap-check" :class="{ warn: ov.index.rebuild_failed > 0 }">
+            <b>{{ ov.index.rebuild_failed > 0 ? '!' : '✓' }}</b>
+            <span>索引：v{{ ov.index.version }} · {{ ov.index.status }} ·
+              {{ ov.index.chunk_total }} 块{{ ov.index.updated_at ? ` · ${ov.index.updated_at.replace('T', ' ')}` : '' }}</span>
+          </div>
+          <div class="ap-check" :class="{ warn: !ov.eval.has_baseline }">
+            <b>{{ ov.eval.has_baseline ? '✓' : '!' }}</b>
+            <span v-if="ov.eval.has_baseline">评测基线：{{ ov.eval.metric }} = {{ ov.eval.value }} ·
+              容差 {{ ov.eval.tolerance }}</span>
+            <span v-else>评测基线：未登记（eval-gate 将 skipped）</span>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h4>存储 <small>{{ fmtBytes(ov.storage.db_bytes) }} · 回收站 {{ ov.storage.trash }}</small></h4>
+          <div class="ap-store">
+            <span v-for="(n, t) in ov.storage.tables" :key="t">{{ t }} <b>{{ n }}</b></span>
+          </div>
+        </section>
+
+        <section v-if="ov.guardrails.length || ov.access.total" class="ap-sec">
+          <h4>护栏与接入</h4>
+          <div v-if="ov.guardrails.length" class="ap-chips">
+            <span v-for="g in ov.guardrails" :key="`${g.source}-${g.rule}`" class="ap-chip warn">
+              {{ g.rule }} ×{{ g.count }}
+            </span>
+          </div>
+          <div class="ap-store">
+            <span>请求 <b>{{ ov.access.total }}</b></span>
+            <span>2xx <b>{{ ov.access.by_status['2xx'] || 0 }}</b></span>
+            <span>4xx <b>{{ ov.access.by_status['4xx'] || 0 }}</b></span>
+            <span>5xx <b>{{ ov.access.by_status['5xx'] || 0 }}</b></span>
           </div>
         </section>
 
@@ -342,6 +452,17 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
         <div v-if="detail.run.tool_calls?.length" class="ap-tools">
           <span v-for="(n, i) in detail.run.tool_calls" :key="i" class="ap-tool">{{ n }}</span>
         </div>
+
+        <section class="ap-sec">
+          <h4>执行步骤 <small>Trace 时间线</small></h4>
+          <div v-for="s in detail.steps" :key="s.seq" class="ap-step" :class="s.status">
+            <span class="ap-step-ico">{{ stepIcon(s.kind) }}</span>
+            <span class="ap-step-name">{{ s.name }}</span>
+            <span class="ap-step-ms">{{ fmtMs(s.duration_ms) }}</span>
+            <span v-if="s.detail" class="ap-step-detail">{{ s.detail }}</span>
+          </div>
+          <p v-if="!detail.steps.length" class="ap-msg">该运行未采集步骤（旧运行）。</p>
+        </section>
 
         <section class="ap-sec">
           <h4>这次回答</h4>
@@ -501,4 +622,32 @@ onUnmounted(() => { if (timer) window.clearInterval(timer) })
 .ap-doc-item b{font-size:11px;color:var(--ink-2);font-weight:650}
 .ap-doc-item p{margin:2px 0 0;font-size:10.5px;color:var(--ink-3);line-height:1.55}
 .ap-foot{margin:0;font-size:10px;color:var(--ink-3)}
+/* P1/P2 增强：趋势、矩阵、健康、存储、步骤 */
+.ap-trend{display:flex;align-items:flex-end;gap:4px;height:52px;padding:2px 0 0}
+.ap-trend-col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.ap-trend-col i{display:block;width:100%;max-width:14px;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--brand) 45%,transparent)}
+.ap-trend-col i.warn{background:color-mix(in srgb,#b8862f 70%,transparent)}
+.ap-trend-col span{font-size:9px;color:var(--ink-3);white-space:nowrap}
+.ap-route{display:flex;flex-wrap:wrap;gap:5px}
+.ap-matrix{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.ap-matrix table{border-collapse:collapse;width:100%;font-size:10px}
+.ap-matrix th,.ap-matrix td{padding:3px 4px;text-align:center;color:var(--ink-3);white-space:nowrap;border-bottom:1px solid var(--line)}
+.ap-matrix thead th{font-weight:600;color:var(--ink-3);background:var(--surface-2)}
+.ap-matrix tbody th{text-align:left;color:var(--ink-2);font-weight:600;position:sticky;left:0;background:var(--surface-3)}
+.ap-matrix tbody th em{font-style:normal;font-size:9px;color:#c2453f;margin-left:3px}
+.ap-cell{display:inline-block;width:5px;height:5px;border-radius:99px;background:var(--line)}
+.ap-cell.on{background:color-mix(in srgb,var(--brand) 60%,transparent)}
+.ap-cell.w{background:#c2453f}
+.ap-check{display:flex;gap:6px;align-items:flex-start;font-size:10.5px;color:var(--ink-3);line-height:1.5}
+.ap-check b{width:14px;flex-shrink:0;color:#3f9d63;text-align:center}
+.ap-check.warn b{color:#b8862f}
+.ap-store{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 8px;font-size:10px;color:var(--ink-3)}
+.ap-store b{color:var(--ink-2);font-weight:600}
+.ap-step{display:grid;grid-template-columns:14px 1fr auto;gap:2px 6px;font-size:10.5px;color:var(--ink-2);padding:2px 0;border-bottom:1px dashed var(--line)}
+.ap-step-ico{color:var(--ink-3);text-align:center}
+.ap-step-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap-step-ms{color:var(--ink-3);font-size:10px}
+.ap-step-detail{grid-column:2/4;color:var(--ink-3);font-size:10px}
+.ap-step.failed .ap-step-ico,.ap-step.failed .ap-step-ms{color:#c2453f}
+.ap-step.pending .ap-step-ico,.ap-step.pending .ap-step-ms{color:#b8862f}
 </style>
