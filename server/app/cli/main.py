@@ -143,7 +143,8 @@ def bench(repeat: int = 5):
             public_only=True, page=1, page_size=6)),
         ("list_docs(all)", personal_service.list_docs),
         ("public_stats", personal_service.public_stats),
-        ("search(unified)", lambda: search_service.unified_search("检索 基线", scope="unified")),
+        ("search(unified)", lambda: search_service.unified_search(
+            "检索 基线", scope="unified", rewrite=False)),
     ]
     typer.echo(f"{'case':<26}{'median':>9}{'p95':>9}{'min':>9}{'max':>9}  (ms)")
     for name, fn in cases:

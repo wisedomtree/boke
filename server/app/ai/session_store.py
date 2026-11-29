@@ -155,6 +155,24 @@ def list_sessions(limit: int = 20, offset: int = 0) -> dict:
             "limit": limit, "offset": offset}
 
 
+def recent_messages(session_id: str, limit: int = 8) -> list[dict]:
+    """读取最近的消息（时间正序），供下一次运行装配会话历史。
+
+    必须在写入本轮用户消息**之前**调用，否则当前问题会被重复注入。
+    """
+    if not session_id or limit <= 0:
+        return []
+    limit = min(int(limit), 100)
+    with db() as con:
+        rows = con.execute(
+            "SELECT role, content FROM agent_messages WHERE session_id = ?"
+            " AND role IN ('user','assistant')"
+            " ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    return [dict(r) for r in reversed(rows)]
+
+
 def get_session(session_id: str, *, message_limit: int = 200) -> dict | None:
     """会话详情：会话元信息 + 消息（时间正序）+ 运行记录（时间倒序）。"""
     with db() as con:

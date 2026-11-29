@@ -214,8 +214,14 @@ def _wiki_source_path(doc_id: str) -> str:
 
 
 def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
-                   mode: str | None = None) -> dict:
-    q = (query or "").strip()
+                   mode: str | None = None, rewrite: bool | None = None) -> dict:
+    original = (query or "").strip()
+    q = original
+    # 查询改写（设置中心 query_rewrite）：只影响本次召回，返回体仍回显原 query。
+    # rewrite=False 供评测/基线固定口径，避免开关变化让历史对比失真。
+    if original:
+        from . import query_rewrite
+        q = query_rewrite.rewrite(original, enabled=rewrite)
     mode = mode or runtime_settings.get("retrieval_mode")
     k = top_k or runtime_settings.get("top_k")
     min_score = float(runtime_settings.get("min_score") or 0)  # 相似度阈值：0=不过滤
@@ -354,7 +360,9 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
         else:
             dedup[key] = h
     final = sorted(dedup.values(), key=lambda h: h.score, reverse=True)[:k]
-    return {"query": q, "hits": [h.model_dump(mode="json") for h in final], "mode": mode}
+    return {"query": original,
+            "rewritten_query": q if q != original else "",
+            "hits": [h.model_dump(mode="json") for h in final], "mode": mode}
 
 
 def _heuristic_rerank(hits: list[SearchHit], q: str, tokens: list[str]) -> None:

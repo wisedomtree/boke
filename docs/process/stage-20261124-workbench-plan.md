@@ -30,7 +30,7 @@
 | 异常与预算 | ✅ 已落地 | 异常分类 → 重试/降级/中止；`degraded_reason`；步数/token 上限 |
 | 可信度 | ✅ 已落地 | `SourceRef.trust` 四级 + 回答三档；外部内容不可写 |
 | 记忆 | ✅ 已接入 | `prompt_block()` 受运维开关与长度上限控制 |
-| 上下文压缩 | ✅ 已落地 | 会话层 `compact()`：保留最近轮数 + 折叠摘要 |
+| 上下文压缩 | ✅ 已落地 | 会话层 `compact()`：保留最近轮数，旧轮折叠为提示；服务端按 `keep_turns` 注入原文窗口（不摘要、不改历史） |
 | 活动日志 | ✅ 已落地 | `agent_activity_log` + 滚动清理 + 异常摘要 |
 | 管理任务 | ✅ 已落地 | `collect_digest` / `kb_inventory` / `wiki_curate` + `/api/ai/jobs/{id}/run` |
 | 设置「Agent 运维」 | ✅ 已落地 | `AiZone=ops` + 六区块 `AgentOpsZone.vue` |
@@ -99,7 +99,7 @@ WorkbenchShell ─── 记录便签（M1）
 | 运行预算 | `max_steps`（默认 6）/ `max_tokens`（默认 8k）；超限停止并保留当前结论 |
 | 可信度字段 | `SourceRef.trust ∈ library/external/inference/none`；无来源强制声明；三档由后端计算下发 |
 | 记忆接入 | 运维开关控制是否注入 `prompt_block`；记录/召回上限可配；外部内容禁止写入 |
-| 上下文压缩配置 | 落 `agent_context_*` 键（压缩执行在 M4 前端会话层） |
+| 上下文压缩配置 | 落 `agent_context_*` 键（压缩执行在前端会话层；服务端只按 `keep_turns` 注入原文窗口） |
 
 **涉及文件**：`server/app/db/database.py`（建表）、`server/app/ai/activity_log.py`（新）、`server/app/ai/{agent_service,langgraph_agent,skills,tools}.py`、`server/app/routers/ai.py`、`server/app/routers/agent.py`、`server/app/runtime_settings.py`、`server/app/models/schemas.py`。
 
@@ -134,7 +134,7 @@ WorkbenchShell ─── 记录便签（M1）
 | 工作台挂载 | `ChatPanel` = 内核 + 槽位外壳；接收其他面板附件；单例 |
 | 能力开关 | 查库/联网/工具/工作流；按引擎裁剪；默认值来自 `capabilities` |
 | 可信度展示 | 来源按 `trust` 分级渲染；外部标 URL + 抓取时间；推断显式；无来源明说 |
-| 上下文压缩 | 会话内实现：超阈值保留最近 `keep_turns` 轮 + 结构化摘要；顶部显示「已压缩 N 轮」 |
+| 上下文压缩 | 会话内实现：超阈值保留最近 `keep_turns` 轮；旧轮折叠为「已压缩 N 轮」提示；服务端只读最近 `keep_turns` 轮原文注入，不做摘要 |
 | 保存为记录 | 问答（问题 + 回答 + 来源）一键写成便签（复用 M1 落库） |
 
 **涉及文件**：新增 `web/src/components/ai/{useAiChat.ts,AiChatCore.vue,AiServicePicker.vue,AiCapabilityBar.vue}`；改造 `components/kb/AiPanel.vue`、`workbench/panels/ChatPanel.vue`；`web/src/api/agent.ts`、`web/src/api/ai.ts`。
@@ -285,6 +285,6 @@ cd server && ./.venv/Scripts/python.exe -m pytest tests -q
 建议方案（2026-11-24 已全部采纳）：
 
 3. **活动日志存储**：新建 `agent_activity_log`，与 `ai_call_logs` 分层。
-4. **上下文压缩位置**：本期在前端会话层实现，会话持久化落地后再迁后端。
+4. **上下文压缩位置**：仍在前端会话层；会话已落库后，服务端只注入最近 `keep_turns` 轮原文作为上下文，不做摘要压缩（ADR-79/ADR-96）。
 5. **管理任务产物**：默认生成私有记录草稿，仅生成建议清单时需用户选择。
 6. **默认能力开关**：首次进入「查库 + 工具」开、联网关、工作流关。

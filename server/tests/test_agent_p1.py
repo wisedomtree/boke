@@ -22,7 +22,43 @@ def test_context_assembler_injects_and_truncates_memory():
     assert [type(m).__name__ for m in ctx.messages] == ["SystemMessage", "HumanMessage"]
     assert ctx.messages[0].content == "记" * 20
     assert ctx.summary() == {"memory_injected": True, "memory_chars": 20,
-                             "memory_truncated": True}
+                             "memory_truncated": True,
+                             "history_injected": False, "history_turns": 0,
+                             "history_chars": 0, "history_truncated": False}
+
+
+def test_context_assembler_injects_recent_history_window():
+    history = [
+        {"role": "user", "content": "问一"},
+        {"role": "assistant", "content": "答一"},
+        {"role": "user", "content": "问二"},
+        {"role": "assistant", "content": "答二"},
+    ]
+    ctx = context_assembler.assemble("问三", memory_enabled=False,
+                                     context_enabled=True, keep_turns=1, history=history)
+    assert [type(m).__name__ for m in ctx.messages] == [
+        "HumanMessage", "AIMessage", "HumanMessage"]
+    assert [m.content for m in ctx.messages] == ["问二", "答二", "问三"]
+    assert ctx.history_injected and ctx.history_turns == 1
+    assert not ctx.history_truncated
+
+
+def test_context_assembler_history_off_and_budget_trim():
+    history = [{"role": "user", "content": "问一"},
+               {"role": "assistant", "content": "答一"}]
+    off = context_assembler.assemble("问二", memory_enabled=False, context_enabled=False,
+                                     history=history)
+    assert [m.content for m in off.messages] == ["问二"]
+    assert not off.history_injected
+
+    # 预算极小：从最旧开始整条丢弃，最近的对话与当前问题优先保留
+    trimmed = context_assembler.assemble(
+        "问三", memory_enabled=False, context_enabled=True, keep_turns=2, max_tokens=1,
+        history=[{"role": "user", "content": "长" * 50},
+                 {"role": "assistant", "content": "长" * 50},
+                 {"role": "user", "content": "最近"}])
+    assert trimmed.history_truncated
+    assert [m.content for m in trimmed.messages] == ["最近", "问三"]
 
 
 def test_context_assembler_without_memory_or_loader_failure():

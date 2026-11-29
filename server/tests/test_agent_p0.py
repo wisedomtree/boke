@@ -101,6 +101,49 @@ def test_stream_emits_run_ids_and_persists(tmp_path):
         assert detail["runs"][0]["status"] == "ok"
 
 
+def test_session_history_read_before_current_turn(tmp_path, monkeypatch):
+    """续聊时把上一轮问答注入上下文，且不能把本轮问题重复注入。"""
+    with _fresh_client(tmp_path) as c:
+        c.get("/api/health")
+        h = _auth(c)
+        from app.ai import agent_service, langgraph_agent
+
+        captured: list[list[dict]] = []
+
+        def fake_stream(query, scope, mode, skill, caps=None, steps=None, history=None):
+            captured.append(list(history or []))
+
+            async def gen():
+                if steps is not None:
+                    steps.append({"kind": "model", "name": "fake", "status": "ok",
+                                  "duration_ms": 1, "detail": ""})
+                yield {"event": "plan_start",
+                       "data": {"query": query, "scope": scope, "mode": mode,
+                                "skill": skill}}
+                yield {"event": "done",
+                       "data": {"answer": f"答：{query}", "sources": [],
+                                "token_usage": {}, "trust": "low",
+                                "degraded_reason": ""}}
+            return gen()
+
+        monkeypatch.setattr(agent_service, "_real_ok", lambda: True)
+        monkeypatch.setattr(langgraph_agent, "stream", fake_stream)
+
+        r1 = c.post("/api/agent/ask/stream",
+                    json={"query": "第一问", "scope": "personal"}, headers=h)
+        assert r1.status_code == 200
+        sid = next(e for e in _sse_events(r1.text)
+                   if e["event"] == "done")["data"]["session_id"]
+
+        r2 = c.post("/api/agent/ask/stream",
+                    json={"query": "第二问", "scope": "personal", "session_id": sid},
+                    headers=h)
+        assert r2.status_code == 200
+        assert captured[0] == []
+        assert captured[1] == [{"role": "user", "content": "第一问"},
+                               {"role": "assistant", "content": "答：第一问"}]
+
+
 def test_session_delete_and_404(tmp_path):
     with _fresh_client(tmp_path) as c:
         c.get("/api/health")

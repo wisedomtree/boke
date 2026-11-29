@@ -180,7 +180,9 @@ class ProductionRetriever:
         from .. import search_service
         from ..protocols import Hit
 
-        res = search_service.unified_search(query, scope=self._scope or "unified", top_k=top_k)
+        # 评测固定口径：不启用查询改写，避免开关变化让历史分数不可比
+        res = search_service.unified_search(query, scope=self._scope or "unified",
+                                            top_k=top_k, rewrite=False)
         hits: list[Hit] = []
         for h in res.get("hits", []):
             src = h.get("source") or {}

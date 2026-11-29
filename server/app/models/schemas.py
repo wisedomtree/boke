@@ -149,6 +149,7 @@ class SearchHit(BaseModel):
 
 class SearchResp(BaseModel):
     query: str
+    rewritten_query: str = ""              # 开启查询改写且实际发生变化时非空
     hits: list[SearchHit]
     mode: str
 

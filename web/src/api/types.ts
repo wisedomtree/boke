@@ -124,6 +124,7 @@ export interface SearchHit {
 
 export interface SearchResp {
   query: string
+  rewritten_query?: string             // 开启查询改写且实际变化时非空
   hits: SearchHit[]
   mode: string
 }

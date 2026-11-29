@@ -504,8 +504,9 @@ Agent 是**知识库内的检索/整理助手**，不是通用聊天：所有工
 - **触发**：会话轮数 > `max_turns`（默认 12）或估算 token > `max_tokens`（默认 6000）。
 - **策略**：保留最近 `keep_turns`（默认 4）轮原文；更早轮压成一段结构化摘要——用户意图、已确认事实、未解决问题、引用来源 id；**摘要只压一次**，不递归压缩。
 - **不压缩**：系统提示、来源引用、当前输入。
-- **存储**：本期随会话放 `sessionStorage`；会话持久化落地后迁到 `ai_conversations.summary`。
-- **可见**：对话顶部显示「已压缩 N 轮为摘要」；设置可调阈值/关闭；关闭后超限则截断并提示。
+- **存储**：会话与消息已落 `agent_sessions` / `agent_messages`；压缩摘要仍只在前端会话层生成，服务端不派生摘要字段。
+- **服务端上下文**：每次运行前读取最近 `keep_turns` 轮用户/助手原文（写入本轮消息之前读取，避免重复注入），按 `max_tokens` 从最旧开始整条裁剪后交给 `ContextAssembler`；**不做摘要、不改写已存历史**（ADR-79/ADR-96）。
+- **可见**：对话顶部显示「已压缩 N 轮」；设置可调阈值/关闭；`plan_start.context` 带 `history_injected/history_turns/history_chars/history_truncated` 供排障。
 
 ### 12.6 活动日志（人类可读）
 

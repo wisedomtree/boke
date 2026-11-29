@@ -125,15 +125,17 @@ def _config(bundle: _SkillBundle) -> dict | None:
 
 async def stream(query: str, scope: str, mode: str, skill: str,
                  caps: dict | None = None,
-                 steps: list[dict] | None = None) -> AsyncGenerator[dict[str, Any], None]:
+                 steps: list[dict] | None = None,
+                 history: list[dict] | None = None) -> AsyncGenerator[dict[str, Any], None]:
     """产出现有契约的 SSE 事件序列。
 
     steps：可选的外部收集器；传入时写入本次运行的步骤瀑布（模型轮次 / 工具调用），
     由调用方在结束后落库。默认 None，不改变既有调用行为。
+    history：可选的会话历史（agent_messages 原文），由 context_assembler 按预算装配。
     """
     bundle = get_agent(skill, caps)
-    # 上下文组装（记忆块 + 用户问题）：预算与顺序规则收敛到 context_assembler
-    ctx = context_assembler.assemble(query)
+    # 上下文组装（记忆块 + 会话历史 + 用户问题）：预算与顺序规则收敛到 context_assembler
+    ctx = context_assembler.assemble(query, history=history)
     inputs = {"messages": ctx.messages}
     cfg = _config(bundle)
 
@@ -380,7 +382,8 @@ def _answer_trust(sources: list[SourceRef], answer: str) -> str:
 
 
 async def run(query: str, scope: str, mode: str, skill: str,
-              caps: dict | None = None) -> AgentAnswer:
+              caps: dict | None = None,
+              history: list[dict] | None = None) -> AgentAnswer:
     """非流式闭包：消费 stream 事件，归并为 AgentAnswer（供同步端点 asyncio.run 调用）。"""
     calls: list[AgentToolCall] = []
     delta = ""
@@ -388,7 +391,7 @@ async def run(query: str, scope: str, mode: str, skill: str,
     usage: dict[str, int] = {}
     trust = "medium"
     degraded = ""
-    async for ev in stream(query, scope, mode, skill, caps):
+    async for ev in stream(query, scope, mode, skill, caps, history=history):
         d = ev["data"]
         if ev["event"] == "tool_call":
             calls.append(AgentToolCall(name=d["name"], params=d.get("params", {}),

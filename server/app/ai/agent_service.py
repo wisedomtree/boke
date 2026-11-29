@@ -79,12 +79,13 @@ def run(query: str, scope: str, mode: str | None, skill: str | None = None,
     query, scope, mode, skill = _resolve(query, scope, mode, skill)
     from . import call_logs
     started = time.monotonic()
-    run_id, sid, trace_id = _begin_run(query, scope, mode, skill, session_id)
+    run_id, sid, trace_id, history = _begin_run(query, scope, mode, skill, session_id)
     degraded = ""
     if _real_ok():
         try:
             with call_logs.timed("boke", "ask", query=query):
-                ans = asyncio.run(langgraph_agent.run(query, scope, mode, skill, caps))
+                ans = asyncio.run(langgraph_agent.run(query, scope, mode, skill, caps,
+                                                      history=history))
             ans.run_id, ans.session_id, ans.trace_id = run_id, sid, trace_id
             _record_chat(run_id, query, ans, started, "")
             # 非流式链路无事件流：按「模型一轮 + 工具调用」补最小步骤，耗时只对模型轮可信
@@ -121,7 +122,7 @@ async def stream(query: str, scope: str, mode: str | None, skill: str | None = N
     from . import call_logs
     query, scope, mode, skill = _resolve(query, scope, mode, skill)
     started = time.monotonic()
-    run_id, sid, trace_id = _begin_run(query, scope, mode, skill, session_id)
+    run_id, sid, trace_id, history = _begin_run(query, scope, mode, skill, session_id)
     ids = {"run_id": run_id, "session_id": sid, "trace_id": trace_id}
     tool_names: list[str] = []
     source_count = 0
@@ -134,7 +135,7 @@ async def stream(query: str, scope: str, mode: str | None, skill: str | None = N
     if _real_ok():
         try:
             async for ev in langgraph_agent.stream(query, scope, mode, skill, caps,
-                                                   steps=steps):
+                                                   steps=steps, history=history):
                 _track(ev, tool_names)
                 _stamp(ev, ids)
                 if ev.get("event") == "sources":
@@ -205,20 +206,26 @@ def _stamp(ev: dict[str, Any], ids: dict[str, str]) -> None:
 # ---------- 会话与运行落库（P0）：失败只记 warning，绝不影响回答 ----------
 
 def _begin_run(query: str, scope: str, mode: str, skill: str,
-               session_id: str | None) -> tuple[str, str, str]:
-    """创建/复用会话并落运行起点；返回 (run_id, session_id, trace_id)。"""
+               session_id: str | None) -> tuple[str, str, str, list[dict]]:
+    """创建/复用会话、读取历史并落运行起点；返回 (run_id, session_id, trace_id, history)。"""
     run_id = uuid.uuid4().hex
     trace_id = run_id
+    history: list[dict] = []
     try:
         sid = session_store.ensure_session(session_id, scope=scope, skill=skill,
                                            title_hint=query)
+        # 历史必须在写入本轮用户消息之前读，否则当前问题会被重复注入
+        keep = (max(0, int(runtime_settings.get("agent_context_keep_turns") or 0))
+                if bool(runtime_settings.get("agent_context_enabled")) else 0)
+        if keep:
+            history = session_store.recent_messages(sid, limit=keep * 2)
         session_store.start_run(run_id, trace_id, sid, query=query, scope=scope,
                                 skill=skill, mode=mode)
         session_store.append_message(sid, "user", query, run_id=run_id)
     except Exception as e:  # noqa: BLE001 落库失败不影响对话
         logger.warning("会话落库失败，按临时会话继续：%s", e)
         sid = (session_id or "").strip() or uuid.uuid4().hex
-    return run_id, sid, trace_id
+    return run_id, sid, trace_id, history
 
 
 def _finish_run(session_id: str, run_id: str, *, query: str, answer: str,
