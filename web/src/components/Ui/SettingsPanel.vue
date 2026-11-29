@@ -64,6 +64,19 @@ const stylePresets: { k: StylePreset; t: string; d: string }[] = [
   { k: 'graphite', t: '石墨', d: '暖灰哑光' },
   { k: 'pearl', t: '珍珠', d: '暖白柔和' },
 ]
+// 预设卡色板：直接取 PRESETS 当前明暗的纸面/容器面/墨色，切换前即可预判（与真实渲染同源）
+const presetCards = computed(() =>
+  stylePresets.map((p) => {
+    const v = (PRESETS[p.k] || PRESETS.pearl)[ui.theme]
+    return {
+      ...p,
+      paper: v.paper,
+      // 与 app.css 的 --surface-3 同公式：纸面混 5% 墨色
+      surface: `color-mix(in srgb, ${v.paper} 95%, ${v.ink} 5%)`,
+      ink: v.ink,
+    }
+  }),
+)
 // ---- 文字颜色（仅作者设置页）----
 // 四档文字色按主题分别保存；未自定义时回落到当前预设，保证「预设切换即可整体换气质」。
 const textTiers: { k: TextTier; t: string; d: string }[] = [
@@ -545,9 +558,18 @@ function delTheme(id: string, name: string) {
       <!-- ===== 显示 ===== -->
       <template v-else-if="ui.personalTab === 'display'">
       <div class="sp-block">
+        <div class="spb-t">主题</div>
+        <div class="seg">
+          <button class="seg-btn" :class="{ active: ui.theme === 'light' }" @click="ui.setTheme('light')">浅色</button>
+          <button class="seg-btn" :class="{ active: ui.theme === 'dark' }" @click="ui.setTheme('dark')">深色</button>
+        </div>
+        <div class="set-hint">明暗决定纸面与墨色；下面的风格预设决定纸面质感，两者叠加生效。</div>
+      </div>
+
+      <div class="sp-block">
         <div class="spb-t">主题方案</div>
         <div class="set-hint" style="margin-bottom:8px">
-          把当前整套外观（主题 / 预设风格 / 强调色 / 文字色 / 圆角 / 密度 / 字号 / 主区间距 / 背景 / 四层通透度 / 玻璃 / 文字包边）存成一套方案，一键切换。
+          把当前整套外观（主题 / 预设风格 / 强调色 / 文字色 / 圆角 / 密度 / 字号 / 主区间距 / 背景 / 四层通透度 / 玻璃）存成一套方案，一键切换。
           阅读布局（列宽、博客容量、行号、侧栏组件）不在此列，切主题不会打乱你的阅读位置。
         </div>
         <div class="th-save">
@@ -592,14 +614,29 @@ function delTheme(id: string, name: string) {
 
       <div class="sp-block">
         <div class="spb-t">风格预设</div>
-        <div class="seg">
-          <button v-for="p in stylePresets" :key="p.k" class="seg-btn" :class="{ active: ui.stylePreset === p.k }"
+        <div class="preset-grid">
+          <button v-for="p in presetCards" :key="p.k" class="preset-card" :class="{ active: ui.stylePreset === p.k }"
             @click="ui.setStylePreset(p.k)">
-            <span class="seg-t">{{ p.t }}</span>
-            <small class="seg-d">{{ p.d }}</small>
+            <span class="preset-swatches" aria-hidden="true">
+              <i :style="{ background: p.paper }"></i>
+              <i :style="{ background: p.surface }"></i>
+              <i :style="{ background: p.ink }"></i>
+            </span>
+            <span class="preset-name">{{ p.t }}</span>
+            <span class="preset-desc">{{ p.d }}</span>
           </button>
         </div>
-        <div class="set-hint">控制黑白灰主色调与质感（纸面/墨色/描边/阴影）；强调色独立可调。</div>
+        <div class="set-hint">只改黑白灰与纸面质感（纸面/墨色/描边/阴影）；强调色、圆角、密度独立，不会被预设覆盖。</div>
+      </div>
+
+      <div class="sp-block">
+        <div class="spb-t">层级</div>
+        <div class="ladder">
+          <div class="ladder-row"><span class="ladder-chip" style="background:var(--surface-2)"></span><b>区域面</b><small>三栏 / 工作台外框 / 顶栏</small></div>
+          <div class="ladder-row"><span class="ladder-chip" style="background:var(--surface-3)"></span><b>容器面</b><small>卡片 / 面板 / 按钮底</small></div>
+          <div class="ladder-row"><span class="ladder-chip" style="background:var(--surface-4)"></span><b>浮层</b><small>弹窗 / 菜单 / 悬停态</small></div>
+        </div>
+        <div class="set-hint">每一档在上一档基础上抬升一点；通透度只在「图层」页调整，文字不参与透明度。完整层级与扩展规则见 docs/design/4-frontend/theme-system_v1.0.md。</div>
       </div>
 
       <!-- 文字颜色：仅作者可见（访客的调整一律临时，不提供文字色持久化入口） -->
@@ -674,6 +711,13 @@ function delTheme(id: string, name: string) {
           </button>
         </div>
         <div class="set-hint">开启后背景光斑缓慢漂移；关闭后光斑静止。完全素净请将背景风格强弱拉到 0。</div>
+      </div>
+
+      <div class="sp-block">
+        <div class="spb-t">恢复默认</div>
+        <button class="btn btn-ghost" style="align-self:flex-start;padding:6px 12px;font-size:12px"
+          @click="ui.resetAppearance()">恢复默认外观</button>
+        <div class="set-hint">回到浅色 · 珍珠纸面 · 朱砂强调的初始外观；已保存的主题方案与阅读布局不受影响。</div>
       </div>
       </template>
 

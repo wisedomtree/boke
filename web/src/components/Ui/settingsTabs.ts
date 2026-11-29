@@ -16,10 +16,10 @@ export function resolveSettingsTab(t: SettingsTab, isAuthor: boolean): SettingsT
   return !isAuthor && AUTHOR_ONLY_TABS.has(cur) ? 'personal' : cur
 }
 
-// 个性化：初始页 / 显示 / 图层（「知识库布局」第56轮已迁入博客配置 → 博客）
+// 个性化：初始页 / 主题（明暗·风格·层级·几何）/ 图层
 export const PERSONAL_TABS: readonly SubTab<PersonalTab>[] = [
   { k: 'hero', t: '初始页', ic: 'star' },
-  { k: 'display', t: '显示', ic: 'eye' },
+  { k: 'display', t: '主题', ic: 'eye' },
   { k: 'layer', t: '图层', ic: 'list' },
 ]
 

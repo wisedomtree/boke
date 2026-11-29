@@ -497,14 +497,11 @@ onBeforeUnmount(() => {
 .blog-hero{--px:0px;--py:0px;position:fixed;inset:0;z-index:60;overflow:hidden;cursor:pointer;
   user-select:none;-webkit-user-select:none}
 
-/* 需求②：文字对比度令牌——深色主题用暗色投影、浅色主题用白描边 + 冷灰投影，
-   让文字在任何衬底（含调到最透后露出的壁纸）上都能与底面拉开层次。 */
-.blog-hero.bh-dark{--hero-tshadow:0 1px 0 rgba(255,255,255,.16),0 2px 4px rgba(4,6,14,.55),0 12px 30px rgba(4,6,14,.34);--hero-glow:0 2px 10px rgba(4,6,14,.50);
-  --hero-sec:color-mix(in srgb,var(--brand) 62%,var(--ink));
-  --hero-3d:drop-shadow(0 1px 0 rgba(255,255,255,.30)) drop-shadow(0 2px 2px rgba(0,0,0,.45)) drop-shadow(0 12px 26px rgba(0,0,0,.42)) saturate(1.06)}
-.blog-hero.bh-light{--hero-tshadow:0 1px 0 rgba(255,255,255,.95),0 2px 4px rgba(26,28,44,.24),0 10px 26px rgba(26,28,44,.18);--hero-glow:0 1px 3px rgba(40,40,60,.32);
-  --hero-sec:color-mix(in srgb,var(--brand) 72%,var(--ink));
-  --hero-3d:drop-shadow(0 1px 0 rgba(255,255,255,.95)) drop-shadow(0 2px 3px rgba(26,28,44,.28)) drop-shadow(0 10px 20px rgba(26,28,44,.20)) saturate(1.06)}
+/* 第104轮：初始页文字去立体（用户要求）。
+   为什么：多层 text-shadow / drop-shadow 的「浮雕+投影」会让人一眼看出是特效层；纸本方向应让文字
+   直接印在底色上，层次只靠字号、字重、衬线与墨色。任何文字阴影令牌一律不再引入（防回流）。 */
+.blog-hero.bh-dark{--hero-sec:color-mix(in srgb,var(--brand) 62%,var(--ink))}
+.blog-hero.bh-light{--hero-sec:color-mix(in srgb,var(--brand) 72%,var(--ink))}
 
 .bh-binary{position:absolute;inset:0;width:100%;height:100%;z-index:1}
 
@@ -526,9 +523,7 @@ onBeforeUnmount(() => {
 .bh-3d{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-start;
   padding-left:clamp(56px,8vw,156px);padding-right:clamp(20px,4vw,60px);padding-top:14vh;
   transform-style:preserve-3d;will-change:transform}
-/* 有壁纸·浅色主题 → 「暗衬底 + 亮文字」方案：壁纸明暗不可预知，改用亮字 + 暗投影保证可读 */
-.blog-hero.has-wall.bh-light{--hero-tshadow:0 1px 0 rgba(255,255,255,.14),0 2px 4px rgba(4,6,14,.55),0 12px 28px rgba(4,6,14,.42);
-  --hero-3d:drop-shadow(0 1px 0 rgba(255,255,255,.18)) drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 12px 26px rgba(0,0,0,.45)) saturate(1.16)}
+/* 有壁纸·浅色主题 → 「暗衬底 + 亮文字」方案：壁纸明暗不可预知，用亮字保证可读（不再加阴影） */
 .blog-hero.has-wall.bh-light .bh-txtin{color:#F5F7FF}
 .blog-hero.has-wall.bh-light .bh-lgreet,
 .blog-hero.has-wall.bh-light .bh-type,
@@ -555,21 +550,19 @@ onBeforeUnmount(() => {
    为什么：渐变文字是最典型的 AI 生成观感，且在深/浅主题下都难保证对比度；
    改用编辑部式大字后，个性来自字体与字号关系，而不是颜色。 */
 .bh-name{color:var(--ink);font-family:var(--font-display);font-weight:700;letter-spacing:-1.5px;
-  filter:var(--hero-3d);white-space:nowrap}
+  white-space:nowrap}
 /* 浅色：极简问候（小字引导 + 大字博客名），与地球重叠；投影创造字浮于星球前的景深 */
 .bh-lname{display:block;margin:0 0 6px}
 .bh-lgreet{display:block;font-size:clamp(19px,2.6vw,28px);font-weight:700;letter-spacing:0;color:var(--hero-sec);margin-bottom:12px}
-.bh-lmain{display:block;font-size:clamp(40px,6vw,74px);font-weight:900;letter-spacing:-3px;color:var(--ink,#23232b);
-  text-shadow:0 1px 0 rgba(255,255,255,.6),0 14px 34px rgba(30,30,40,.14)}
+.bh-lmain{display:block;font-size:clamp(40px,6vw,74px);font-weight:900;letter-spacing:-3px;color:var(--ink,#23232b)}
 .blog-hero.bh-light .bh-lmain{font-size:clamp(40px,6vw,74px);letter-spacing:-1.5px;white-space:nowrap;
-  color:var(--ink);font-family:var(--font-display);font-weight:700;
-  filter:var(--hero-3d)}
+  color:var(--ink);font-family:var(--font-display);font-weight:700}
 .bh-suffix{font-style:normal;font-size:.9em;font-weight:600;letter-spacing:0;margin-left:.1em;
-  color:var(--hero-sec);text-shadow:none}
+  color:var(--hero-sec)}
 .blog-hero.bh-light .bh-suffix{color:var(--hero-sec)}
 .bh-type{font-size:clamp(17px,2.2vw,25px);font-weight:600;color:color-mix(in srgb,var(--brand-2) 16%,var(--ink,#e8ecff));line-height:1.75;min-height:1.75em;margin:30px 0 0;max-width:46ch}
 .blog-hero.bh-light .bh-type{color:color-mix(in srgb,var(--brand) 22%,var(--ink,#46464f));font-weight:600;font-size:clamp(17px,2.2vw,25px)}
-.bh-badge,.bh-greet,.bh-lgreet,.bh-type,.bh-bio,.bh-n,.bh-l{text-shadow:var(--hero-tshadow)}
+.bh-badge,.bh-greet,.bh-lgreet,.bh-type,.bh-bio,.bh-n,.bh-l{text-shadow:none}
 .bh-cursor{display:inline-block;width:2px;height:1em;background:var(--brand);vertical-align:-2px;margin-left:3px;animation:bhBlink 1.05s steps(1) infinite}
 @keyframes bhBlink{0%,44%{opacity:1}45%,100%{opacity:0}}
 .bh-deco{display:flex;align-items:center;gap:12px;margin:20px 0 0;user-select:none}

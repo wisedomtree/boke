@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from '@/components/Ui/Icon'
 import Split from '@/components/Ui/Split.vue'
-import { libraryPanels, panelDef, presetPanels } from './registry'
+import { libraryPanels, panelDef, presetPanels, sortedPanels } from './registry'
 import WorkbenchPane from './WorkbenchPane.vue'
 import { MAX_LIBRARY_WIDTH, MIN_LIBRARY_WIDTH, useWorkspace } from './useWorkspace'
 import type { PanelId, PaneState } from './types'
@@ -15,6 +15,8 @@ const ws = useWorkspace()
 const layout = ws.layout
 const library = libraryPanels()
 const presets = presetPanels()
+// 初始桌面：应用 + 预置都列出，用户先选要开的面板，而不是一进来就被塞满
+const desk = sortedPanels()
 
 const isFocus = computed(() => layout.mode === 'focus')
 
@@ -72,8 +74,28 @@ function toggleLibrary() {
 }
 
 function openFromLibrary(id: PanelId) {
+  // 单击即「打开 / 再加一个」：是否能多开由注册表 maxInstances 决定（见 useWorkspace.openPanel），
+  // 不依赖双击——双击与单击语义重叠会让用户以为左库只是单选切换。
   ws.openPanel(id)
   if (narrow.value) drawerOpen.value = false
+}
+
+function openCount(id: PanelId) {
+  return layout.panes.filter((p) => p.panelId === id).length
+}
+
+function canAdd(id: PanelId) {
+  const def = panelDef(id)
+  return !!def && openCount(id) < def.maxInstances
+}
+
+function libHint(id: PanelId) {
+  const def = panelDef(id)
+  if (!def) return ''
+  const n = openCount(id)
+  if (!n) return `打开${def.title}`
+  if (canAdd(id)) return `再开一个${def.title}（可同时打开 ${def.maxInstances} 个）`
+  return def.maxInstances > 1 ? `聚焦${def.title}（已达上限）` : `聚焦${def.title}`
 }
 
 function isPanelOpen(id: PanelId) {
@@ -211,14 +233,15 @@ function onSplitKey(index: number, e: KeyboardEvent) {
             :key="def.id"
             class="wb-lib-item"
             :class="{ 'is-open': isPanelOpen(def.id) }"
-            :title="isPanelOpen(def.id) ? `聚焦${def.title}` : `打开${def.title}`"
+            :title="libHint(def.id)"
             :aria-pressed="isPanelOpen(def.id)"
             @click="openFromLibrary(def.id)"
           >
             <span class="wb-lib-ico" aria-hidden="true"><Icon :name="def.icon" :size="14" /></span>
             <span class="wb-lib-name">{{ def.title }}</span>
+            <span v-if="openCount(def.id) > 1" class="wb-lib-count" aria-hidden="true">{{ openCount(def.id) }}</span>
             <span class="wb-lib-add" aria-hidden="true">
-              <Icon :name="isPanelOpen(def.id) ? 'check' : 'plus'" :size="12" />
+              <Icon :name="canAdd(def.id) ? 'plus' : 'check'" :size="12" />
             </span>
           </button>
         </div>
@@ -230,7 +253,7 @@ function onSplitKey(index: number, e: KeyboardEvent) {
           :key="def.id"
           class="wb-rail-btn"
           :class="{ 'is-open': isPanelOpen(def.id) }"
-          :title="def.title"
+          :title="libHint(def.id)"
           @click="openFromLibrary(def.id)"
         >
           <Icon :name="def.icon" :size="16" />
@@ -275,6 +298,15 @@ function onSplitKey(index: number, e: KeyboardEvent) {
           </button>
           <span class="wb-bar-sep"></span>
           <button
+            v-if="layout.panes.length"
+            class="wb-icon-btn"
+            title="回到桌面（关闭全部面板）"
+            aria-label="回到桌面"
+            @click="ws.clearPanels()"
+          >
+            <Icon name="grid" :size="14" />
+          </button>
+          <button
             class="wb-icon-btn"
             :title="isFocus ? '退出专注' : '专注当前'"
             :aria-label="isFocus ? '退出专注' : '专注当前'"
@@ -296,7 +328,7 @@ function onSplitKey(index: number, e: KeyboardEvent) {
             </button>
           </div>
 
-          <div ref="panesEl" class="wb-panes">
+          <div ref="panesEl" v-if="layout.panes.length" class="wb-panes">
             <template v-for="(pane, i) in layout.panes" :key="pane.paneId">
               <div
                 v-show="paneVisible(pane)"
@@ -308,7 +340,7 @@ function onSplitKey(index: number, e: KeyboardEvent) {
                   :pane="pane"
                   :active="pane.paneId === layout.activePaneId"
                   :visible="paneVisible(pane)"
-                  :can-close="layout.panes.length > 1"
+                  :can-close="true"
                   :can-drag="isApp(pane)"
                   :workspace="ws"
                   @focus="ws.focusPanel(pane.paneId)"
@@ -328,6 +360,28 @@ function onSplitKey(index: number, e: KeyboardEvent) {
               ></div>
             </template>
           </div>
+
+          <!-- 初始桌面：没有面板时展示可选面板卡片（应用 + 预置），单击即添加 -->
+          <div v-else class="wb-desktop">
+            <header class="wb-desk-head">
+              <h3 class="wb-desk-title">从一块面板开始</h3>
+              <p class="wb-desk-sub">单击卡片或左侧面板库即可添加；同一面板可开多份并排使用。</p>
+            </header>
+            <div class="wb-desk-grid">
+              <button
+                v-for="def in desk"
+                :key="def.id"
+                class="wb-desk-card"
+                :title="`添加${def.title}`"
+                @click="ws.openPanel(def.id)"
+              >
+                <span class="wb-desk-ico" aria-hidden="true"><Icon :name="def.icon" :size="16" /></span>
+                <span class="wb-desk-name">{{ def.title }}</span>
+                <span class="wb-desk-desc">{{ def.desc }}</span>
+                <span class="wb-desk-add" aria-hidden="true"><Icon name="plus" :size="12" />添加</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </main>
@@ -337,13 +391,13 @@ function onSplitKey(index: number, e: KeyboardEvent) {
 <style scoped>
 /* ===== 页级骨架：严格镜像展示页（.bv-sc / .sc-side / .sc-frame） ===== */
 .wb-root{position:relative;display:flex;align-items:stretch;width:100%;min-width:0}
-.wb-side{flex-shrink:0;width:236px;min-height:0;background:color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);border:1px solid var(--line);border-radius:var(--r-wid);box-shadow:var(--sh-card);padding:14px 12px;display:flex;flex-direction:column;gap:8px;
+.wb-side{flex-shrink:0;width:236px;min-height:0;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-wid);box-shadow:var(--sh-card);padding:14px 12px;display:flex;flex-direction:column;gap:8px;
   transition:transform var(--dur-page) var(--ease-soft),opacity var(--dur-page) ease}
 .wb-side.is-rail{width:46px;padding:6px 4px;align-items:center;gap:5px}
 .wb-side.is-drawer{position:absolute;left:0;top:0;bottom:0;width:min(300px,86%);padding:14px 12px;z-index:22;background:var(--surface-4);box-shadow:0 10px 30px rgba(0,0,0,.24)}
 .wb-mask{position:absolute;inset:0;background:rgba(0,0,0,.34);z-index:21}
 
-.wb-frame{flex:1;min-width:0;position:relative;background:color-mix(in srgb,var(--glass-bg) calc(var(--surf-a,1) * 100%),transparent);border:1px solid var(--line);border-radius:var(--r-wid);box-shadow:var(--sh-card);overflow:hidden;padding:8px;height:calc(100vh - var(--tb-h,58px) - 16px * var(--mgap,1) - 16px);min-height:420px;display:flex}
+.wb-frame{flex:1;min-width:0;position:relative;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-wid);box-shadow:var(--sh-card);overflow:hidden;padding:8px;height:calc(100vh - var(--tb-h,58px) - 16px * var(--mgap,1) - 16px);min-height:420px;display:flex}
 .wb-frame .mid-body{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 
 /* ===== 左栏内部（面板库） =====
@@ -363,6 +417,9 @@ function onSplitKey(index: number, e: KeyboardEvent) {
 .wb-lib-item:hover .wb-lib-ico{color:var(--ink)}
 .wb-lib-item.is-open .wb-lib-ico{color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface-3));border-color:color-mix(in srgb,var(--accent) 26%,var(--line))}
 .wb-lib-name{flex:1;min-width:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 多开计数：同一面板已开多份时显示份数，替代「单选」的暗示 */
+.wb-lib-count{flex:0 0 auto;min-width:16px;height:16px;padding:0 4px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line))}
 /* 打开引导：未打开时 +，已打开时 ✓；默认低对比，悬停/激活才显现 */
 .wb-lib-add{flex:0 0 auto;width:18px;height:18px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-3);opacity:.45;transition:opacity var(--dur-fast),background var(--dur-fast),color var(--dur-fast)}
 .wb-lib-item:hover .wb-lib-add{opacity:1;background:var(--surface-3)}
@@ -390,6 +447,25 @@ function onSplitKey(index: number, e: KeyboardEvent) {
 .wb-split::before{content:'';width:1px;height:100%;background:var(--line);transition:background .15s ease,width .15s ease}
 .wb-split:hover::before,.wb-split:focus-visible::before{width:2px;background:var(--accent,#3B82F6)}
 .wb-root.is-dragging .wb-split::before{width:2px;background:var(--accent,#3B82F6)}
+
+/* ===== 初始桌面：没有面板时的卡片页 =====
+   层级：frame（surface-2）→ 卡片（surface-3）→ 悬停（surface-4），与全站面料阶梯一致；
+   不使用渐变/彩色光晕，强调只落在「+ 添加」和图标瓦片上。 */
+.wb-desktop{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:center;padding:24px clamp(14px,4vw,48px)}
+.wb-desk-head{max-width:640px;margin:0 auto 18px;text-align:center}
+.wb-desk-title{font-size:clamp(18px,2.2vw,24px);letter-spacing:-.02em;color:var(--ink);margin:0 0 6px}
+.wb-desk-sub{font-size:12.5px;color:var(--ink-3);margin:0;line-height:1.7}
+.wb-desk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:10px;width:100%;max-width:860px;margin:0 auto}
+.wb-desk-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:14px;min-height:132px;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-3);color:var(--ink);cursor:pointer;
+  transition:border-color var(--dur-fast),background var(--dur-fast),transform var(--dur-fast)}
+.wb-desk-card:hover{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--surface-4);transform:translateY(-1px)}
+.wb-desk-ico{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--accent);margin-bottom:2px;
+  background:color-mix(in srgb,var(--accent) 8%,var(--surface-3));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line))}
+.wb-desk-name{font-size:13px;font-weight:700}
+.wb-desk-desc{font-size:11.5px;color:var(--ink-3);line-height:1.6}
+.wb-desk-add{display:inline-flex;align-items:center;gap:4px;margin-top:auto;padding-top:8px;font-size:11px;color:var(--accent);opacity:.85}
+.wb-desk-card:hover .wb-desk-add{opacity:1}
 
 /* ===== 与展示页严格镜像的进出动画（方向类挂在 BlogView 的 .bv-content 上） =====
    展示 ↔ 工作台共用同一方向（fwd）：旧左区向左滑出、新左区错半拍滑入；

@@ -316,8 +316,8 @@ function normalizeSnapshot(raw: unknown): ThemeSnapshot | null {
     bgImage: typeof r.bgImage === 'string' ? r.bgImage : '',
     bgImageOpacity: num(r.bgImageOpacity, 0, 100, 70),
     bgBlur: num(r.bgBlur, 0, 40, 12),
-    l2Opacity: num(r.l2Opacity, 0, 100, 96),
-    l2Tint: num(r.l2Tint, 0, 30, 8),
+    l2Opacity: num(r.l2Opacity, 0, 100, 100),
+    l2Tint: num(r.l2Tint, 0, 30, 5),
     l3Opacity: num(r.l3Opacity, 0, 100, 100),
     l4Opacity: num(r.l4Opacity, 0, 100, 100),
     glass: {
@@ -384,9 +384,9 @@ export const useUiStore = defineStore('ui', {
     // 图层1=背景（壁纸/底色，bgImage/bgImageOpacity/bgBlur）；图层2=区域面（顶栏/三栏/博客卡片，l2Opacity/l2Tint）；
     // 图层3=容器面（区域内的卡片/区块/按钮底色，l3Opacity）；图层4=浮层（弹窗/菜单/歌单浮层，l4Opacity）。
     // 铁律：文字永不参与透明度，通透度只作用于背景/描边。
-    l2Opacity: 96,
-    // 图层2 淡色相：0~30，内容面背景混入很淡的品牌色，区分白色之间
-    l2Tint: 8,
+    l2Opacity: 100,
+    // 图层2 淡色相：0~30，内容面背景混入很淡的品牌色，区分白色之间（第104轮默认 8→5，减少偏色）
+    l2Tint: 5,
     // 图层3（容器面）通透度：0~100，默认 100
     l3Opacity: 100,
     // 图层4（浮层）通透度：0~100，默认 100（浮层保持不透明，保证内容可读）
@@ -583,6 +583,11 @@ export const useUiStore = defineStore('ui', {
       this.theme = this.theme === 'dark' ? 'light' : 'dark'
       this.persist()
     },
+    /** 显式指定明暗：设置中心的主题分段用（避免只能靠 toggle 推断当前值） */
+    setTheme(t: Theme) {
+      this.theme = t
+      this.persist()
+    },
     setFs(f: Fs) {
       this.fs = f
       this.persist()
@@ -615,6 +620,34 @@ export const useUiStore = defineStore('ui', {
     },
     setStylePreset(p: StylePreset) {
       this.stylePreset = p
+      this.persist()
+    },
+    /**
+     * 恢复默认外观（第104轮）：只重置「主题层」字段，不动阅读布局（列宽/容量/行号/侧栏组件）
+     * 与已保存的主题方案。默认口径与 state 初值保持一致（浅色 · pearl · 朱砂 · 标准几何）。
+     */
+    resetAppearance() {
+      this.theme = 'light'
+      this.stylePreset = 'pearl'
+      this.accent = 'vermilion'
+      this.accentCustom = '#B23A2E'
+      this.textColors = defaultTextColors()
+      this.radius = 'md'
+      this.density = 'comfy'
+      this.fs = 'md'
+      this.pad = 100
+      this.mainGap = 1
+      this.bgStrength = 55
+      this.bgEffect = 'on'
+      this.l2Opacity = 100
+      this.l2Tint = 5
+      this.l3Opacity = 100
+      this.l4Opacity = 100
+      this.fx = {
+        ...this.fx,
+        l2GlassEnabled: false, l3GlassEnabled: false, l4GlassEnabled: false,
+        l2GlassBlur: 11, l2GlassSheen: 0.5,
+      }
       this.persist()
     },
     // ---- 文字颜色（作者层）----

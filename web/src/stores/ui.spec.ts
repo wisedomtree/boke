@@ -136,7 +136,7 @@ describe('ui store 主题方案（第51轮）', () => {
     expect(ui.accent).toBe('vermilion')
     expect(ui.radius).toBe('lg')
     expect(ui.bgStrength).toBe(20)
-    expect(ui.l2Opacity).toBe(96)
+    expect(ui.l2Opacity).toBe(100)
     // 列宽不属于「外观快照」：切主题不得打乱阅读布局
     expect(ui.cols.bl).toBe(240)
   })

@@ -33,20 +33,19 @@ function isPreset(id: PanelId): boolean {
   return panelDef(id)?.kind === 'preset'
 }
 
-/** 默认布局：趋势（应用）+ 对话（预置，固定最右列）；窄屏面板库收起 */
+/**
+ * 默认布局：空桌面（第104轮）。
+ * 为什么不再预置「趋势 + 对话」：预置面板会让用户误以为左侧库是「单选切换」而非「添加面板」；
+ * 空桌面 + 面板卡片把「选什么、开几个」交还给用户。已保存过布局的用户仍读自己的布局。
+ */
 export function defaultLayout(width = viewportWidth()): WorkbenchLayout {
-  const panes = (['trending', 'chat'] as const).map<PaneState>((id) => ({
-    paneId: `${id}-1`,
-    panelId: id,
-    flex: panelDef(id)?.defaultFlex ?? 0.5,
-  }))
   return {
     version: LAYOUT_VERSION,
     mode: 'split',
     libraryOpen: width >= NARROW_BREAKPOINT,
     libraryWidth: DEFAULT_LIBRARY_WIDTH,
-    panes,
-    activePaneId: panes[0].paneId,
+    panes: [],
+    activePaneId: '',
   }
 }
 
@@ -83,7 +82,8 @@ export function parseLayout(raw: unknown): WorkbenchLayout | null {
   const o = raw as Record<string, unknown>
   if (o.version !== LAYOUT_VERSION) return null
   if (o.mode !== 'split' && o.mode !== 'focus') return null
-  if (!Array.isArray(o.panes) || o.panes.length < 1 || o.panes.length > MAX_PANES) return null
+  // 0 槽是合法状态：工作台「初始桌面」不放任何面板（见 defaultLayout）
+  if (!Array.isArray(o.panes) || o.panes.length > MAX_PANES) return null
 
   const apps: PaneState[] = []
   let preset: PaneState | null = null
@@ -122,11 +122,12 @@ export function parseLayout(raw: unknown): WorkbenchLayout | null {
   }
 
   const panes = preset ? [...apps, preset] : apps
-  if (!panes.length) return null
   const activePaneId =
-    typeof o.activePaneId === 'string' && panes.some((p) => p.paneId === o.activePaneId)
-      ? o.activePaneId
-      : panes[0].paneId
+    panes.length === 0
+      ? ''
+      : typeof o.activePaneId === 'string' && panes.some((p) => p.paneId === o.activePaneId)
+        ? o.activePaneId
+        : panes[0].paneId
 
   return {
     version: LAYOUT_VERSION,
@@ -167,6 +168,8 @@ export interface WorkbenchWorkspace extends WorkspaceApi {
   layout: WorkbenchLayout
   openPanel(id: PanelId, params?: PanelParams): void
   closePanel(paneId: string): void
+  /** 回到初始桌面（关闭全部槽位，保留左栏偏好） */
+  clearPanels(): void
   focusPanel(paneId: string): void
   /** 顶栏预置按钮：点已激活的预置 → 关闭；点其他预置 → 切换最右列内容 */
   togglePreset(id: PanelId): void
@@ -285,17 +288,15 @@ export function useWorkspace(): WorkbenchWorkspace {
       return
     }
 
-    // 同类型多实例已满（网页面板）：替换最早打开的实例，槽位总数不变
+    // 同类型多实例已满（网页面板）：不销毁已有内容，聚焦最近使用的实例并按需更新参数。
+    // 为什么不再「替换最早实例」：左侧库单击本意是「再加一个」，静默覆盖已读内容会丢上下文；
+    // 满额时退化为聚焦，用户可先关掉一个再开。
     if (same.length >= def.maxInstances) {
-      const oldest = same[0]
-      const oldId = oldest.paneId
-      focusStamp.delete(oldId)
-      oldest.paneId = nextPaneId(
-        layout.panes.filter((p) => p !== oldest),
-        id,
+      const target = same.reduce((best, p) =>
+        (focusStamp.get(p.paneId) ?? 0) >= (focusStamp.get(best.paneId) ?? 0) ? p : best,
       )
-      oldest.params = params
-      focusPane(oldest.paneId)
+      if (params !== undefined) target.params = params
+      focusPane(target.paneId)
       return
     }
 
@@ -338,17 +339,31 @@ export function useWorkspace(): WorkbenchWorkspace {
   }
 
   function closePanel(paneId: string) {
-    // 至少保留一个面板：关闭最后一个是无操作（UI 侧也会禁用按钮）
-    if (layout.panes.length <= 1) return
     const idx = layout.panes.findIndex((p) => p.paneId === paneId)
     if (idx < 0) return
     layout.panes.splice(idx, 1)
     bus.dispose(paneId)
     focusStamp.delete(paneId)
+    // 允许关到 0：空布局 = 初始桌面（卡片页），不再强制留一个面板
+    if (!layout.panes.length) {
+      layout.activePaneId = ''
+      return
+    }
     if (layout.activePaneId === paneId) {
       const next = layout.panes[Math.min(idx, layout.panes.length - 1)]
       layout.activePaneId = next.paneId
     }
+  }
+
+  /** 回到初始桌面：关闭全部槽位，但保留面板库宽度/开合等布局偏好 */
+  function clearPanels() {
+    for (const p of layout.panes) {
+      bus.dispose(p.paneId)
+      focusStamp.delete(p.paneId)
+    }
+    layout.panes.splice(0, layout.panes.length)
+    layout.activePaneId = ''
+    layout.mode = 'split'
   }
 
   function sendContext(to: PanelId, ctx: WorkbenchContext) {
@@ -421,6 +436,7 @@ export function useWorkspace(): WorkbenchWorkspace {
     layout,
     openPanel,
     closePanel,
+    clearPanels,
     focusPanel: focusPane,
     togglePreset,
     sendContext,

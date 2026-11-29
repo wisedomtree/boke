@@ -20,17 +20,16 @@
      内容面基底 = paper 混入很淡的品牌色相（--l2-tint 0~0.3，App.vue 下发）。
      图层2（内容面 + 顶栏）通透度 --l2-a/--surf-a/--tb-a；图层3（浮层/弹窗）--l3-a。 */
   --glass-bg:color-mix(in srgb,var(--paper) calc(100% - var(--l2-tint,0) * 100%),var(--brand) calc(var(--l2-tint,0) * 100%));
-  /* 语义面料（第50轮统一）：组件只写 background:var(--surface-N)，图层 alpha 仅在这三个变量里换算。
-     铁律（用户需求 2/7）：alpha / opacity 不得进入 color、文字变量（--ink*）或容器整体 opacity——
-     否则文字会随面一起变淡。调「图层 N 通透度」只应看到底色渐隐，文字的深浅由「文字颜色」单独控制。
-     豁免（经确认，保持实底）：
-       ① 取色/滑杆圆钮（.set-range 的 thumb）——它是控件本体，半透明会失去「可按」的物理感；
-       ② 头像占位（.w-ava .face）——用户上传图会覆盖它，半透明会露底；
-       ③ Vditor/Milkdown 编辑器内面——长文本编辑区，实底保证输入对比度（作者专用）；
-       ④ 图标/徽标/渐变高光等装饰元素（无信息承载，不参与通透度）。 */
+  /* 语义面料（第50轮统一，第104轮补层级）：组件只写 background:var(--surface-N)。
+     层级 = 区域面（2）→ 容器面（3）→ 浮层（4），每一档在上一档基础上混入少量 --ink：
+     浅色下逐档压深、深色下逐档提亮（同一套公式，不需要为明暗各写一份）。
+     为什么不再只靠 alpha 区分：旧实现 2/3/4 都是 96%~100% 的同一纸色，面板与面板之间看不出层次。
+     铁律：alpha 只进底色/描边/阴影，绝不进文字变量（--ink*）。 */
   --surface-2:color-mix(in srgb,var(--glass-bg) calc(var(--l2-a,1) * 100%),transparent);
-  --surface-3:color-mix(in srgb,var(--glass-bg) calc(var(--l3-a,1) * 100%),transparent);
-  --surface-4:color-mix(in srgb,var(--glass-bg) calc(var(--l4-a,1) * 100%),transparent);
+  --surface-3:color-mix(in srgb,color-mix(in srgb,var(--glass-bg) 95%,var(--ink) 5%) calc(var(--l3-a,1) * 100%),transparent);
+  --surface-4:color-mix(in srgb,color-mix(in srgb,var(--glass-bg) 90%,var(--ink) 10%) calc(var(--l4-a,1) * 100%),transparent);
+  /* 面板级描边：比 --line（分隔线）更实，用来让相邻面板在同色纸面上仍有边界 */
+  --line-2:color-mix(in srgb,var(--ink) 16%,transparent);
   --glass-sheen:none;
   --glass-filter:none;
   --glass-edge:var(--line);
@@ -99,7 +98,7 @@ html[data-scroll]{scrollbar-color:rgba(60,60,90,.32) transparent}
 
 /* 访客深色主题 */
 :root[data-theme=dark]{--ink:#EBEDF5;--ink-2:#A9ACC6;--ink-3:#7A7C98;--ink-4:#53566e;--line:rgba(200,206,255,.11);--paper:#1D202E;--paper-sheen:rgba(29,32,46,.86);--sh-card:0 1px 2px rgba(0,0,0,.3),0 16px 40px -18px rgba(0,0,0,.5);color-scheme:dark}
-:root[data-theme=dark] body{background:#0E1017}
+:root[data-theme=dark] body{background:var(--app-bg,#0E1017)}
 /* 深色主题：项目卡更暗的单色基底 + 更明显的强调辉光 */
 :root[data-theme=dark]{
   --pj-bg:#22263c;
@@ -219,7 +218,25 @@ html[data-scroll]{scrollbar-color:rgba(60,60,90,.32) transparent}
 .seg{display:flex;gap:3px;background:rgba(30,32,50,.05);padding:3px;border-radius:10px;border:1px solid rgba(30,32,50,.05)}
 .seg-btn{flex:1;height:31px;border-radius:8px;font-size:12px;font-weight:600;color:var(--ink-2);transition:all var(--dur-fast);white-space:nowrap}
 .seg-btn:hover{color:var(--ink)}
-.seg-btn.active{background:var(--surface-3);color:var(--brand);box-shadow:0 1px 5px rgba(31,35,60,.12)}
+.seg-btn.active{background:var(--surface-4);color:color-mix(in srgb,var(--brand) 70%,var(--ink));box-shadow:0 1px 5px rgba(31,35,60,.12)}
+/* 风格预设：色板 + 名称 + 一句定位。色板直接取 PRESETS 的纸面/容器面/墨色，
+   切换前就能预判效果（第104轮：让「风格切换」可见，而不是只有文字档位）。 */
+.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.preset-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;
+  padding:10px 11px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);
+  color:var(--ink-2);transition:border-color var(--dur-fast),background var(--dur-fast),color var(--dur-fast)}
+.preset-card:hover{background:var(--surface-3);color:var(--ink)}
+.preset-card.active{border-color:color-mix(in srgb,var(--brand) 40%,var(--line));background:var(--surface-3);color:var(--ink)}
+.preset-swatches{display:inline-flex;gap:4px;margin-bottom:3px}
+.preset-swatches i{display:block;width:16px;height:16px;border-radius:5px;border:1px solid color-mix(in srgb,var(--ink) 22%,transparent)}
+.preset-name{font-size:12px;font-weight:700}
+.preset-desc{font-size:10.5px;color:var(--ink-3);line-height:1.4}
+/* 层级示意：区域面 / 容器面 / 浮层三档并排，让「为什么面板看着一样」有可自查的标尺 */
+.ladder{display:flex;flex-direction:column;gap:6px}
+.ladder-row{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--ink-3)}
+.ladder-chip{flex:0 0 auto;width:30px;height:22px;border-radius:6px;border:1px solid var(--line)}
+.ladder-row b{font-size:11.5px;color:var(--ink-2);font-weight:700;min-width:48px}
+.ladder-row small{font-size:10.5px;color:var(--ink-3)}
 .switch{width:40px;height:22px;border-radius:99px;background:rgba(30,32,50,.16);position:relative;transition:background var(--dur-fast);flex-shrink:0;cursor:pointer}
 .switch i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left var(--dur-fast)}
 .switch.on{background:var(--brand)}

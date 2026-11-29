@@ -8,7 +8,7 @@
 
 | 文档 | 类型 | 摘要 | 何时细读 | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
-| 01-功能设计.md | 功能 | 本地优先个人知识博客：前台公开博客（Hero 初始页 / 博客首页 / 三栏 widget）+ 后台知识库（记录 / 收集 / LLM Wiki / 设置）。MD 为事实源、SQLite(`boke.db`) 为可重建派生索引；混合检索 + RAG + LangGraph Agent。含六大子系统（可替换 RAG 管线 / widget 组件系统 / Agent 三层 / 评测闭环 / 博客个性化 / 互动与统计）、动态域（ADR-34/35，P0–P5 已落地）、音乐视觉特效（ADR-36–43 已落地）、收集双产物（ADR-60）、评测基线 + 记忆 v1（ADR-61）、知识库 UI 规格（ADR-51–59）、侧栏详情态（ADR-62–66）、工作台与目录级导出（ADR-69/70）、Agent 运维层（ADR-78/79，M1–M5 已实施）、开放 API（ADR-98，只读）、纸本化视觉（ADR-100：朱砂 + 暖白纸面 + 标题衬线） | 改功能行为、改交互规格、确认「这个功能到底怎么定义的」 | 现行 |
+| 01-功能设计.md | 功能 | 本地优先个人知识博客：前台公开博客（Hero 初始页 / 博客首页 / 三栏 widget）+ 后台知识库（记录 / 收集 / LLM Wiki / 设置）。MD 为事实源、SQLite(`boke.db`) 为可重建派生索引；混合检索 + RAG + LangGraph Agent。含六大子系统（可替换 RAG 管线 / widget 组件系统 / Agent 三层 / 评测闭环 / 博客个性化 / 互动与统计）、动态域（ADR-34/35，P0–P5 已落地）、音乐视觉特效（ADR-36–43 已落地）、收集双产物（ADR-60）、评测基线 + 记忆 v1（ADR-61）、知识库 UI 规格（ADR-51–59）、侧栏详情态（ADR-62–66）、工作台与目录级导出（ADR-69/70）、Agent 运维层（ADR-78/79，M1–M5 已实施）、开放 API（ADR-98，只读）、纸本化视觉（ADR-100：朱砂 + 暖白纸面 + 标题衬线）、主题系统 v1.0（ADR-101：五层模型 + surface 阶梯 + 设置主题页） | 改功能行为、改交互规格、确认「这个功能到底怎么定义的」 | 现行 |
 | 02-代码结构.md | 结构 | 前端 `web/`：api / blog / components（ai·对话内核 / composables·fx / widgets / kb / Ui）/ kb / router / stores / styles / theme / utils / views；后端 `server/`：ai（含 `activity_log` / `maintenance`）/ cli / db（含 `api_keys`）/ knowledge / models / routers（含 `open_api.py`）；`deploy/` 生产部署。关键入口：`theme/appearance.ts`（外观令牌唯一计算，含印刷色板与 `--accent=--brand`）、`components/Ui/Icon.ts`（全站线性图标注册表，工作台面板 icon 只取此表）、`composables/useMidMorph.ts`、`components/ai/useAiChat.ts`（对话共享内核）、`app/open_api.py`（开放 API 凭据与门禁）、`routers/admin.py` + `db/table_registry.py`（数据后台）、`knowledge/workbench_service.py`、`memory_service.py`、`office_preview.py`、`fs_folders.py`、`evaluator/` | 定位模块、判断新文件归属、改动跨层链路 | 现行 |
 | 03-决策记录.md | 决策 | 100 条 ADR 摘要表（编号 / 主题 / 一句话结论 / 轮次 / 状态）+ 现行硬约束 44 条。新增决策加在表格顶部；推翻旧决策只改「状态」列、不删旧行；正文背景与验收数据见 `docs/process/work-log.md`，代码注释为最终事实源 | 动手前查「这件事以前定过吗」、判断是否与历史决策冲突 | 现行 |
 
@@ -16,9 +16,9 @@
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第104轮 | ADR-101 | **工作台桌面化 + Hero 去立体 + 主题系统重做**：工作台默认 0 槽初始桌面（面板卡片单击即开），左库单击=打开/再加一个，可关到 0 并「回到桌面」；Hero 删除全部文字阴影/立体滤镜，只留纯色墨字 + 衬线；`--surface-2/3/4` 改为纸面混 5%/10% ink 形成可见层级并加 `--line-2` 面板描边，默认 `l2Opacity=100/l2Tint=5`，深色 body 跟随 `--app-bg`；设置「主题」补明暗分段、预设色板卡、层级示意、恢复默认外观；新增 `theme-system_v1.0.md`；vitest 85 / vue-tsc / build 通过 |
 | 第103轮 | ADR-100 | **纸本化视觉改版 + 工作台重做**：默认朱砂 #B23A2E + 印刷色板（旧色键迁移），背景只留墨色晕、默认 pearl 暖白纸面，标题衬线；全站彩色渐变/旧紫蓝改纯色或 `color-mix(--brand)`；`--accent=--brand` 修复工作台兜底蓝；工作台 panel icon 改 `IconName` 线性图标（去 emoji）+ 图标瓦片/骨架/图标化失败态；实测 body #F1F0EB、选中 #B23A2E、无报错；vitest 84 / vue-tsc / build 通过 |
-| 第102轮 | ADR-99 | **IM 出站推送 + CI 门禁 + 沙箱实例 + LCP 实测**：`app/notify.py` 单向推飞书/企微通用 Webhook（stdlib、8s、日志只打 host），设置中心可启停/测试，简报落盘后推 Top3；`eval/set.json` 用 `relevant_titles` 锚定 seed 标题，CI 临时数据根跑 `init→seed→eval-gate` 对比仓库基线（recall@5=0.8）；`scripts/sandbox.ps1` 独立数据根/端口 + `/api/health.sandbox`（仅数据隔离）；Lighthouse 桌面 LCP 1.1s、移动模拟 6.0s（4MB 头像与编辑器预取，后续优化）；pytest 305 / vitest 84 / vue-tsc / build 全绿 |
-| 第101轮 | ADR-98 | **开放 API（只读）**：`api_keys` 表存 sha256 + `bk_` 前缀，明文只在创建时回显一次，撤销置 `revoked_at`；`/api/open/keys` 作者管理，`/api/open/v1/{health,search,documents/{id}}` 凭 Key 只读公开内容，按 Key 限流 60/分钟；总开关默认关闭（关闭时一律 401）；`unified_search(public_only=True)` 排序前过滤私域并跳过 LLMwiki；pytest 297 / vitest 84 / vue-tsc / build 全绿 |
+| 第102轮 | ADR-99 | **IM 出站推送 + CI 门禁 + 沙箱实例 + LCP 实测**：`app/notify.py` 单向推飞书/企微通用 Webhook（stdlib、8s、日志只打 host），设置中心可启停/测试，简报落盘后推 Top3；`eval/set.json` 用 `relevant_titles` 锚定 seed 标题，CI 临时数据根跑 `init→seed→eval-gate` 对比仓库基线（recall@5=0.8）；`scripts/sandbox.ps1` 独立数据根/端口 + `/api/health.sandbox`（仅数据隔离）；Lighthouse 桌面 LCP 1.1s、移动模拟 6.0s；pytest 305 / vitest 84 / vue-tsc / build 全绿 |
 
 > 更早轮次只保留在 `03-决策记录.md`（ADR 表）与 `docs/process/work-log.md`，本表固定为最近 3 轮。
 
@@ -37,11 +37,12 @@
 - 跨系统理解框架：[project-comprehension-framework_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/2-architecture/project-comprehension-framework_v1.0.md)（知识库 / AI / 工作台 / 组件 / 个性化 + 设置横切；**§1.1 是目录结构地图，按职责找文件夹 / 新文件归属 / 生成物清单**；先读这份再定位模块）
 - Agent 总架构：[agent-system-architecture_v2.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/5-backend/agent-system-architecture_v2.0.md)（V2.2：七层 + 感知/决策/执行/记忆/学习；P0 已实施；P1 最小闭环已实施——上下文组装 / 只读工具单飞 / 评测门禁，Planner 与检查点暂缓）
 - 动效与间距规范：[motion-design.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/motion-design.md)（v2.0：两大曲线 + 四档时长 + 全量动画清单 + 三栏进入分工 + `.mid-face` / `.mid-body` 铁律 + 自查清单）
+- 主题系统：[theme-system_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/theme-system_v1.0.md)（v1.0：五层模型 / 变量清单 / surface 层级公式 / 新增预设与强调色步骤 / 防回流规则）
 - 设置面板与导航：[SettingsNav.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsNav.vue) → 子页签唯一来源 [settingsTabs.ts](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/settingsTabs.ts) + 顶栏 [SettingsTopBar.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsTopBar.vue)
 - 数据后台：[admin.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/admin.py) + [table_registry.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/table_registry.py)（新增可管表只改注册表）+ [SettingsAdmin.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsAdmin.vue)
 - 部署与性能：[deployment-and-performance-roadmap_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/deployment-and-performance-roadmap_v1.0.md)、[stage-20261123-p0-launch-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-launch-plan.md)（P0 施工口径）、[stage-20261123-p0-acceptance.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-acceptance.md)（P0 验收）、[stage-20261123-p1-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p1-plan.md)（P1 计划与实施）、[stage-20261123-p2-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p2-plan.md)（P2 计划 v1.2：P2-1～P2-7 已实施，P2-7 仅阶段 A）
 - 知识库设计：[knowledge-base-design_v1.1.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/knowledge-base-design_v1.1.md)（定位 / 信息架构 / 三条流水线 / Agent 能力矩阵 / P0–P2 路线）
-- 验收口径：[acceptance-checklist_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/acceptance-checklist_v1.0.md)（v1.13：A–E 五组，E 为 Agent 运维 15 项 + 沙箱/IM；当前基线 pytest 305 / vitest 84）
+- 验收口径：[acceptance-checklist_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/acceptance-checklist_v1.0.md)（v1.13：A–E 五组，E 为 Agent 运维 15 项 + 沙箱/IM；当前基线 pytest 305 / vitest 85）
 
 ## 未纳入记忆（不编造）
 

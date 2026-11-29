@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.wb-pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface-3);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+.wb-pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface-3);border:1px solid var(--line-2,var(--line));border-radius:var(--r-sm);overflow:hidden}
 .wb-pane.is-active{border-color:color-mix(in srgb,var(--accent) 42%,var(--line))}
 .wb-pane.is-drop{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent) inset}
 .wb-pane-head{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 8px;min-height:34px;border-bottom:1px solid var(--line);flex-wrap:nowrap;min-width:0}
