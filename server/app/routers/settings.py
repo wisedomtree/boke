@@ -76,6 +76,10 @@ class InfraSettings(BaseModel):
     eval_dashboard: bool = Field(default=True, description="健康度/检索看板开关")
     # 开放 API（只读，ADR-98）：默认关闭，Key 在设置中心手动创建
     open_api_enabled: bool = Field(default=False, description="开放 API 总开关（关闭时 v1 接口一律 401）")
+    # IM 出站推送（ADR-99）：单向消息，默认关闭
+    notify_enabled: bool = Field(default=False, description="IM 通知总开关（简报等出站推送）")
+    notify_webhook: str = Field(default="", description="飞书/企业微信/通用 Webhook 地址")
+    notify_channel: str = Field(default="auto", description="auto|feishu|wecom|generic")
 
 
 @router.get("/kb")
@@ -173,18 +177,45 @@ def put_llm_settings(body: LlmKeysSettings, _author=Depends(require_author)) -> 
 def put_infra_settings(body: InfraSettings, _author=Depends(require_author)) -> dict:
     if body.vector_backend not in VECTOR_BACKENDS:
         raise HTTPException(status_code=400, detail="vector_backend 必须是 bruteforce/sqlite_vec")
+    from ..notify import CHANNELS
+    if body.notify_channel not in CHANNELS:
+        raise HTTPException(status_code=400, detail="notify_channel 必须是 auto/feishu/wecom/generic")
     was_enabled = bool(runtime_settings.get("git_enabled"))
     runtime_settings.set_many({
         name: getattr(body, name)
         for name in ("vector_backend", "rebuild_on_startup", "rebuild_batch", "embed_batch_size",
                      "git_enabled", "git_auto_commit", "git_ignore",
-                     "eval_set_path", "eval_dashboard", "open_api_enabled")
+                     "eval_set_path", "eval_dashboard", "open_api_enabled",
+                     "notify_enabled", "notify_webhook", "notify_channel")
     })
     # 启用 git 时立即物化仓库并写入 .gitignore（含用户 git_ignore 规则）
     if body.git_enabled and not was_enabled:
         from ..knowledge import git_service
         git_service.ensure_repo()
     return runtime_settings.all()
+
+
+class NotifyTestBody(BaseModel):
+    text: str = Field(default="", max_length=500, description="自定义测试文案（可空）")
+
+
+@router.post("/notify/test")
+def test_notify(body: NotifyTestBody | None = None, _author=Depends(require_author)) -> dict:
+    """发送测试消息：忽略总开关，但要求已配置合法 Webhook。
+
+    错误分级（前端据此提示）：未配置/URL 非法 → 400；网络或平台拒绝 → 502。
+    """
+    from .. import notify
+    text = (body.text if body else "").strip() or "Boke 通知连通性测试：收到这条消息即配置成功。"
+    res = notify.send(text, force=True)
+    if res.get("status") == "skipped":
+        raise HTTPException(status_code=400, detail=res.get("reason") or "通知未配置")
+    if res.get("status") == "failed":
+        reason = str(res.get("reason") or "")
+        if "http/https" in reason:
+            raise HTTPException(status_code=400, detail=reason)
+        raise HTTPException(status_code=502, detail=reason)
+    return res
 
 
 # ===== 设置中心重设计 G5：检索与生成（retrieve 分组） =====

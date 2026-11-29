@@ -158,3 +158,27 @@ docker run --rm -p 8765:8765 -v boke-data:/data boke:local
 - 数据根 `/data`（卷）；首次启动由 `deploy/docker-entrypoint.sh` 把镜像内前端产物复制到 `/data/web_dist`。
 - 仍需在外层做 HTTPS（可用宿主机 nginx 反代容器 8765，配置同 §5）。
 - 说明：本机开发环境无 Docker 守护进程，该方案未实测构建，仅做过 `docker compose config` 语法校验。
+
+## 11. 沙箱实例（灰度 / 试验）
+
+同一份代码另起一套「灰度实例」验证新版本或做破坏性操作，不碰正式数据：
+
+```powershell
+# Windows 开发机：独立数据根 .sandbox-data + 端口 8766
+powershell -ExecutionPolicy Bypass -File scripts\sandbox.ps1
+powershell -ExecutionPolicy Bypass -File scripts\sandbox.ps1 -WithFrontend   # 同时起 Vite dev
+```
+
+```bash
+# Linux 服务器：环境变量等价写法
+BOKE_DATA_ROOT=/srv/boke/sandbox-data BOKE_PORT=8766 BOKE_SANDBOX=1 \
+  /srv/boke/server/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8766
+```
+
+| 约定 | 说明 |
+| :--- | :--- |
+| 数据根 | 独立目录（`.sandbox-data/` 已 gitignore），可随时删除重建 |
+| 端口 | 8766（正式 8765），可同时运行 |
+| 对外能力 | 简报 / Git / IM 通知默认关闭；开放 API 默认关闭（设置中心可单独开启） |
+| 标识 | `GET /api/health` 返回 `sandbox: true`，便于脚本区分实例 |
+| 边界 | **不是代码沙箱**：进程权限与正式实例相同，只做数据根隔离与开关默认值，不提供资源/权限隔离 |

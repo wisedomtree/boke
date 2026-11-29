@@ -51,6 +51,7 @@ class EvalSet:
             if not isinstance(q, dict) or not str(q.get("query", "")).strip():
                 continue
             rel = [str(x) for x in q.get("relevant_docs", []) if str(x).strip()]
+            titles = [str(x).strip() for x in q.get("relevant_titles", []) if str(x).strip()]
             gold = [str(x) for x in q.get("gold_chunk_ids", []) if str(x).strip()]
             k = [int(x) for x in q.get("k", DEFAULT_K) if isinstance(x, int) and x > 0]
             if not k:
@@ -62,6 +63,7 @@ class EvalSet:
                 "id": str(q.get("id") or f"q{len(norm) + 1:03d}"),
                 "query": str(q["query"]).strip(),
                 "relevant_docs": rel,
+                "relevant_titles": titles,
                 "gold_chunk_ids": gold,
                 "must_have_points": [str(x) for x in q.get("must_have_points", []) if str(x).strip()],
                 "layer": layer,
@@ -271,6 +273,32 @@ def _default_retrievers() -> dict[str, Callable[[str], Any]]:
     }
 
 
+def _resolve_relevant_titles(queries: list[dict[str, Any]]) -> None:
+    """把 relevant_titles 就地解析成当前库的 doc_id，供 CI 用 seed 语料复现评估。
+
+    为什么用标题：doc_id 是随机 uuid，评估集写死 ID 在重新 seed 的库上必然全部失配；
+    标题是稳定锚点，解析不到时保持原样（该条按无相关文档处理，不虚构命中）。
+    """
+    titles = {t for q in queries for t in q.get("relevant_titles", [])}
+    if not titles:
+        return
+    mapping: dict[str, str] = {}
+    try:
+        from ...db.database import db as _db
+        with _db() as con:
+            for title in titles:
+                row = con.execute(
+                    "SELECT id FROM documents WHERE title=? LIMIT 1", (title,)).fetchone()
+                if row is not None:
+                    mapping[title] = row["id"]
+    except Exception:  # noqa: BLE001 库未就绪时不阻断评估（相关集为空即可）
+        return
+    for q in queries:
+        ids = [mapping[t] for t in q.get("relevant_titles", []) if t in mapping]
+        if ids:
+            q["relevant_docs"] = list(dict.fromkeys([*q["relevant_docs"], *ids]))
+
+
 def evaluate(eval_set: EvalSet | None = None,
              retrievers: list[str] | None = None,
              ks: list[int] | None = None,
@@ -296,6 +324,8 @@ def evaluate(eval_set: EvalSet | None = None,
     if not queries:
         return {"evaluated": False, "queries": 0,
                 "per_retriever": {}, "per_layer": {}, "note": "筛选后评估集为空"}
+
+    _resolve_relevant_titles(queries)
 
     ks_norm = sorted({int(k) for k in (ks or []) if isinstance(k, int) and k > 0})
     if not ks_norm:

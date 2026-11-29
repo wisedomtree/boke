@@ -178,6 +178,22 @@ def test_eval_bootstrap_then_run(tmp_path):
         assert again["written"] is False
 
 
+def test_eval_set_relevant_titles_resolve(tmp_path):
+    """relevant_titles 在评估时解析为真实 doc_id：CI 用 seed 语料复现基线的前提。"""
+    with _fresh_client(tmp_path) as c:
+        from app.knowledge.evaluator.metrics import metrics
+        h = _auth(c)
+        c.get("/api/health")
+        c.post("/api/kb/docs", headers=h, json={
+            "title": "苹果种植笔记", "kind": "note", "category": "生活",
+            "content": "# 苹果\n\n苹果的种植与营养、储存方法。", "tags": ["水果", "种植"],
+        })
+        _write_eval_set(tmp_path, [{"query": "苹果", "relevant_titles": ["苹果种植笔记"]}])
+        out = metrics(None)
+    assert out["evaluated"] is True and out["queries"] == 1
+    assert any(row.get("hit@5", 0) > 0 for row in out["per_retriever"].values())
+
+
 def test_infra_settings_partitions(tmp_path):
     with _fresh_client(tmp_path) as c:
         h = _auth(c)

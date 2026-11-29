@@ -24,6 +24,7 @@ htmlcov/
 # 本地数据与数据库（含用户数据，不入库）
 .boke-data-dev/
 .boke-data-demo/
+.sandbox-data/
 .tmp-demo-check/
 .trae-tmp-data/
 server/devdata/

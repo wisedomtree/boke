@@ -36,7 +36,9 @@ _KEYS = ("retrieval_mode", "top_k", "min_score", "agent_allow_write",
          # 只读 MCP 外部工具（P2）：服务器配置与总开关
          "agent_mcp_enabled", "agent_mcp_servers",
          # 开放 API（只读）：作者可在设置中心启停（默认关闭，开关值落 settings.json）
-         "open_api_enabled")
+         "open_api_enabled",
+         # IM 出站推送（ADR-99）：单向消息，默认关闭
+         "notify_enabled", "notify_webhook", "notify_channel")
 _overrides: dict[str, object] = {}
 
 
@@ -122,6 +124,13 @@ def get(name: str):
         return False
     if name == "agent_mcp_servers":
         return []
+    # IM 出站推送：默认关闭、无地址、渠道自动识别
+    if name == "notify_enabled":
+        return False
+    if name == "notify_webhook":
+        return ""
+    if name == "notify_channel":
+        return "auto"
     return getattr(settings, name)
 
 

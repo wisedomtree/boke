@@ -11,6 +11,7 @@ from __future__ import annotations
 import html as _html
 import ipaddress
 import json
+import logging
 import re
 import socket
 import threading
@@ -33,6 +34,8 @@ _MAX_PAGE_BYTES = 2_000_000     # 单页抓取上限 2MB
 _MAX_README = 20_000            # 仓库 README 截断
 _MAX_PAGE_TEXT = 30_000         # 正文截断
 _TIMEOUT = 12.0
+
+logger = logging.getLogger("boke.workbench")
 
 
 class WorkbenchError(ValueError):
@@ -431,6 +434,12 @@ def generate_briefing(day: str | None = None, *, language: str = "",
         tmp = path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)  # 原子替换：读取方不会读到半截 JSON
+        # 出站推送（ADR-99）：简报生成已成功，推送失败只记日志，不能反过来让简报失败
+        try:
+            from .. import notify
+            notify.notify_briefing(payload)
+        except Exception:  # noqa: BLE001
+            logger.warning("briefing_notify_failed", exc_info=True)
         return payload
     finally:
         _BRIEFING_LOCK.release()

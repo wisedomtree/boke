@@ -1,5 +1,6 @@
-# 最小 CI：后端单测 + 前端类型检查 / 单测 / 构建（F 清单「评测接 CI」的基础门禁）。
-# 说明：eval-gate 需要评估集与基线文件，仓库未内置，故此处只跑确定性测试；有基线后再加一步。
+# 最小 CI：后端单测 + 评估门禁 + 前端类型检查 / 单测 / 构建。
+# eval-gate 用仓库内可复现评估集 `eval/set.json`（以 seed 示例文档标题锚定，doc_id 为随机 uuid 不可写死）
+# 与 `eval/eval_baseline.json`；临时数据根保证每次从零构建，指标下降超容差即失败。
 name: CI
 
 on:
@@ -24,6 +25,17 @@ jobs:
         env:
           BOKE_REBUILD_ON_STARTUP: "0"
         run: python -m pytest tests -q
+      - name: Eval gate (recall@5 vs repo baseline)
+        working-directory: server
+        env:
+          BOKE_DATA_ROOT: ${{ runner.temp }}/boke-eval-data
+          BOKE_EVAL_SET_PATH: ${{ github.workspace }}/eval/set.json
+          BOKE_LLM_KEY: ""
+          BOKE_REBUILD_ON_STARTUP: "0"
+        run: |
+          python -m app.cli.main init
+          python -m app.cli.main seed
+          python -m app.cli.main eval-gate
 
   frontend:
     runs-on: ubuntu-latest

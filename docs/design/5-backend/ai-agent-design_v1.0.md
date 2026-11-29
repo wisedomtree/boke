@@ -698,3 +698,43 @@ CREATE INDEX IF NOT EXISTS idx_agent_activity_ts ON agent_activity_log(ts DESC);
 3. 撤销后立即失效；非法 scope 创建被 400 拒绝。
 4. `scope=personal` 返回 403，私有文档返回 404；`scope=blog/public` 只返回公开内容。
 5. 单 Key 超过每分钟配额返回 429，其他 Key 不受影响。
+
+## 15. IM 通知（出站推送 · 2026-11-30 已实施）
+
+> 方向与 §12–§14 都不同：这里只做**单向出站**，把「每日简报 / 长任务完成 / 告警」推到作者自己的 IM 群，不接收回调、不做交互卡片。
+
+### 15.1 边界
+
+- **只出不进**：不做事件订阅、命令回执与卡片回调，省掉平台鉴权、幂等去重与公网回调地址；
+- **不新增依赖**：生产依赖无 httpx，仅用标准库 `urllib.request`；8s 超时；
+- **失败不阻断**：简报生成已成功时推送失败只记日志，不反向让简报失败；
+- **不泄漏凭据**：只允许 http/https；日志只打印 host（Webhook URL 通常含机器人 token，绝不完整打印）；
+- **默认关闭**：`notify_enabled=false`；沙箱实例同样关闭。
+
+### 15.2 渠道与消息体
+
+| 渠道 | 识别（`auto`） | 消息体 |
+| :--- | :--- | :--- |
+| `feishu` | `open.feishu.cn` / `*.larksuite.com` | `{"msg_type":"text","content":{"text":…}}` |
+| `wecom` | `qyapi.weixin.qq.com` | `{"msgtype":"text","text":{"content":…}}` |
+| `generic` | 其他 | `{"text":…}` |
+
+`notify_channel` 可显式指定渠道；未显式指定时按 host 自动识别。飞书/企微存在「HTTP 200 但业务错误」，因此额外解析 `code` / `errcode` 判失败。
+
+### 15.3 配置与接口
+
+- 运行时设置（`settings.json`）：`notify_enabled` / `notify_webhook` / `notify_channel`，随 `GET|PUT /api/settings/kb` 读写；
+- `POST /api/settings/notify/test`（作者）：忽略总开关但要求合法 URL；未配置或 URL 非法 → 400，网络/平台失败 → 502；
+- 设置中心「基础设施 → IM 通知」提供开关、渠道、地址与「发送测试」（测试前自动保存，避免测到旧地址）。
+
+### 15.4 简报钩子
+
+`workbench_service.generate_briefing()` 落盘成功后调用 `notify.notify_briefing(payload)`：消息为「日期 + Top3 仓库（+今日星数 + 描述摘要）」，无数据时推「今日暂无趋势数据」。手动触发（`POST /api/workbench/briefings/{day}/run`）与例行任务同样生效。
+
+### 15.5 验收
+
+1. 默认关闭时 `send()` 返回 skipped 且不发请求；地址为空同样 skipped。
+2. 飞书/企微/通用三种消息体正确；`auto` 能按域名识别。
+3. Webhook 非 http/https 返回 failed；网络异常与业务错误码都只返回 failed，不抛异常。
+4. 测试端点：未登录 401、未配置 400、地址非法 400、网络失败 502。
+5. 简报生成后推送 Top3；推送异常时简报仍成功落盘。

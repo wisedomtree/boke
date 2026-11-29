@@ -28,6 +28,9 @@ const form = reactive<InfraSettings>({
   eval_set_path: 'eval/set.json',
   eval_dashboard: true,
   open_api_enabled: false,
+  notify_enabled: false,
+  notify_webhook: '',
+  notify_channel: 'auto',
 })
 
 onMounted(async () => {
@@ -45,15 +48,37 @@ const vectorBackends: { k: 'bruteforce' | 'sqlite_vec'; t: string; d: string }[]
   { k: 'sqlite_vec', t: 'sqlite-vec', d: 'C 扩展向量索引（M4 预留）' },
 ]
 
-async function save() {
+async function save(silent = false) {
   saving.value = true
   try {
     const { data_root: _dr, ...rest } = form   // data_root 只读展示，不回传
     await settingsApi.putKb({ ...rest })
-    ui.toast('基础设施设置已保存')
+    if (!silent) ui.toast('基础设施设置已保存')
+    return true
   } catch {
-    ui.toast('保存失败（后端离线？）')
+    if (!silent) ui.toast('保存失败（后端离线？）')
+    return false
   } finally { saving.value = false }
+}
+
+// IM 出站推送（ADR-99）：测试前先保存，避免"输入了新地址却测到旧地址"
+const notifyChannels: { k: InfraSettings['notify_channel']; t: string; d: string }[] = [
+  { k: 'auto', t: '自动识别', d: '按域名判断飞书 / 企微' },
+  { k: 'feishu', t: '飞书', d: 'open.feishu.cn 机器人 Webhook' },
+  { k: 'wecom', t: '企业微信', d: '群机器人 Webhook' },
+  { k: 'generic', t: '通用', d: '自建服务接收 {"text": …}' },
+]
+const notifyTesting = ref(false)
+async function testNotify() {
+  if (notifyTesting.value || !form.notify_webhook.trim()) return
+  if (!await save(true)) return
+  notifyTesting.value = true
+  try {
+    const r = await settingsApi.testNotify()
+    ui.toast(`测试消息已发送（${r.channel || '自动'}）`)
+  } catch (e) {
+    ui.toast((e as Error).message || '发送失败')
+  } finally { notifyTesting.value = false }
 }
 
 // N19：数据存储位置透明化——打开目录（Electron）/ 拷贝路径（剪贴板）
@@ -247,6 +272,41 @@ async function revokeKey(k: OpenApiKeyItem) {
         <div class="set-hint">评估集是用户维护的 JSON（query + relevant_docs），用于零成本跑 Hit@K/MRR/NDCG。</div>
       </div>
 
+      <!-- IM 出站推送（ADR-99）：只出不进，默认关闭；地址含机器人 Token，仅存本地 -->
+      <div class="sp-block">
+        <div class="spb-t">IM 通知（出站推送）</div>
+        <div class="set-row">
+          <span class="set-t">启用通知</span>
+          <button class="switch" :class="{ on: form.notify_enabled }"
+            @click="form.notify_enabled = !form.notify_enabled"><i></i></button>
+        </div>
+        <div class="set-row">
+          <span class="set-t">渠道</span>
+          <span class="set-v">{{ notifyChannels.find(c => c.k === form.notify_channel)?.t }}</span>
+        </div>
+        <div class="seg">
+          <button v-for="c in notifyChannels" :key="c.k" class="seg-btn"
+            :class="{ active: form.notify_channel === c.k }" @click="form.notify_channel = c.k">
+            <span class="seg-t">{{ c.t }}</span>
+            <small class="seg-d">{{ c.d }}</small>
+          </button>
+        </div>
+        <div class="set-row"><span class="set-t">Webhook 地址</span></div>
+        <input class="inf-input" v-model.trim="form.notify_webhook"
+          placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…" />
+        <div class="inf-actions" style="justify-content:flex-start;margin-top:8px">
+          <button class="btn btn-ghost" :disabled="notifyTesting || !form.notify_webhook.trim()"
+            @click="testNotify">
+            <Icon name="check" :size="14" />{{ notifyTesting ? '发送中…' : '发送测试' }}
+          </button>
+        </div>
+        <div class="set-hint">
+          单向出站：每日简报生成后推送「日期 + Top3 仓库」。发送失败只记日志，不影响简报落盘；
+          地址含机器人 Token，仅保存在本地 settings.json。
+        </div>
+        <div class="set-hint">「发送测试」会先保存当前设置再发送，可用来验证地址与网络是否可用。</div>
+      </div>
+
       <!-- 开放 API（只读，ADR-98）：默认关闭；Key 明文只在创建时回显一次 -->
       <div class="sp-block">
         <div class="spb-t">开放 API（只读）</div>
@@ -326,7 +386,7 @@ async function revokeKey(k: OpenApiKeyItem) {
       </div>
 
       <div class="inf-actions">
-        <button class="btn btn-ghost" :disabled="saving" @click="save">
+        <button class="btn btn-ghost" :disabled="saving" @click="save()">
           <Icon name="check" :size="14" />{{ saving ? '保存中…' : '保存设置' }}
         </button>
       </div>

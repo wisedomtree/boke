@@ -105,6 +105,9 @@ class Settings:
     workbench_briefing_enabled: bool = _env_bool("BOKE_WORKBENCH_BRIEFING", False)
     workbench_briefing_time: str = os.environ.get("BOKE_WORKBENCH_BRIEFING_TIME", "08:30")
     workbench_briefing_language: str = os.environ.get("BOKE_WORKBENCH_BRIEFING_LANG", "")
+    # 沙箱实例标识（ADR-99）：scripts/sandbox.ps1 用独立数据根与端口起一套「灰度/试验」实例；
+    # 仅用于标识与提示，不是安全隔离（进程权限与正式实例相同）
+    sandbox: bool = _env_bool("BOKE_SANDBOX", False)
 
     # 索引与版本管理（OKF 事实源 → 派生索引 一致性，kb-framework-okf-git M1）
     #   向量后端：bruteforce（现有全量余弦，零依赖默认）/ sqlite_vec（M4 引入）

@@ -222,7 +222,9 @@ def health():
         logger.exception("health_probe_failed")
         db_state = "error"
     return {"status": "ok", "llm": bool(settings.llm_api_key),
-            "db": db_state, "index": index_state}
+            "db": db_state, "index": index_state,
+            # 沙箱实例标识（ADR-99）：前端/运维据此区分灰度实例，不代表安全隔离
+            "sandbox": bool(settings.sandbox)}
 
 
 # 静态托管（有构建产物时挂载，否则仅 API）

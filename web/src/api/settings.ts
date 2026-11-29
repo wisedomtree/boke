@@ -55,6 +55,10 @@ export interface InfraSettings {
   eval_set_path: string
   eval_dashboard: boolean
   open_api_enabled: boolean
+  // IM 出站推送（ADR-99）：单向文本消息，默认关闭
+  notify_enabled: boolean
+  notify_webhook: string
+  notify_channel: 'auto' | 'feishu' | 'wecom' | 'generic'
   data_root?: string
 }
 
@@ -136,6 +140,8 @@ export const settingsApi = {
   putAgent: (body: AgentSettings) => http.put<AgentSettings>('/settings/agent', body),
   getKb: () => http.get<InfraSettings>('/settings/kb'),
   putKb: (body: InfraSettings) => http.put<InfraSettings>('/settings/kb', body),
+  // IM 出站推送连通性测试（忽略总开关，但要求已配置合法 Webhook）
+  testNotify: (text = '') => http.post<{ status: string; channel?: string }>('/settings/notify/test', { text }),
   getLlmKeys: () => http.get<LlmKeysResp>('/settings/ai'),
   putLlmKeys: (body: { llm_keys: LlmKeyItem[] }) => http.put<LlmKeysResp & { saved: boolean }>('/settings/ai', body),
   // G5 检索与生成 + 编译

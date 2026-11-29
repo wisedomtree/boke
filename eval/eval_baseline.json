@@ -1,0 +1,13 @@
+{
+  "retriever": "production",
+  "metric": "recall@5",
+  "value": 0.8,
+  "queries": 5,
+  "ks": [
+    1,
+    3,
+    5,
+    10
+  ],
+  "updated_at": "2026-11-30T02:40:24"
+}

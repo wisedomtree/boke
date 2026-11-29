@@ -1,0 +1,46 @@
+{
+  "name": "boke-seed-baseline",
+  "description": "可复现的最小评估集：依赖 `python -m app.cli seed` 的示例文档，用标题锚定相关文档（doc_id 为随机 uuid，不能写死）。CI 用它校验检索链路不退化。",
+  "queries": [
+    {
+      "id": "q001",
+      "query": "RAG 混合检索 BM25 向量",
+      "relevant_titles": ["深入理解 RAG 混合检索"],
+      "layer": "concept",
+      "scope": "unified",
+      "k": [1, 3, 5]
+    },
+    {
+      "id": "q002",
+      "query": "DeepSeek Harness 智能体入口",
+      "relevant_titles": ["我的 DeepSeek 工作流"],
+      "layer": "concept",
+      "scope": "unified",
+      "k": [1, 3, 5]
+    },
+    {
+      "id": "q003",
+      "query": "为什么切分要按语义边界并携带来源",
+      "relevant_titles": ["深入理解 RAG 混合检索"],
+      "layer": "concept",
+      "scope": "unified",
+      "k": [1, 3, 5]
+    },
+    {
+      "id": "q004",
+      "query": "中文写作偏好 标题用 Markdown",
+      "relevant_titles": ["偏好：写作习惯"],
+      "layer": "personal",
+      "scope": "unified",
+      "k": [1, 3, 5]
+    },
+    {
+      "id": "q005",
+      "query": "面向可维护性的分层与解耦",
+      "relevant_titles": ["学习架构设计：分层与解耦"],
+      "layer": "concept",
+      "scope": "unified",
+      "k": [1, 3, 5]
+    }
+  ]
+}
