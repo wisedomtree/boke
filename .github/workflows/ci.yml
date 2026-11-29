@@ -1,0 +1,47 @@
+# 最小 CI：后端单测 + 前端类型检查 / 单测 / 构建（F 清单「评测接 CI」的基础门禁）。
+# 说明：eval-gate 需要评估集与基线文件，仓库未内置，故此处只跑确定性测试；有基线后再加一步。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - name: Install deps
+        run: pip install -r server/requirements.txt
+      - name: Run pytest
+        working-directory: server
+        env:
+          BOKE_REBUILD_ON_STARTUP: "0"
+        run: python -m pytest tests -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install deps
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npx vue-tsc --noEmit
+      - name: Unit tests
+        run: npx vitest run
+      - name: Build
+        run: npm run build
