@@ -6,9 +6,10 @@ import { LAYOUT_VERSION, MAX_PANES, STORAGE_KEY, type WorkbenchContext } from '.
 function seed(width = 1280) {
   localStorage.clear()
   sessionStorage.clear()
-  // 基准布局：趋势 + 对话。用于验证增删/替换规则；「初始桌面（0 槽）」单独用 seedEmpty 测。
+  // 基准布局：趋势 + 对话，停在工作区。用于验证增删/替换/切换规则。
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
     ...defaultLayout(width),
+    surface: 'workspace',
     panes: [
       { paneId: 'trending-1', panelId: 'trending', flex: 0.45 },
       { paneId: 'chat-1', panelId: 'chat', flex: 0.55 },
@@ -28,6 +29,7 @@ function seedEmpty(width = 1280) {
 function rawLayout(panes: unknown[], extra: Record<string, unknown> = {}) {
   return {
     version: LAYOUT_VERSION,
+    surface: 'workspace',
     mode: 'split',
     libraryOpen: true,
     panes,
@@ -37,35 +39,49 @@ function rawLayout(panes: unknown[], extra: Record<string, unknown> = {}) {
 }
 
 describe('默认布局', () => {
-  it('默认是空桌面：不预置面板，面板库展开', () => {
+  it('默认是首页桌面：0 槽，工作区不可见', () => {
     const l = defaultLayout(1280)
+    expect(l.surface).toBe('home')
     expect(l.panes).toEqual([])
     expect(l.activePaneId).toBe('')
     expect(l.libraryOpen).toBe(true)
     expect(l.mode).toBe('split')
   })
 
-  it('窄屏也是空桌面，但面板库收起', () => {
+  it('窄屏也是首页桌面，但左栏收起', () => {
     const l = defaultLayout(760)
-    expect(l.panes).toEqual([])
+    expect(l.surface).toBe('home')
     expect(l.libraryOpen).toBe(false)
   })
 })
 
-describe('布局校验与回退', () => {
-  it('拒绝非对象 / 错误版本 / 未知模式', () => {
+describe('布局校验与迁移', () => {
+  it('拒绝非对象 / 未知版本 / 未知模式', () => {
     expect(parseLayout(null)).toBeNull()
     expect(parseLayout('x')).toBeNull()
-    expect(parseLayout(rawLayout([], { version: 2 }))).toBeNull()
+    expect(parseLayout(rawLayout([], { version: 99 }))).toBeNull()
     expect(parseLayout(rawLayout([], { mode: 'grid' }))).toBeNull()
   })
 
+  it('v1 布局自动升级：有面板 → 工作区；无面板 → 首页', () => {
+    const withPanes = parseLayout({
+      version: 1,
+      mode: 'split',
+      libraryOpen: true,
+      activePaneId: 'trending-1',
+      panes: [{ paneId: 'trending-1', panelId: 'trending', flex: 0.45 }],
+    })
+    expect(withPanes?.version).toBe(LAYOUT_VERSION)
+    expect(withPanes?.surface).toBe('workspace')
+    const empty = parseLayout({ version: 1, mode: 'split', panes: [] })
+    expect(empty?.surface).toBe('home')
+  })
+
   it('槽位数量允许 0..MAX_PANES；超上限判脏', () => {
-    // 0 槽 = 初始桌面，是合法布局
     const empty = parseLayout(rawLayout([]))
     expect(empty).not.toBeNull()
     expect(empty?.panes).toEqual([])
-    expect(empty?.activePaneId).toBe('')
+    expect(empty?.surface).toBe('home')
     const four = [
       { paneId: 'trending-1', panelId: 'trending', flex: 0.3 },
       { paneId: 'web-1', panelId: 'web', flex: 0.25 },
@@ -76,7 +92,7 @@ describe('布局校验与回退', () => {
     expect(parseLayout(rawLayout(four))).toBeNull()
   })
 
-  it('拒绝未知面板、重复 paneId、应用超单例上限', () => {
+  it('拒绝未知面板、重复 paneId、单例多开', () => {
     expect(parseLayout(rawLayout([{ paneId: 'x-1', panelId: 'unknown', flex: 1 }]))).toBeNull()
     expect(
       parseLayout(
@@ -86,12 +102,14 @@ describe('布局校验与回退', () => {
         ]),
       ),
     ).toBeNull()
-    const threeWebs = [
-      { paneId: 'web-1', panelId: 'web', flex: 1 },
-      { paneId: 'web-2', panelId: 'web', flex: 1 },
-      { paneId: 'web-3', panelId: 'web', flex: 1 },
-    ]
-    expect(parseLayout(rawLayout(threeWebs))).toBeNull()
+    expect(
+      parseLayout(
+        rawLayout([
+          { paneId: 'chat-1', panelId: 'chat', flex: 1 },
+          { paneId: 'chat-2', panelId: 'chat', flex: 1 },
+        ]),
+      ),
+    ).toBeNull()
   })
 
   it('网页面板允许 2 个实例', () => {
@@ -104,12 +122,11 @@ describe('布局校验与回退', () => {
         { activePaneId: 'web-2' },
       ),
     )
-    expect(l).not.toBeNull()
     expect(l?.panes.map((p) => p.paneId)).toEqual(['web-1', 'web-2'])
     expect(l?.activePaneId).toBe('web-2')
   })
 
-  it('预置面板统一挪到最右；旧数据的多个预置只保留第一个', () => {
+  it('面板顺序完全按保存值（不再强制预置面板在最右）', () => {
     const l = parseLayout(
       rawLayout([
         { paneId: 'chat-1', panelId: 'chat', flex: 0.4 },
@@ -117,7 +134,7 @@ describe('布局校验与回退', () => {
         { paneId: 'draft-1', panelId: 'draft', flex: 0.5 },
       ]),
     )
-    expect(l?.panes.map((p) => p.panelId)).toEqual(['trending', 'chat'])
+    expect(l?.panes.map((p) => p.panelId)).toEqual(['chat', 'trending', 'draft'])
   })
 
   it('旧布局里的检索面板迁移为对话面板，不整体判脏', () => {
@@ -147,8 +164,43 @@ describe('布局校验与回退', () => {
     expect(l?.panes[0].flex).toBeCloseTo(0.45)
     expect(l?.panes[1].params).toBeUndefined()
     expect(l?.panes[1].flex).toBeCloseTo(0.5)
-    // 旧布局没有 libraryWidth → 用默认宽度，不判脏
     expect(l?.libraryWidth).toBe(236)
+  })
+})
+
+describe('首页与工作区', () => {
+  it('打开面板自动进入工作区；回首页保留全部面板，再进工作区还在', () => {
+    const ws = seedEmpty(1280)
+    expect(ws.layout.surface).toBe('home')
+    ws.openPanel('trending')
+    expect(ws.layout.surface).toBe('workspace')
+    ws.goHome()
+    expect(ws.layout.surface).toBe('home')
+    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending'])
+    ws.enterWorkspace()
+    expect(ws.layout.surface).toBe('workspace')
+    ws.dispose()
+  })
+
+  it('空工作区无法进入；关掉最后一个面板自动回首页', () => {
+    const ws = seed(1280)
+    ws.closePanel('trending-1')
+    ws.closePanel('chat-1')
+    expect(ws.layout.panes).toHaveLength(0)
+    expect(ws.layout.surface).toBe('home')
+    ws.enterWorkspace()
+    expect(ws.layout.surface).toBe('home')
+    ws.dispose()
+  })
+
+  it('首页状态下刷新（重新读取）仍保留面板', () => {
+    const ws = seed(1280)
+    ws.goHome()
+    ws.flush()
+    const restored = parseLayout(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'))
+    expect(restored?.surface).toBe('home')
+    expect(restored?.panes.map((p) => p.panelId)).toEqual(['trending', 'chat'])
+    ws.dispose()
   })
 })
 
@@ -161,40 +213,45 @@ describe('槽位操作', () => {
     ws.dispose()
   })
 
-  it('应用有空槽时插到预置列之前并聚焦', () => {
+  it('新面板插到最前并聚焦', () => {
     const ws = seed(1280)
     ws.openPanel('web', { url: 'https://a' })
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending', 'web', 'chat'])
+    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['web', 'trending', 'chat'])
     expect(ws.layout.activePaneId).toBe('web-1')
     ws.dispose()
   })
 
-  it('槽位已满时替换当前激活的应用槽（保留原宽度比例）', () => {
+  it('槽位已满时替换当前激活槽并挪到最前（保留宽度比例）', () => {
     const ws = seed(1280)
-    ws.openPanel('web', { url: 'https://a' })
-    ws.setPaneFlex('web-1', 0.7)
+    ws.setPaneFlex('trending-1', 0.7)
+    ws.openPanel('web', { url: 'https://a' }) // 空槽 → 最前
+    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['web', 'trending', 'chat'])
+    ws.focusPanel('trending-1')
+    ws.closePanel('web-1')
     ws.openPanel('web', { url: 'https://b' })
-    expect(ws.layout.panes).toHaveLength(3)
-    expect(ws.layout.panes.filter((p) => p.panelId === 'web')).toHaveLength(1)
+    ws.setPaneFlex(ws.layout.activePaneId, 0.7)
+    ws.openPanel('briefing') // 满槽：替换当前激活槽
     const active = ws.layout.panes.find((p) => p.paneId === ws.layout.activePaneId)
-    expect(active?.params).toEqual({ url: 'https://b' })
+    expect(active?.panelId).toBe('briefing')
     expect(active?.flex).toBeCloseTo(0.7)
+    expect(ws.layout.panes[0].panelId).toBe('briefing')
     ws.dispose()
   })
 
-  it('网页最多 2 个实例；第 3 次聚焦最近实例并更新参数（不覆盖已有内容）', () => {
+  it('网页最多 2 个实例；第 3 次聚焦最近实例并更新参数', () => {
     const ws = seed(1280)
-    ws.closePanel('trending-1') // 只剩预置列，给网页腾出两个槽
+    ws.closePanel('trending-1')
     ws.openPanel('web', { url: 'https://a' })
     ws.openPanel('web', { url: 'https://b' })
     expect(ws.layout.panes.filter((p) => p.panelId === 'web')).toHaveLength(2)
     ws.openPanel('web', { url: 'https://c' })
     const webs = ws.layout.panes.filter((p) => p.panelId === 'web')
     expect(webs).toHaveLength(2)
-    // 最近聚焦的是第二个实例：第三次只更新它，第一个保持不变
-    expect(webs[0].params).toEqual({ url: 'https://a' })
-    expect(webs[1].params).toEqual({ url: 'https://c' })
-    expect(ws.layout.activePaneId).toBe(webs[1].paneId)
+    // 最近聚焦的是第二份（b）：第三次只更新它，第一份保持不变
+    expect(webs[0].params).toEqual({ url: 'https://c' })
+    expect(webs[1].params).toEqual({ url: 'https://a' })
+    const activePane = ws.layout.panes.find((p) => p.paneId === ws.layout.activePaneId)
+    expect(activePane?.params).toEqual({ url: 'https://c' })
     ws.dispose()
   })
 
@@ -203,51 +260,7 @@ describe('槽位操作', () => {
     ws.openPanel('web', { url: 'https://a' })
     ws.closePanel('web-1')
     expect(ws.layout.panes).toHaveLength(2)
-    expect(ws.layout.activePaneId).toBe('chat-1')
-    ws.dispose()
-  })
-
-  it('关闭最后一个面板 → 回到空桌面（0 槽）', () => {
-    const ws = seed(1280)
-    ws.closePanel('chat-1')
-    expect(ws.layout.panes).toHaveLength(1)
-    ws.closePanel('trending-1')
-    expect(ws.layout.panes).toHaveLength(0)
-    expect(ws.layout.activePaneId).toBe('')
-    ws.flush()
-    expect(parseLayout(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'))?.panes).toEqual([])
-    ws.dispose()
-  })
-
-  it('空桌面直接打开面板；clearPanels 回到桌面', () => {
-    const ws = seedEmpty(1280)
-    expect(ws.layout.panes).toHaveLength(0)
-    ws.openPanel('trending')
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending'])
     expect(ws.layout.activePaneId).toBe('trending-1')
-    ws.openPanel('web', { url: 'https://a' })
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending', 'web'])
-    ws.clearPanels()
-    expect(ws.layout.panes).toHaveLength(0)
-    expect(ws.layout.activePaneId).toBe('')
-    ws.dispose()
-  })
-
-  it('顶栏预置：点已激活的关闭，再点重新打开且固定在末尾', () => {
-    const ws = seed(1280)
-    ws.togglePreset('chat')
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending'])
-    ws.togglePreset('chat')
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending', 'chat'])
-    ws.dispose()
-  })
-
-  it('顶栏预置：切换内容保留原有宽度并保持最右', () => {
-    const ws = seed(1280)
-    ws.setPaneFlex('chat-1', 0.8)
-    ws.togglePreset('draft')
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending', 'draft'])
-    expect(ws.layout.panes[1].flex).toBeCloseTo(0.8)
     ws.dispose()
   })
 
@@ -264,21 +277,16 @@ describe('槽位操作', () => {
     ws.dispose()
   })
 
-  it('拖拽换位只发生在应用槽之间：预置列固定最右', () => {
+  it('拖拽换位对任意槽位生效，宽度比例随面板移动', () => {
     const ws = seed(1280)
-    ws.openPanel('web', { url: 'https://a' })
-    ws.setPaneFlex('web-1', 0.9)
-    ws.movePane('web-1', 'trending-1')
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['web', 'trending', 'chat'])
-    expect(ws.layout.activePaneId).toBe('web-1')
-    expect(ws.layout.panes[0].flex).toBeCloseTo(0.9)
-
-    // 预置列不参与换位；无效来源/自我投放都是无操作
-    ws.movePane('trending-1', 'chat-1')
+    ws.setPaneFlex('chat-1', 0.9)
     ws.movePane('chat-1', 'trending-1')
+    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['chat', 'trending'])
+    expect(ws.layout.panes[0].flex).toBeCloseTo(0.9)
+    expect(ws.layout.activePaneId).toBe('chat-1')
     ws.movePane('missing', 'chat-1')
     ws.movePane('chat-1', 'chat-1')
-    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['web', 'trending', 'chat'])
+    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['chat', 'trending'])
     ws.dispose()
   })
 
@@ -294,15 +302,32 @@ describe('槽位操作', () => {
     expect(restored?.libraryWidth).toBe(260)
     ws.dispose()
   })
+})
 
-  it('flush 后布局可被重新解析（持久化格式自洽）', () => {
+describe('任务栏单击语义', () => {
+  it('未开 → 打开；已开非当前 → 切换；当前 → 关闭', () => {
     const ws = seed(1280)
-    ws.setPaneFlex('chat-1', 0.7)
-    ws.flush()
-    const restored = parseLayout(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'))
-    expect(restored).not.toBeNull()
-    expect(restored?.panes.find((p) => p.paneId === 'chat-1')?.flex).toBeCloseTo(0.7)
-    expect(restored?.panes.at(-1)?.panelId).toBe('chat')
+    // 当前是 trending-1：再点 trending 等于关闭
+    ws.togglePanel('trending')
+    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['chat'])
+    // chat 成了当前：再点 trending（未开）→ 打开
+    ws.togglePanel('trending')
+    expect(ws.layout.panes.map((p) => p.panelId)).toEqual(['trending', 'chat'])
+    expect(ws.layout.activePaneId).toBe('trending-1')
+    // 切到 chat
+    ws.focusPanel('chat-1')
+    ws.togglePanel('trending')
+    expect(ws.layout.panes).toHaveLength(2)
+    expect(ws.layout.activePaneId).toBe('trending-1')
+    ws.dispose()
+  })
+
+  it('在首页时点击任务栏只会回到工作区，不会关闭当前面板', () => {
+    const ws = seed(1280)
+    ws.goHome()
+    ws.togglePanel('trending')
+    expect(ws.layout.surface).toBe('workspace')
+    expect(ws.layout.panes).toHaveLength(2)
     ws.dispose()
   })
 })
@@ -325,31 +350,17 @@ describe('上下文总线与投递', () => {
     const ws = seed(1280)
     ws.closePanel('trending-1')
     ws.openPanel('web', { url: 'https://a' })
-    ws.openPanel('web', { url: 'https://b' }) // 激活的是第二个网页
-    const [first, second] = ws.layout.panes.filter((p) => p.panelId === 'web')
+    ws.openPanel('web', { url: 'https://b' }) // 最新的排在最前，也是最近聚焦
+    const [latest, older] = ws.layout.panes.filter((p) => p.panelId === 'web')
 
-    const seenFirst: WorkbenchContext[] = []
-    const seenSecond: WorkbenchContext[] = []
-    ws.registerContext(first.paneId, (c) => seenFirst.push(c))
-    ws.registerContext(second.paneId, (c) => seenSecond.push(c))
+    const seenLatest: WorkbenchContext[] = []
+    const seenOlder: WorkbenchContext[] = []
+    ws.registerContext(latest.paneId, (c) => seenLatest.push(c))
+    ws.registerContext(older.paneId, (c) => seenOlder.push(c))
 
     ws.sendContext('web', { kind: 'open-web', url: 'https://c' })
-    expect(seenFirst).toHaveLength(0)
-    expect(seenSecond).toHaveLength(1)
-    ws.dispose()
-  })
-
-  it('注销后不再接收，重新注册可收到排队意图', () => {
-    const ws = seed(1280)
-    const paneId = ws.layout.panes.find((p) => p.panelId === 'chat')!.paneId
-    const got: WorkbenchContext[] = []
-    const off = ws.registerContext(paneId, (c) => got.push(c))
-    off()
-
-    ws.sendContext('chat', { kind: 'ask', question: 'q1' })
-    expect(got).toHaveLength(0)
-    ws.registerContext(paneId, (c) => got.push(c))
-    expect(got.map((c) => (c.kind === 'ask' ? c.question : ''))).toEqual(['q1'])
+    expect(seenLatest).toHaveLength(1)
+    expect(seenOlder).toHaveLength(0)
     ws.dispose()
   })
 

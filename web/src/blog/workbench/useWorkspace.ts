@@ -1,5 +1,6 @@
-// 工作台布局状态：槽位的增删/聚焦、面板替换规则、localStorage 读写与校验回退。
+// 工作台布局状态：首页/工作区两个「面」、面板的增删/聚焦、localStorage 读写与校验回退。
 // 这里只做纯前端布局，不感知任何面板业务（面板数据与请求归各面板自己）。
+// 账号同步的个人化偏好（固定顺序/桌面图标/收藏/壁纸）在 prefs.ts / usePrefs.ts。
 import { reactive, watch } from 'vue'
 import { panelDef } from './registry'
 import { createPanelBus } from './usePanelContext'
@@ -29,18 +30,15 @@ function viewportWidth(): number {
   return typeof window === 'undefined' ? 1280 : window.innerWidth
 }
 
-function isPreset(id: PanelId): boolean {
-  return panelDef(id)?.kind === 'preset'
-}
-
 /**
- * 默认布局：空桌面（第104轮）。
- * 为什么不再预置「趋势 + 对话」：预置面板会让用户误以为左侧库是「单选切换」而非「添加面板」；
- * 空桌面 + 面板卡片把「选什么、开几个」交还给用户。已保存过布局的用户仍读自己的布局。
+ * 默认布局：首页（桌面）+ 0 槽。
+ * 为什么首页单独成面：桌面可以放图标、换壁纸，是「启动器」；工作区才是并排看面板的地方。
+ * 回到首页不关闭面板（surface 只切换可见面），所以刷新后仍能回到刚才的工作区。
  */
 export function defaultLayout(width = viewportWidth()): WorkbenchLayout {
   return {
     version: LAYOUT_VERSION,
+    surface: 'home',
     mode: 'split',
     libraryOpen: width >= NARROW_BREAKPOINT,
     libraryWidth: DEFAULT_LIBRARY_WIDTH,
@@ -73,20 +71,19 @@ const LEGACY_PANEL_IDS: Record<string, PanelId> = { search: 'chat' }
 
 /**
  * 校验并归一化持久化布局。
- * 硬性条件（版本、未知面板、槽位数量、paneId 冲突、应用超单例上限）不满足 → null，
- * 由调用方整体回退默认布局；旧布局里的多个预置面板则按迁移处理：
- * 只保留第一个，并统一挪到数组末尾（预置列固定在右区最右）。
+ * 硬性条件（版本、未知面板、槽位数量、paneId 冲突、单例超上限）不满足 → null，
+ * 由调用方整体回退默认布局；v1 布局自动升级为 v2（补 surface，不再强制预置列在最右）。
  */
 export function parseLayout(raw: unknown): WorkbenchLayout | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const o = raw as Record<string, unknown>
-  if (o.version !== LAYOUT_VERSION) return null
+  const version = o.version
+  if (version !== 1 && version !== LAYOUT_VERSION) return null
   if (o.mode !== 'split' && o.mode !== 'focus') return null
-  // 0 槽是合法状态：工作台「初始桌面」不放任何面板（见 defaultLayout）
+  // 0 槽是合法状态：首页就是桌面，工作区可以没有任何面板
   if (!Array.isArray(o.panes) || o.panes.length > MAX_PANES) return null
 
-  const apps: PaneState[] = []
-  let preset: PaneState | null = null
+  const panes: PaneState[] = []
   const seenPaneIds = new Set<string>()
   const counts = new Map<PanelId, number>()
 
@@ -101,27 +98,19 @@ export function parseLayout(raw: unknown): WorkbenchLayout | null {
     const def = panelDef(panelId)
     if (!def) return null
 
-    const pane: PaneState = {
+    const count = (counts.get(panelId) ?? 0) + 1
+    if (count > def.maxInstances) return null // 单例多开视为脏数据
+    counts.set(panelId, count)
+
+    panes.push({
       paneId: p.paneId,
       panelId,
       params: sanitizeParams(panelId, p.params),
       flex: typeof p.flex === 'number' && Number.isFinite(p.flex) && p.flex > 0 ? p.flex : def.defaultFlex,
-    }
-    seenPaneIds.add(pane.paneId)
-
-    if (def.kind === 'preset') {
-      if (preset) continue // 旧数据可能是多个预置：只保留第一个
-      preset = pane
-      continue
-    }
-
-    const count = (counts.get(panelId) ?? 0) + 1
-    if (count > def.maxInstances) return null // 单例多开视为脏数据
-    counts.set(panelId, count)
-    apps.push(pane)
+    })
+    seenPaneIds.add(p.paneId)
   }
 
-  const panes = preset ? [...apps, preset] : apps
   const activePaneId =
     panes.length === 0
       ? ''
@@ -129,8 +118,12 @@ export function parseLayout(raw: unknown): WorkbenchLayout | null {
         ? o.activePaneId
         : panes[0].paneId
 
+  // 没有面板时只能是首页；v1 layout 没有 surface 字段时按「有面板就进工作区」迁移
+  const surface = panes.length === 0 ? 'home' : o.surface === 'home' ? 'home' : 'workspace'
+
   return {
     version: LAYOUT_VERSION,
+    surface,
     mode: o.mode,
     libraryOpen: o.libraryOpen !== false,
     libraryWidth: normalizeLibraryWidth(o.libraryWidth),
@@ -166,20 +159,25 @@ function nextPaneId(panes: PaneState[], panelId: PanelId): string {
 
 export interface WorkbenchWorkspace extends WorkspaceApi {
   layout: WorkbenchLayout
+  /** 打开面板（单例已开则聚焦；多实例未满则新增；已满则聚焦最近实例） */
   openPanel(id: PanelId, params?: PanelParams): void
+  /**
+   * 任务栏单击语义（第105轮）：未开 → 打开；已开但非当前 → 切换过去；当前 → 关闭。
+   */
+  togglePanel(id: PanelId): void
   closePanel(paneId: string): void
-  /** 回到初始桌面（关闭全部槽位，保留左栏偏好） */
-  clearPanels(): void
+  /** 回到首页：只切换可见面，不关闭任何面板（面板保活） */
+  goHome(): void
+  /** 从首页回到工作区（无面板时无操作） */
+  enterWorkspace(): void
   focusPanel(paneId: string): void
-  /** 顶栏预置按钮：点已激活的预置 → 关闭；点其他预置 → 切换最右列内容 */
-  togglePreset(id: PanelId): void
   sendContext(to: PanelId, ctx: WorkbenchContext): void
   toggleFocus(): void
   setLibraryOpen(open: boolean): void
   setLibraryWidth(width: number): void
   setPaneFlex(paneId: string, flex: number): void
   resetPaneFlex(paneId: string): void
-  /** 拖拽换位：把 from 槽移到 to 槽的位置，宽度比例随面板一起移动（仅应用槽） */
+  /** 拖拽换位：把 from 槽移到 to 槽的位置，宽度比例随面板一起移动 */
   movePane(fromPaneId: string, toPaneId: string): void
   registerContext(paneId: string, handler: ContextHandler): () => void
   /** 立即落盘（跳过去抖；测试与卸载时使用） */
@@ -217,68 +215,13 @@ export function useWorkspace(): WorkbenchWorkspace {
   function focusPane(paneId: string) {
     if (!layout.panes.some((p) => p.paneId === paneId)) return
     layout.activePaneId = paneId
+    layout.surface = 'workspace'
     focusStamp.set(paneId, ++stampSeq)
-  }
-
-  /** 把预置面板放到最右列；已有别的预置则原地换内容（保留宽度比例） */
-  function openPreset(id: PanelId, params?: PanelParams) {
-    const def = panelDef(id)
-    if (!def || def.kind !== 'preset') return
-    const current = layout.panes.find((p) => isPreset(p.panelId))
-
-    if (current) {
-      if (current.panelId === id) {
-        if (params !== undefined) current.params = params
-        focusPane(current.paneId)
-        return
-      }
-      const oldId = current.paneId
-      bus.dispose(oldId)
-      focusStamp.delete(oldId)
-      current.paneId = nextPaneId(
-        layout.panes.filter((p) => p !== current),
-        id,
-      )
-      current.panelId = id
-      current.params = params
-      // 预置列不变量：始终位于数组末尾
-      layout.panes.splice(layout.panes.indexOf(current), 1)
-      layout.panes.push(current)
-      focusPane(current.paneId)
-      return
-    }
-
-    let created: PaneState
-    if (layout.panes.length < MAX_PANES) {
-      created = { paneId: nextPaneId(layout.panes, id), panelId: id, params, flex: def.defaultFlex }
-      layout.panes.push(created)
-    } else {
-      // 槽位已满：把最后一个应用槽改成预置，并移到最右（保留其宽度比例）
-      const target = [...layout.panes].reverse().find((p) => !isPreset(p.panelId))
-      if (!target) return
-      const oldId = target.paneId
-      bus.dispose(oldId)
-      focusStamp.delete(oldId)
-      target.paneId = nextPaneId(
-        layout.panes.filter((p) => p !== target),
-        id,
-      )
-      target.panelId = id
-      target.params = params
-      layout.panes.splice(layout.panes.indexOf(target), 1)
-      layout.panes.push(target)
-      created = target
-    }
-    focusPane(created.paneId)
   }
 
   function openPanel(id: PanelId, params?: PanelParams) {
     const def = panelDef(id)
     if (!def) return
-    if (def.kind === 'preset') {
-      openPreset(id, params)
-      return
-    }
     const same = layout.panes.filter((p) => p.panelId === id)
 
     // 单例且已打开：只聚焦，不新增槽位
@@ -289,8 +232,7 @@ export function useWorkspace(): WorkbenchWorkspace {
     }
 
     // 同类型多实例已满（网页面板）：不销毁已有内容，聚焦最近使用的实例并按需更新参数。
-    // 为什么不再「替换最早实例」：左侧库单击本意是「再加一个」，静默覆盖已读内容会丢上下文；
-    // 满额时退化为聚焦，用户可先关掉一个再开。
+    // 为什么不再「替换最早实例」：桌面/列表单击本意是「再加一个」，静默覆盖已读内容会丢上下文。
     if (same.length >= def.maxInstances) {
       const target = same.reduce((best, p) =>
         (focusStamp.get(p.paneId) ?? 0) >= (focusStamp.get(best.paneId) ?? 0) ? p : best,
@@ -300,7 +242,7 @@ export function useWorkspace(): WorkbenchWorkspace {
       return
     }
 
-    // 还有空槽：追加（预置列固定在末尾，追加应用时插到它前面）
+    // 新面板插到最前（第105轮）：最近打开的就在眼前，不用横向找
     if (layout.panes.length < MAX_PANES) {
       const pane: PaneState = {
         paneId: nextPaneId(layout.panes, id),
@@ -308,34 +250,43 @@ export function useWorkspace(): WorkbenchWorkspace {
         params,
         flex: def.defaultFlex,
       }
-      const presetIdx = layout.panes.findIndex((p) => isPreset(p.panelId))
-      layout.panes.splice(presetIdx < 0 ? layout.panes.length : presetIdx, 0, pane)
+      layout.panes.unshift(pane)
       focusPane(pane.paneId)
       return
     }
 
-    // 槽位已满：替换当前激活的应用槽（保留其宽度比例）；激活的是预置时退到最后一个应用槽
-    const active =
-      layout.panes.find((p) => p.paneId === layout.activePaneId && !isPreset(p.panelId)) ??
-      [...layout.panes].reverse().find((p) => !isPreset(p.panelId))
-    if (!active) return
-    const oldId = active.paneId
+    // 槽位已满：替换当前激活槽（保留其宽度比例），并把它挪到最前
+    const target =
+      layout.panes.find((p) => p.paneId === layout.activePaneId) ?? layout.panes[layout.panes.length - 1]
+    const oldId = target.paneId
     bus.dispose(oldId)
     focusStamp.delete(oldId)
-    active.paneId = nextPaneId(
-      layout.panes.filter((p) => p !== active),
+    target.paneId = nextPaneId(
+      layout.panes.filter((p) => p !== target),
       id,
     )
-    active.panelId = id
-    active.params = params
-    focusPane(active.paneId)
+    target.panelId = id
+    target.params = params
+    layout.panes.splice(layout.panes.indexOf(target), 1)
+    layout.panes.unshift(target)
+    focusPane(target.paneId)
   }
 
-  function togglePreset(id: PanelId) {
-    if (!isPreset(id)) return
-    const current = layout.panes.find((p) => isPreset(p.panelId))
-    if (current?.panelId === id) closePanel(current.paneId)
-    else openPreset(id)
+  function togglePanel(id: PanelId) {
+    const same = layout.panes.filter((p) => p.panelId === id)
+    if (!same.length) {
+      openPanel(id)
+      return
+    }
+    // 「当前」= 工作区可见且激活槽属于该面板；此时再点一次表示关闭
+    if (layout.surface === 'workspace' && same.some((p) => p.paneId === layout.activePaneId)) {
+      closePanel(layout.activePaneId)
+      return
+    }
+    const target = same.reduce((best, p) =>
+      (focusStamp.get(p.paneId) ?? 0) >= (focusStamp.get(best.paneId) ?? 0) ? p : best,
+    )
+    focusPane(target.paneId)
   }
 
   function closePanel(paneId: string) {
@@ -344,9 +295,11 @@ export function useWorkspace(): WorkbenchWorkspace {
     layout.panes.splice(idx, 1)
     bus.dispose(paneId)
     focusStamp.delete(paneId)
-    // 允许关到 0：空布局 = 初始桌面（卡片页），不再强制留一个面板
     if (!layout.panes.length) {
+      // 关掉最后一个面板 → 回首页，而不是停在一块空工作区
       layout.activePaneId = ''
+      layout.surface = 'home'
+      layout.mode = 'split'
       return
     }
     if (layout.activePaneId === paneId) {
@@ -355,15 +308,15 @@ export function useWorkspace(): WorkbenchWorkspace {
     }
   }
 
-  /** 回到初始桌面：关闭全部槽位，但保留面板库宽度/开合等布局偏好 */
-  function clearPanels() {
-    for (const p of layout.panes) {
-      bus.dispose(p.paneId)
-      focusStamp.delete(p.paneId)
-    }
-    layout.panes.splice(0, layout.panes.length)
-    layout.activePaneId = ''
+  function goHome() {
+    layout.surface = 'home'
     layout.mode = 'split'
+  }
+
+  function enterWorkspace() {
+    if (!layout.panes.length) return
+    if (!layout.activePaneId) layout.activePaneId = layout.panes[0].paneId
+    layout.surface = 'workspace'
   }
 
   function sendContext(to: PanelId, ctx: WorkbenchContext) {
@@ -411,8 +364,6 @@ export function useWorkspace(): WorkbenchWorkspace {
     const from = layout.panes.findIndex((p) => p.paneId === fromPaneId)
     const to = layout.panes.findIndex((p) => p.paneId === toPaneId)
     if (from < 0 || to < 0) return
-    // 预置列固定在右侧，不参与应用槽之间的换位
-    if (isPreset(layout.panes[from].panelId) || isPreset(layout.panes[to].panelId)) return
     const [moved] = layout.panes.splice(from, 1)
     layout.panes.splice(to, 0, moved)
     focusPane(moved.paneId)
@@ -435,10 +386,11 @@ export function useWorkspace(): WorkbenchWorkspace {
   return {
     layout,
     openPanel,
+    togglePanel,
     closePanel,
-    clearPanels,
+    goHome,
+    enterWorkspace,
     focusPanel: focusPane,
-    togglePreset,
     sendContext,
     toggleFocus,
     setLibraryOpen,

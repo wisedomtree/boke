@@ -15,7 +15,7 @@ export type PanelKind = 'preset' | 'app'
 export type PanelTrust = 'external' | 'library' | 'mixed'
 
 export const STORAGE_KEY = 'boke.workbench.layout.v1'
-export const LAYOUT_VERSION = 1
+export const LAYOUT_VERSION = 2
 export const MAX_PANES = 3
 
 export interface PanelDescriptor {
@@ -62,7 +62,9 @@ export interface PaneState {
 }
 
 export interface WorkbenchLayout {
-  version: 1
+  version: 2
+  /** 当前可见面：home = 桌面（启动器，保留已开面板），workspace = 面板工作区 */
+  surface: 'home' | 'workspace'
   mode: 'split' | 'focus'
   libraryOpen: boolean
   /** 左栏（面板库）宽度：与展示页一致，可拖拽；收起时走 rail 宽度 */

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 单个槽位：只负责「外壳 + 注入上下文 + 加载态」，不感知面板内部业务。
+// 第105轮去掉了面板标题栏：面板本身就是内容，关闭/切换由左栏任务栏与悬浮叉号承担。
 import { computed, onBeforeUnmount, onErrorCaptured, provide, reactive, ref, watchEffect } from 'vue'
 import Icon from '@/components/Ui/Icon'
 import { panelDef } from './registry'
@@ -11,9 +12,6 @@ const props = defineProps<{
   pane: PaneState
   active: boolean
   visible: boolean
-  canClose: boolean
-  /** 预置面板固定在右侧，不显示拖拽手柄、也不作为换位投放目标 */
-  canDrag: boolean
   workspace: WorkbenchWorkspace
 }>()
 const emit = defineEmits<{ (e: 'focus'): void; (e: 'close'): void }>()
@@ -22,7 +20,6 @@ const descriptor = computed(() => panelDef(props.pane.panelId))
 
 const failed = ref(false)
 const retryKey = ref(0)
-const dropActive = ref(false)
 const registered = new Set<() => void>()
 
 function onContext(handler: ContextHandler) {
@@ -64,37 +61,6 @@ function retry() {
   retryKey.value += 1
 }
 
-// ---- 拖拽换位：只交换应用槽顺序，宽度比例随 PaneState 一起移动 ----
-function onDragStart(e: DragEvent) {
-  if (!props.canDrag || !e.dataTransfer) return
-  e.dataTransfer.effectAllowed = 'move'
-  e.dataTransfer.setData('text/plain', props.pane.paneId)
-  // 用整个面板做拖拽影像，避免只拖起一个小图标
-  const paneEl = (e.currentTarget as HTMLElement | null)?.closest('.wb-pane')
-  if (paneEl) e.dataTransfer.setDragImage(paneEl, 24, 18)
-  props.workspace.focusPanel(props.pane.paneId)
-}
-
-function onDragOver(e: DragEvent) {
-  if (!props.canDrag) return
-  e.preventDefault()
-  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-  dropActive.value = true
-}
-
-function onDragLeave(e: DragEvent) {
-  // 指针在子元素之间移动也会触发 dragleave，只有真正离开整个面板才取消高亮
-  const el = e.currentTarget as HTMLElement | null
-  const related = e.relatedTarget as Node | null
-  if (!el || !related || !el.contains(related)) dropActive.value = false
-}
-
-function onDrop(e: DragEvent) {
-  dropActive.value = false
-  const from = e.dataTransfer?.getData('text/plain') || ''
-  if (from && from !== props.pane.paneId) props.workspace.movePane(from, props.pane.paneId)
-}
-
 onBeforeUnmount(() => {
   for (const off of [...registered]) off()
   registered.clear()
@@ -102,42 +68,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
-    class="wb-pane"
-    :class="{ 'is-active': active, 'is-drop': dropActive }"
-    :data-pane-id="pane.paneId"
-    @mousedown="emit('focus')"
-    @dragover="onDragOver"
-    @dragleave="onDragLeave"
-    @drop.prevent="onDrop"
-  >
-    <header class="wb-pane-head">
-      <span
-        v-if="canDrag"
-        class="wb-drag"
-        draggable="true"
-        title="拖动换位"
-        @mousedown.stop
-        @dragstart="onDragStart"
-        @dragend="dropActive = false"
-      >
-        <Icon name="dots" :size="13" />
-      </span>
-      <span class="wb-pane-ico" aria-hidden="true">
-        <Icon :name="descriptor?.icon ?? 'file'" :size="13" />
-      </span>
-      <span class="wb-pane-title">{{ descriptor?.title ?? pane.panelId }}</span>
-      <span class="wb-spacer" />
-      <button
-        class="wb-pane-btn"
-        :disabled="!canClose"
-        :title="canClose ? '关闭面板' : '至少保留一个面板'"
-        @mousedown.stop
-        @click.stop="emit('close')"
-      >
-        <Icon name="close" :size="13" />
-      </button>
-    </header>
+  <section class="wb-pane" :class="{ 'is-active': active }" :data-pane-id="pane.paneId" @mousedown="emit('focus')">
+    <button
+      class="wb-pane-x"
+      type="button"
+      title="关闭面板"
+      aria-label="关闭面板"
+      @mousedown.stop
+      @click.stop="emit('close')"
+    >
+      <Icon name="close" :size="12" />
+    </button>
     <div class="wb-pane-body">
       <div v-if="failed" class="wb-pane-fail">
         <Icon name="alert" :size="20" />
@@ -157,29 +98,22 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.wb-pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface-3);border:1px solid var(--line-2,var(--line));border-radius:var(--r-sm);overflow:hidden}
-.wb-pane.is-active{border-color:color-mix(in srgb,var(--accent) 42%,var(--line))}
-.wb-pane.is-drop{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent) inset}
-.wb-pane-head{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 8px;min-height:34px;border-bottom:1px solid var(--line);flex-wrap:nowrap;min-width:0}
-.wb-drag{flex:0 0 auto;color:var(--ink-4);cursor:grab;line-height:1;padding:3px 1px;user-select:none;display:inline-flex;border-radius:5px}
-.wb-drag:hover{color:var(--ink-3);background:var(--surface-4)}
-.wb-drag:active{cursor:grabbing}
-/* 面板图标：与左侧面板库同一块「瓦片」，让标题行一眼可辨，而不是一行纯文字 */
-.wb-pane-ico{flex:0 0 auto;width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface-4));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line))}
-.wb-pane-title{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap}
-.wb-spacer{flex:1;min-width:4px}
-.wb-pane-btn{border:1px solid transparent;background:transparent;color:var(--ink-3);border-radius:6px;width:22px;height:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-.wb-pane-btn:hover:not(:disabled){background:var(--surface-4);color:var(--ink);border-color:var(--line)}
-.wb-pane-btn:disabled{opacity:.35;cursor:not-allowed}
-.wb-pane-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-.wb-pane-fail{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;font-size:11.5px;color:var(--ink-3);padding:20px;text-align:center}
-.wb-pane-fail p{margin:0}
-.wb-pane-retry{border:1px solid var(--line);background:var(--surface-4);color:var(--ink-2);border-radius:8px;padding:5px 12px;font-size:11px;cursor:pointer}
-.wb-pane-retry:hover{border-color:var(--accent);color:var(--accent)}
-/* 加载骨架：用与纸面同源的墨色块，比「加载中…」更有进度感，也避免文字抖动 */
-.wb-pane-skeleton{flex:1;display:flex;flex-direction:column;gap:10px;padding:16px 14px}
-.wb-pane-skeleton span{display:block;height:9px;border-radius:5px;background:linear-gradient(90deg,var(--surface-3) 25%,var(--surface-4) 37%,var(--surface-3) 63%);background-size:400% 100%;animation:wb-shimmer 1.4s ease infinite}
-.wb-pane-skeleton span:nth-child(2){width:82%}
-.wb-pane-skeleton span:nth-child(3){width:64%}
-@keyframes wb-shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
+.wb-pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;
+  background:var(--surface-2);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  transition:border-color var(--dur-fast),box-shadow var(--dur-fast)}
+.wb-pane.is-active{border-color:color-mix(in srgb,var(--brand) 32%,var(--line))}
+.wb-pane-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+/* 悬浮关闭：不占标题栏，指针进入/聚焦时才显形，避免一直压着内容 */
+.wb-pane-x{position:absolute;top:6px;right:6px;z-index:3;width:20px;height:20px;border-radius:6px;border:1px solid var(--line);
+  background:var(--surface-3);color:var(--ink-3);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+  opacity:0;transition:opacity var(--dur-fast),color var(--dur-fast),background var(--dur-fast)}
+.wb-pane:hover .wb-pane-x,.wb-pane.is-active .wb-pane-x,.wb-pane-x:focus-visible{opacity:1}
+.wb-pane-x:hover{color:var(--ink);background:var(--surface-4)}
+.wb-pane-fail{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--ink-3);font-size:12px}
+.wb-pane-retry{border:1px solid var(--line);background:var(--surface-3);color:var(--ink);border-radius:7px;padding:3px 10px;font-size:11.5px;cursor:pointer}
+.wb-pane-skeleton{flex:1;display:flex;flex-direction:column;gap:8px;padding:14px}
+.wb-pane-skeleton span{height:10px;border-radius:6px;background:var(--surface-3);animation:wb-pulse 1.2s ease-in-out infinite}
+.wb-pane-skeleton span:nth-child(2){width:72%}
+.wb-pane-skeleton span:nth-child(3){width:48%}
+@keyframes wb-pulse{0%,100%{opacity:.55}50%{opacity:1}}
 </style>

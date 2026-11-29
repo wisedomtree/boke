@@ -38,7 +38,9 @@ _KEYS = ("retrieval_mode", "top_k", "min_score", "agent_allow_write",
          # 开放 API（只读）：作者可在设置中心启停（默认关闭，开关值落 settings.json）
          "open_api_enabled",
          # IM 出站推送（ADR-99）：单向消息，默认关闭
-         "notify_enabled", "notify_webhook", "notify_channel")
+         "notify_enabled", "notify_webhook", "notify_channel",
+         # 工作台个人化（ADR-102）：左栏固定顺序 / 桌面图标与壁纸 / 网页收藏，随账号同步
+         "workbench_ui")
 _overrides: dict[str, object] = {}
 
 
@@ -131,6 +133,9 @@ def get(name: str):
         return ""
     if name == "notify_channel":
         return "auto"
+    # 工作台个人化：未保存过时返回空对象，由前端填默认值（避免把默认布局硬编码进后端）
+    if name == "workbench_ui":
+        return {}
     return getattr(settings, name)
 
 

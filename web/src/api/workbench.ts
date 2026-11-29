@@ -86,6 +86,15 @@ export interface BriefingIndex {
   time: string
 }
 
+/** 工作台个人化偏好（ADR-102）：随账号同步；会话布局仍在浏览器本地 */
+export interface WorkbenchPrefsDTO {
+  pinned: string[]
+  desktop: { key: string; x: number; y: number }[]
+  favorites: { id: string; title: string; url: string; icon: string }[]
+  apps: Record<string, { title: string; icon: string }>
+  wallpaper: { kind: string; pattern: string; src: string; dim: number }
+}
+
 export const workbenchApi = {
   trending: (language = '', since: 'daily' | 'weekly' | 'monthly' = 'daily', limit = 20) =>
     http.get<TrendingResp>(`/workbench/trending${http.qs({ language, since, limit })}`),
@@ -99,6 +108,8 @@ export const workbenchApi = {
   briefings: (limit = 14) => http.get<BriefingIndex>(`/workbench/briefings${http.qs({ limit })}`),
   briefing: (day: string) => http.get<Briefing>(`/workbench/briefings/${day}`),
   runBriefing: (day: string) => http.post<Briefing>(`/workbench/briefings/${day}/run`, {}),
+  getPrefs: () => http.get<{ prefs: WorkbenchPrefsDTO | null }>('/workbench/prefs'),
+  putPrefs: (prefs: WorkbenchPrefsDTO) => http.put<{ prefs: WorkbenchPrefsDTO }>('/workbench/prefs', prefs),
 }
 
 /** 带 Authorization 下载 zip（浏览器原生 <a> 无法设置请求头）。 */
