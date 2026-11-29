@@ -20,7 +20,7 @@ from .auth import require_auth
 from .routers import (
     about, account, admin, agent, ai, auth as auth_router, blog, collect,
     comments_admin, domains, eval as eval_router, export, git, graph, interactions, links, llmwiki,
-    memory, music, music_account, personal, search, settings as settings_router, showcase,
+    memory, music, music_account, open_api, personal, search, settings as settings_router, showcase,
     stats, upload, workbench,
 )
 
@@ -197,7 +197,8 @@ for r in (personal.router, blog.router, llmwiki.router, search.router,
           about.router, showcase.router, ai.router, settings_router.router, auth_router.router,
           git.router, eval_router.router, music.router, admin.router,
           interactions.router, comments_admin.router, stats.router, domains.router,
-          links.router, music_account.router, memory.router, workbench.router, export.router):
+          links.router, music_account.router, memory.router, workbench.router, export.router,
+          open_api.router, open_api.public_router):
     app.include_router(r)
 
 # 头像 / 编辑器图片等用户上传文件静态服务（必须先于 "/" 全局挂载注册）

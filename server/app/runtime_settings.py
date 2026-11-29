@@ -34,7 +34,9 @@ _KEYS = ("retrieval_mode", "top_k", "min_score", "agent_allow_write",
          "agent_max_steps", "agent_max_tokens", "agent_retry_attempts",
          "agent_activity_retention_days", "agent_management_jobs",
          # 只读 MCP 外部工具（P2）：服务器配置与总开关
-         "agent_mcp_enabled", "agent_mcp_servers")
+         "agent_mcp_enabled", "agent_mcp_servers",
+         # 开放 API（只读）：作者可在设置中心启停（默认关闭，开关值落 settings.json）
+         "open_api_enabled")
 _overrides: dict[str, object] = {}
 
 

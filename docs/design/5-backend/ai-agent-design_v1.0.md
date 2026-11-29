@@ -650,3 +650,51 @@ CREATE INDEX IF NOT EXISTS idx_agent_activity_ts ON agent_activity_log(ts DESC);
 3. 写回类工具默认不出现；`allow` 名单可显式启用（需人工确认）。
 4. 服务器启动失败或超时只降级，回答不失败。
 5. `/api/ai/ops` 拒绝非法 name/command/timeout。
+
+## 14. 开放 API（只读 · 2026-11-30 已实施）
+
+> 与 §11（Boke 作 MCP Server）和 §13（Agent 作 MCP Client）方向不同：这里把「公开博客 + 公开检索」以 HTTP API 暴露给第三方脚本 / 插件 / 站点，不经过 Agent。
+
+### 14.1 边界
+
+- **只读**：仅 `GET`；不做写接口、不做第三方 OAuth，凭据由作者手动创建。
+- **默认关闭**：`open_api_enabled` 为假时 `/api/open/v1/*` 一律 401，不保留「不鉴权也能读博客」的旁路。
+- **只读公开内容**：`scope ∈ blog|public`，`public` 视为公开内容全集；知识库私域记录与 LLMwiki 永不返回。
+- **人工发凭据**：有效 Key 上限 20 个；撤销保留审计轨迹，不物理删除。
+
+### 14.2 凭据
+
+`api_keys` 表：`id / name / prefix / key_hash / scopes / created_at / last_used_at / revoked_at`。
+
+- 明文 `bk_` + `secrets.token_urlsafe(32)` 只在创建响应回显一次；
+- 库中仅存 `sha256(明文)` 与展示前缀（前 12 位），列表接口绝不返回 hash 或明文；
+- 撤销写 `revoked_at`，鉴权只认未撤销行；每次调用更新 `last_used_at`。
+
+### 14.3 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| :--- | :--- | :--- | :--- |
+| GET | `/api/open/keys` | 作者会话 | 返回 `{enabled, keys[]}`（不含明文） |
+| POST | `/api/open/keys` | 作者会话 | 建 Key，响应 `{key, item}`，`key` 仅此一次 |
+| DELETE | `/api/open/keys/{id}` | 作者会话 | 撤销（幂等） |
+| GET | `/api/open/v1/health` | API Key | 存活探针，回显 scope |
+| GET | `/api/open/v1/search?q=&scope=blog|public&top_k=` | API Key | 公开检索，`rewrite=False` |
+| GET | `/api/open/v1/documents/{id}` | API Key | 仅公开文章正文 |
+
+- 携带方式：`Authorization: Bearer bk_…` 或 `X-API-Key: bk_…`；
+- scope 校验：Key 的 scopes 必须覆盖请求范围，`public` 可覆盖 `blog`；
+- 限流：按 Key 的进程内滑动窗口，默认 60 次/分钟（`BOKE_OPEN_API_RATE_MIN`），超限 429，Key 间互不影响。
+
+### 14.4 实现
+
+- `app/open_api.py`：Key 生命周期、`require_api_key` 依赖、限流；`app/routers/open_api.py`：管理路由 + 公开路由。
+- `search_service.unified_search(..., public_only=True)`：在排序 / top_k 截断**之前**过滤非公开条目并跳过 LLMwiki，避免私域高分条目挤掉公开结果；开放检索内部固定 `scope="personal"` + `public_only=True`。
+- 设置项 `open_api_enabled` 落 `settings.json`（环境变量 `BOKE_OPEN_API` 兜底），随 `/api/settings/kb` 读写；设置中心「基础设施 → 开放 API（只读）」提供开关、创建（一次性展示明文）、撤销与限流说明。
+
+### 14.5 验收
+
+1. 默认关闭时即使 Key 正确也返回 401；开启后 Bearer 与 X-API-Key 均可访问。
+2. 明文只在创建时出现一次；库内仅存 sha256，列表无明文。
+3. 撤销后立即失效；非法 scope 创建被 400 拒绝。
+4. `scope=personal` 返回 403，私有文档返回 404；`scope=blog/public` 只返回公开内容。
+5. 单 Key 超过每分钟配额返回 429，其他 Key 不受影响。

@@ -526,6 +526,21 @@ CREATE TABLE IF NOT EXISTS memory_block (
     read_only   INTEGER NOT NULL DEFAULT 0,
     updated_at  TEXT
 );
+
+-- ===== 开放 API（只读，ADR-98）：作者手动创建的访问凭据 =====
+-- 明文 Key 只在创建响应里回显一次；库中仅存 sha256 与展示前缀。
+-- 撤销置 revoked_at 保留审计轨迹；此表不进通用后台 CRUD（凭据表禁止越权读取）。
+CREATE TABLE IF NOT EXISTS api_keys (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    prefix       TEXT NOT NULL,                   -- bk_ + 前 9 位，仅用于展示/定位
+    key_hash     TEXT NOT NULL UNIQUE,            -- sha256(明文 Key)
+    scopes       TEXT NOT NULL DEFAULT '["blog"]', -- JSON 数组：blog|public（都只读公开内容）
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_prefix ON api_keys(prefix);
 """
 
 

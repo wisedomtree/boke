@@ -4,6 +4,7 @@
 > 判定口径：✅ 已满足　⚠️ 部分满足或有已知限制　❌ 缺失
 > 基线时间：2026-11-24（实测：后端 `pytest` **239 passed**，前端 `vitest` **84 passed**；`vue-tsc` 0 错、`build` 成功；浏览器实机走查通过）
 > v1.11（2026-11-30）：只读 MCP Client——stdio 服务器配置与净化、`readOnlyHint`/allow 筛选、60s 发现缓存、1–60s 超时与失败降级、`mcp` external 来源；`/api/ai/ops` 增 `mcp` 字段与校验，设置中心可启停/粘贴 JSON；测试基线 **294 / 84**。
+> v1.12（2026-11-30）：开放 API（只读）——`api_keys` 仅存 sha256 + `bk_` 前缀、明文只回显一次、撤销保留审计；`/api/open/keys` 作者管理，`/api/open/v1/{health,search,documents/{id}}` 凭 Key 只读公开内容并按 Key 限流；总开关默认关闭；测试基线 **297 / 84**。
 > v1.10（2026-11-30）：查询改写接线（`query_rewrite` 开关 → `unified_search`，失败回退、`rewritten_query` 回显，评测/bench 固定关闭）；服务端会话历史注入（写入当前问题前读取最近 `keep_turns` 轮原文，按 token 预算裁剪；摘要压缩仍留前端）；测试基线 **290 / 84**。
 > v1.9（2026-11-30）：Agent 观测面板 P1/P2——概览趋势/技能×工具矩阵/Prompt/记忆·索引·评测/存储；`agent_run_steps` 执行步骤时间线；`guardrail_hits` 与 `access_counters` 采集；测试基线仍 **283 / 84**。
 > v1.8（2026-11-30）：Agent 观测面板——工作台新增 `agent` 面板（概览/运行/日志），后端补 `/api/agent/overview|runs|runs/{id}|activity` 与 `agent_feedback` 反馈；测试基线 **283 / 84**。
@@ -26,7 +27,7 @@
 | B 知识库与 AI | 8 | 1 | 0 | rerank 与量化汇总已补；仅 `sqlite_vec` 阶段 B 条件未触发 |
 | C 工程质量 | 10 | 0 | 0 | Key 掩码、回收站、错误码表、演示脚本已落地 |
 | D 部署与可展示 | 6 | 1 | 0 | 基线已实测、量化一键输出；Docker 文件就绪但本机无守护进程未实测 |
-| E Agent 运维 | 12 | 0 | 0 | 权限矩阵、写策略与审批、预算、可信度、压缩、活动日志、管理任务、设置页、异常分类（含 input）与全入口防注入均已落地 |
+| E Agent 运维 | 13 | 0 | 0 | 权限矩阵、写策略与审批、预算、可信度、压缩、活动日志、管理任务、设置页、异常分类（含 input）与全入口防注入、只读 MCP、开放 API 均已落地 |
 
 ---
 
@@ -74,7 +75,7 @@
 | C-6 | 分页 | 列表接口均有 limit/offset 或 page | 后台 CRUD、博客列表、Agent 会话/活动日志均有分页参数；博客列表已改为 SQL 下推分页 | ✅ P2-2 已改 |
 | C-7 | 软删除 | 删除可恢复、有关联处理 | 记录删除改为**回收站**：事实源移入 `kb_trash/` 并登记 `doc_trash`，派生索引/评论/域映射照常清理；`GET /api/kb/trash`、恢复、彻底删除、清空四个接口，设置「基础设施 → 回收站」可操作 [personal_service.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/knowledge/personal_service.py) | ✅ |
 | C-8 | 参数校验 / 错误码 / 统一返回 | Pydantic 校验、错误码语义清晰、响应结构统一 | 失败响应统一 `{"detail": {"code", "message"}}`（成功结构不变）；`app/errors.py` 按状态码补默认 code，422 附字段明细；前端 `ApiError` 带 `code`；错误码表见系统架构 §5.5 | ✅ 错误层统一 |
-| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **294 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验/历史注入）、Agent P1（上下文组装/工具复用/评测门禁）、查询改写、只读 MCP Client、P2（列表/检索/并发/简报/向量缓存）、回收站、量化汇总、演示种子与 Agent 观测接口 | ✅ |
+| C-9 | 测试 | 关键逻辑有单测、可一键跑 | 后端 **297 passed**、前端 **84 passed**，覆盖鉴权、评论、领域、采集、管理后台、韧性、Agent 运维、Agent P0（会话/路由/护栏/输入校验/历史注入）、Agent P1（上下文组装/工具复用/评测门禁）、查询改写、只读 MCP Client、开放 API（Key 哈希/撤销/限流/scope）、P2（列表/检索/并发/简报/向量缓存）、回收站、量化汇总、演示种子与 Agent 观测接口 | ✅ |
 | C-10 | 可复现演示脚本 | 有一键演示 / 种子数据 | `scripts/demo.ps1`：独立数据根 → `init` + `seed` → 启动后端，`-WithFrontend` 同时拉起 Vite；种子内容由 `python -m app.cli.main seed` 提供（幂等） | ✅ |
 
 ---
@@ -113,6 +114,7 @@
 | E-10 | 活动日志 | 一次运行一条人类可读记录；不记细枝末节 | `agent_activity_log` + `ai/activity_log.py`（record/list/clear/prune），对话/写操作/管理任务各一条；每 200 条滚动清理 | ✅ |
 | E-11 | 管理任务 | 收集归纳等任务可触发，产物为私有草稿/建议，不自动发布 | `ai/maintenance.py` 三任务产出私有 `kind=note` 文档；`POST /api/ai/jobs/{job_id}/run` 触发 | ✅ |
 | E-12 | 设置可见性 | 「Agent 运维」页签含六区块；治理开关归后端 | `AiZone=ops` + `AgentOpsZone.vue` 六区块；读写 `/api/ai/ops`，前端本地不存治理开关 [AgentOpsZone.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/AgentOpsZone.vue) | ✅ |
+| E-13 | 开放 API（只读） | 默认关闭、Key 哈希存储、按 Key 限流、只读公开内容 | `app/open_api.py`（sha256 + `bk_` 前缀、`revoked_at`、`require_api_key` + 滑动窗口限流）；`/api/open/keys` 作者管理，`/api/open/v1/{health,search,documents/{id}}` 仅公开内容；`unified_search(public_only=True)` 排序前过滤私域并跳过 LLMwiki；设置中心「基础设施 → 开放 API」开关与 Key 管理 [open_api.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/open_api.py) | ✅ |
 
 ---
 

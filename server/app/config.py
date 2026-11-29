@@ -150,6 +150,11 @@ class Settings:
     comment_rate_per_min: int = int(os.environ.get("BOKE_COMMENT_RATE_MIN", "5"))
     comment_rate_per_day: int = int(os.environ.get("BOKE_COMMENT_RATE_DAY", "20"))
 
+    # 开放 API（只读，ADR-98）：默认关闭；关闭时 /api/open/v1/* 一律 401。
+    # Key 由作者在设置中心手动创建（库中只存 sha256），限流按 Key 计数（进程内滑动窗口）。
+    open_api_enabled: bool = _env_bool("BOKE_OPEN_API", False)
+    open_api_rate_per_min: int = int(os.environ.get("BOKE_OPEN_API_RATE_MIN", "60"))
+
     # 访问统计（批次 B）：明细可一键关闭，只存哈希与粗粒度信息
     analytics_enabled: bool = _env_bool("BOKE_ANALYTICS", True)
     analytics_ip_salt: str = os.environ.get("BOKE_ANALYTICS_SALT", "")  # 空则进程内随机

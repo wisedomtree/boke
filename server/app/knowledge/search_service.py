@@ -214,7 +214,13 @@ def _wiki_source_path(doc_id: str) -> str:
 
 
 def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
-                   mode: str | None = None, rewrite: bool | None = None) -> dict:
+                   mode: str | None = None, rewrite: bool | None = None,
+                   public_only: bool = False) -> dict:
+    """统一检索。
+
+    public_only=True（开放 API 只读调用）：仅返回个人层 public 条目，跳过 LLMwiki 私域；
+    过滤发生在排序/截断之前，避免私域高分条目把公开条目挤出 top_k。
+    """
     original = (query or "").strip()
     q = original
     # 查询改写（设置中心 query_rewrite）：只影响本次召回，返回体仍回显原 query。
@@ -243,6 +249,8 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
     if scope in ("unified", "personal"):
         if not tokens:
             for doc in personal_service.list_docs():
+                if public_only and not doc.public:
+                    continue
                 if allowed is not None and doc.id not in allowed:
                     continue
                 hits.append(SearchHit(
@@ -262,6 +270,8 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                 m = metas.get(doc_id)
                 if not m:
                     continue
+                if public_only and not m["public"]:
+                    continue
                 snippet = snip
                 if not snippet:
                     # 仅标题/标签加权命中没有 FTS 片段时才读盘（P2-3 回退路径）
@@ -278,7 +288,8 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                     break
 
     # LLMwiki（双类召回 + RRF 融合：compiled 优先，raw_cut 兜底；superseded 已被向量层剔除）
-    if scope in ("unified", "llmwiki"):
+    # public_only 时整层跳过：LLMwiki 属于知识库私域，从不对外（开放 API）。
+    if scope in ("unified", "llmwiki") and not public_only:
         qvec = _query_vector(q)
         vhits = vector_store.search(qvec, kind=[KIND_COMPILED, KIND_RAW_CUT], top_k=k)
         bm = _bm25_score.bm25_llmwiki(tokens, k) if tokens else []
@@ -336,7 +347,7 @@ def unified_search(query: str, scope: str = "unified", top_k: int | None = None,
                 if allowed is not None and nid not in allowed:
                     continue
                 doc = personal_service.get_doc(nid, include_body=True)
-                if doc is None:
+                if doc is None or (public_only and not doc.public):
                     continue
                 body = doc.body or ""
                 snippet = _snippet(body, q, 120) if body else doc.to_list_item()["excerpt"]

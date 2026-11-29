@@ -54,6 +54,7 @@ export interface InfraSettings {
   git_ignore: string
   eval_set_path: string
   eval_dashboard: boolean
+  open_api_enabled: boolean
   data_root?: string
 }
 

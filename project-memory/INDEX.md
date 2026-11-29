@@ -8,27 +8,19 @@
 
 | 文档 | 类型 | 摘要 | 何时细读 | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
-| 01-功能设计.md | 功能 | 本地优先个人知识博客：前台公开博客（Hero 初始页 / 博客首页 / 三栏 widget）+ 后台知识库（记录 / 收集 / LLM Wiki / 设置）。MD 为事实源、SQLite(`boke.db`) 为可重建派生索引；混合检索 + RAG + LangGraph Agent。含六大子系统（可替换 RAG 管线 / widget 组件系统 / Agent 三层 / 评测闭环 / 博客个性化 / 互动与统计）、动态域（ADR-34/35，P0–P5 已落地）、音乐视觉特效（ADR-36–43 已落地）、收集双产物（ADR-60）、评测基线 + 记忆 v1（ADR-61）、知识库 UI 规格（ADR-51–59）、侧栏详情态（ADR-62–66）、工作台与目录级导出（ADR-69/70）、Agent 运维层（ADR-78/79，M1–M5 已实施） | 改功能行为、改交互规格、确认「这个功能到底怎么定义的」 | 现行 |
-| 02-代码结构.md | 结构 | 前端 `web/`：api / blog / components（ai·对话内核 / composables·fx / widgets / kb / Ui）/ kb / router / stores / styles / theme / utils / views；后端 `server/`：ai（含 `activity_log` / `maintenance`）/ cli / db / knowledge / models / routers；`deploy/` 生产部署。关键入口：`theme/appearance.ts`（外观令牌唯一计算）、`composables/useMidMorph.ts`、`components/ai/useAiChat.ts`（对话共享内核）、`routers/admin.py` + `db/table_registry.py`（数据后台）、`knowledge/workbench_service.py`、`memory_service.py`、`office_preview.py`、`fs_folders.py`、`evaluator/` | 定位模块、判断新文件归属、改动跨层链路 | 现行 |
-| 03-决策记录.md | 决策 | 97 条 ADR 摘要表（编号 / 主题 / 一句话结论 / 轮次 / 状态）+ 现行硬约束 39 条。新增决策加在表格顶部；推翻旧决策只改「状态」列、不删旧行；正文背景与验收数据见 `docs/process/work-log.md`，代码注释为最终事实源 | 动手前查「这件事以前定过吗」、判断是否与历史决策冲突 | 现行 |
+| 01-功能设计.md | 功能 | 本地优先个人知识博客：前台公开博客（Hero 初始页 / 博客首页 / 三栏 widget）+ 后台知识库（记录 / 收集 / LLM Wiki / 设置）。MD 为事实源、SQLite(`boke.db`) 为可重建派生索引；混合检索 + RAG + LangGraph Agent。含六大子系统（可替换 RAG 管线 / widget 组件系统 / Agent 三层 / 评测闭环 / 博客个性化 / 互动与统计）、动态域（ADR-34/35，P0–P5 已落地）、音乐视觉特效（ADR-36–43 已落地）、收集双产物（ADR-60）、评测基线 + 记忆 v1（ADR-61）、知识库 UI 规格（ADR-51–59）、侧栏详情态（ADR-62–66）、工作台与目录级导出（ADR-69/70）、Agent 运维层（ADR-78/79，M1–M5 已实施）、开放 API（ADR-98，只读） | 改功能行为、改交互规格、确认「这个功能到底怎么定义的」 | 现行 |
+| 02-代码结构.md | 结构 | 前端 `web/`：api / blog / components（ai·对话内核 / composables·fx / widgets / kb / Ui）/ kb / router / stores / styles / theme / utils / views；后端 `server/`：ai（含 `activity_log` / `maintenance`）/ cli / db（含 `api_keys`）/ knowledge / models / routers（含 `open_api.py`）；`deploy/` 生产部署。关键入口：`theme/appearance.ts`（外观令牌唯一计算）、`composables/useMidMorph.ts`、`components/ai/useAiChat.ts`（对话共享内核）、`app/open_api.py`（开放 API 凭据与门禁）、`routers/admin.py` + `db/table_registry.py`（数据后台）、`knowledge/workbench_service.py`、`memory_service.py`、`office_preview.py`、`fs_folders.py`、`evaluator/` | 定位模块、判断新文件归属、改动跨层链路 | 现行 |
+| 03-决策记录.md | 决策 | 98 条 ADR 摘要表（编号 / 主题 / 一句话结论 / 轮次 / 状态）+ 现行硬约束 39 条。新增决策加在表格顶部；推翻旧决策只改「状态」列、不删旧行；正文背景与验收数据见 `docs/process/work-log.md`，代码注释为最终事实源 | 动手前查「这件事以前定过吗」、判断是否与历史决策冲突 | 现行 |
 
 ## 最近 3 轮
 
 | 轮次 | ADR | 结论 |
 | :--- | :--- | :--- |
+| 第101轮 | ADR-98 | **开放 API（只读）**：`api_keys` 表存 sha256 + `bk_` 前缀，明文只在创建时回显一次，撤销置 `revoked_at`；`/api/open/keys` 作者管理，`/api/open/v1/{health,search,documents/{id}}` 凭 Key 只读公开内容，按 Key 限流 60/分钟；总开关默认关闭（关闭时一律 401）；`unified_search(public_only=True)` 排序前过滤私域并跳过 LLMwiki；pytest 297 / vitest 84 / vue-tsc / build 全绿 |
 | 第100轮 | ADR-97 | **只读 MCP Client**：`ai/mcp_client.py` 接入 stdio 外部工具，默认仅 `readOnlyHint`、仅 `general_qa` + tools 开启时授予；60s 发现缓存、1–60s 超时、失败降级、`mcp` external 来源；`/api/ai/ops` 增 `mcp` 配置与校验，设置中心可启停/粘贴 JSON；架构视图随开关 planned/partial |
 | 第99轮 | ADR-95/96 | **查询改写 + 服务端会话历史注入**：`knowledge/query_rewrite.py` 消费 `query_rewrite` 开关（开关+LLM 才改写、失败回退原 query、600s LRU、`rewritten_query` 回显，评测/bench 固定关闭）；`_begin_run` 在写入当前问题前读取最近 `keep_turns` 轮原文，`ContextAssembler` 按 `agent_context_max_tokens` 裁剪注入；摘要压缩仍留前端（ADR-79） |
-| 第98轮 | ADR-94 | **观测面板 P1/P2 落地**：概览增趋势/技能矩阵/Prompt/记忆·索引·评测/存储；架构页逐层下钻；`agent_run_steps` 步骤时间线；护栏命中与接入计数采集；pytest 283 / vitest 84 / vue-tsc / build 全绿 |
-| 第97轮 | ADR-93 | **Agent 观测面板分层设计定稿**：新增 `agent-observability-panel_v1.0.md`，逐层定义内容/呈现/数据来源/空态；P1 仅用已有数据做增强，P2 再补 `agent_run_steps`、护栏命中与入口计数；隐私边界（无 Key、相对路径、查询截断） |
-| 第96轮 | ADR-91/92 | **工作台 Agent 观测面板 + 架构视图**：后端 `/api/agent/overview|architecture|runs|runs/{id}|activity` + `agent_feedback`；前端 `AgentPanel.vue` 四页签（概览/架构/运行/日志），架构页展示七层职责与落地状态、8 步流程、安全与兜底；pytest 283 / vitest 84 / vue-tsc / build 全绿 |
-| 第95轮 | ADR-90 | **验收差距收口**：Key 掩码（空 key 保持原值）；记录回收站（`kb_trash` + `doc_trash` + 恢复/彻底删除）；统一错误码 `{detail:{code,message}}`；启发式 rerank（默认开）；检索边界文档；`ops-summary` 量化汇总；`scripts/demo.ps1`（并修复 `seed` 两处漂移）；Dockerfile/compose（本机未实测）；`bench` 基线 search 8.6/9.2ms。pytest 281 / vitest 84 / vue-tsc / build 全绿 |
-| 第94轮 | ADR-89 | **Agent 架构 P1 最小闭环**：`ai/context_assembler.py`（记忆块截断 + 元信息随 `plan_start.context` 下发）；`tools._memo` 只读工具单飞 + 同参复用；`evaluator/gate.py` + `eval-gate` 评测门禁（无基线 skipped）。Planner 与检查点经用户确认暂缓。pytest 274 / vitest 84 / vue-tsc / build 全绿 |
-| 第93轮 | ADR-88 | **入口输入边界 + 文档收口**：`AgentRequest.query` 限 1–4000 字、空/超长入口 422；`classify_error` 增 `input` 类；需求升 V2.2（防注入/运维层/P1 4·5·7/M6 标完成，向量阶段 B 条件触发）；设计文档 `prompt_guard` 统一为 `app/guardrails.py`，基线统一 269。pytest 269 全绿 |
-| 第92轮 | ADR-87 | **P2-5/6/7 + M6 面板落地**：LLM 客户端缓存与并发闸、上传路由走线程池、向量缓存阶段 A；例行简报（默认关闭、原子写、单飞）+ `BriefingPanel`；`TrendingPanel`/`WebPanel` 替换占位。pytest 268 / vitest 84 / vue-tsc / build 全绿 |
-| 第91轮 | ADR-86 | **P2-1/2/3 落地**：`bench` 基线命令 + 慢请求日志（不记 query string）；`list_docs_page` 过滤/分页下推 SQL（tag `json_each`、q FTS5、空表回退扫盘），blog 列表与 `public_meta`（60s TTL 同源失效）改用；检索用 FTS `snippet()` + `documents` 批量元数据、`fetch_chunks` 批量取块、查询向量 600s LRU；中文零命中回退子串保证不回归。pytest 257 |
-| 第90轮 | ADR-85 | **Agent P0 地基落地**：会话三表 + `session_store` + `/api/agent/sessions`；`trace_id/run_id/session_id` 贯穿 SSE 与响应；`model_router`（默认行为不变）、`prompts` 注册表、`structured` 结构化输出；护栏落在 `app/guardrails.py`（清洗/包裹/打标）覆盖工具、记忆、外部资料。pytest 247 / vitest 84 / vue-tsc / build 全绿 |
-| 第89轮 | ADR-84 | **Agent 系统架构 v2.0**：在七层基础上补齐感知/决策/执行/记忆/学习全生命周期、模块职责、HTTP/SSE/工具/技能/错误码契约、异常与降级矩阵、性能/扩展/测试/部署；v1.0 草稿归档。P0 先补 trace/会话/路由/Prompt/结构化/prompt_guard（已由 ADR-85 落地） |
-| 第87轮 | ADR-82 | **文档状态与代码对齐**：确认未开发清单（P2 主体、sqlite_vec、M6 趋势/网页、DSH、web_search、Electron、Knowledge Evolution P2–P4、服务端多轮会话/技能选择/附件）；把已实现的 AI Agent V1.3、confirm HITL、音乐账号、批次 B、Milkdown 从「待实施」改为已完成；工作台趋势/网页按 UI 判未完成；验收清单重写为当前事实（239/84、README/.env、缓存分级） |
+
+> 更早轮次只保留在 `03-决策记录.md`（ADR 表）与 `docs/process/work-log.md`，本表固定为最近 3 轮。
 
 > 完整列表与状态见 `03-决策记录.md`。
 
@@ -49,7 +41,7 @@
 - 数据后台：[admin.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/routers/admin.py) + [table_registry.py](file:///g:/.A-progect-File/traecode/project/boke0.1/server/app/db/table_registry.py)（新增可管表只改注册表）+ [SettingsAdmin.vue](file:///g:/.A-progect-File/traecode/project/boke0.1/web/src/components/Ui/SettingsAdmin.vue)
 - 部署与性能：[deployment-and-performance-roadmap_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/deployment-and-performance-roadmap_v1.0.md)、[stage-20261123-p0-launch-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-launch-plan.md)（P0 施工口径）、[stage-20261123-p0-acceptance.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p0-acceptance.md)（P0 验收）、[stage-20261123-p1-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p1-plan.md)（P1 计划与实施）、[stage-20261123-p2-plan.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/stage-20261123-p2-plan.md)（P2 计划 v1.2：P2-1～P2-7 已实施，P2-7 仅阶段 A）
 - 知识库设计：[knowledge-base-design_v1.1.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/design/4-frontend/knowledge-base-design_v1.1.md)（定位 / 信息架构 / 三条流水线 / Agent 能力矩阵 / P0–P2 路线）
-- 验收口径：[acceptance-checklist_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/acceptance-checklist_v1.0.md)（v1.8：A–E 五组，E 为 Agent 运维 12 项；当前基线 pytest 283 / vitest 84）
+- 验收口径：[acceptance-checklist_v1.0.md](file:///g:/.A-progect-File/traecode/project/boke0.1/docs/process/acceptance-checklist_v1.0.md)（v1.12：A–E 五组，E 为 Agent 运维 13 项；当前基线 pytest 297 / vitest 84）
 
 ## 未纳入记忆（不编造）
 

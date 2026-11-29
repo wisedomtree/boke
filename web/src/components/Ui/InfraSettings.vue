@@ -1,6 +1,7 @@
 ﻿﻿﻿﻿<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { settingsApi, type InfraSettings } from '@/api/settings'
+import { openApi, type OpenApiKeyItem } from '@/api/openApi'
 import { kbApi, type TrashItem } from '@/api/kb'
 import { downloadExport } from '@/api/workbench'
 import { embedApi } from '@/utils/deepseekEmbed'
@@ -26,6 +27,7 @@ const form = reactive<InfraSettings>({
   git_ignore: '',
   eval_set_path: 'eval/set.json',
   eval_dashboard: true,
+  open_api_enabled: false,
 })
 
 onMounted(async () => {
@@ -35,6 +37,7 @@ onMounted(async () => {
   } catch { /* 后端离线时保留默认值 */ }
   finally { loading.value = false }
   void loadTrash()
+  void loadKeys()
 })
 
 const vectorBackends: { k: 'bruteforce' | 'sqlite_vec'; t: string; d: string }[] = [
@@ -137,6 +140,56 @@ async function clearTrash() {
     ui.toast((e as Error).message || '清空失败')
   } finally { trashBusy.value = false }
 }
+
+// ---- 开放 API（只读，ADR-98）：Key 明文只在创建时展示一次 ----
+const keys = ref<OpenApiKeyItem[]>([])
+const keyName = ref('')
+const newKey = ref('')
+const creating = ref(false)
+const revokeBusy = ref('')
+
+async function loadKeys() {
+  try {
+    keys.value = (await openApi.list()).keys
+  } catch { /* 未登录/离线时静默 */ }
+}
+
+async function createKey() {
+  const name = keyName.value.trim()
+  if (!name || creating.value) return
+  creating.value = true
+  try {
+    const r = await openApi.create(name)
+    newKey.value = r.key
+    keyName.value = ''
+    await loadKeys()
+    ui.toast('Key 已创建，请立即保存明文')
+  } catch (e) {
+    ui.toast((e as Error).message || '创建失败')
+  } finally { creating.value = false }
+}
+
+async function copyNewKey() {
+  if (!newKey.value) return
+  try {
+    await navigator.clipboard.writeText(newKey.value)
+    ui.toast('Key 已拷贝')
+  } catch {
+    ui.toast('拷贝失败，请手动选中复制')
+  }
+}
+
+async function revokeKey(k: OpenApiKeyItem) {
+  if (revokeBusy.value || !window.confirm(`撤销后使用该 Key 的调用将立即失效，确定撤销「${k.name}」？`)) return
+  revokeBusy.value = k.id
+  try {
+    await openApi.revoke(k.id)
+    await loadKeys()
+    ui.toast('Key 已撤销')
+  } catch (e) {
+    ui.toast((e as Error).message || '撤销失败')
+  } finally { revokeBusy.value = '' }
+}
 </script>
 
 <template>
@@ -192,6 +245,52 @@ async function clearTrash() {
           <button class="switch" :class="{ on: form.eval_dashboard }" @click="form.eval_dashboard = !form.eval_dashboard"><i></i></button>
         </div>
         <div class="set-hint">评估集是用户维护的 JSON（query + relevant_docs），用于零成本跑 Hit@K/MRR/NDCG。</div>
+      </div>
+
+      <!-- 开放 API（只读，ADR-98）：默认关闭；Key 明文只在创建时回显一次 -->
+      <div class="sp-block">
+        <div class="spb-t">开放 API（只读）</div>
+        <div class="set-row">
+          <span class="set-t">启用开放 API</span>
+          <button class="switch" :class="{ on: form.open_api_enabled }"
+            @click="form.open_api_enabled = !form.open_api_enabled"><i></i></button>
+        </div>
+        <div class="set-hint">
+          默认关闭；开启后第三方可凭 API Key 只读公开文章与检索公开内容，知识库私域与 LLMwiki 不对外。
+          关闭时 <code>/api/open/v1/*</code> 一律返回 401。需点击底部「保存设置」生效。
+        </div>
+
+        <div class="oa-create">
+          <input v-model="keyName" class="inf-input" maxlength="40" placeholder="Key 名称，例如：Obsidian 插件" @keyup.enter="createKey" />
+          <button class="btn btn-ghost" :disabled="creating || !keyName.trim()" @click="createKey">
+            <Icon name="plus" :size="14" />{{ creating ? '创建中…' : '创建 Key' }}
+          </button>
+        </div>
+
+        <div v-if="newKey" class="oa-new">
+          <div class="oa-new-h"><b>新 Key（仅显示这一次）</b>
+            <button class="btn btn-ghost" @click="copyNewKey"><Icon name="check" :size="13" />复制</button>
+          </div>
+          <code class="oa-key">{{ newKey }}</code>
+          <small>请立即保存到密码管理器；关闭本页后无法再次查看明文。</small>
+        </div>
+
+        <div v-if="!keys.length" class="set-hint" style="padding:6px 2px">尚未创建 Key</div>
+        <div v-else class="oa-list">
+          <div v-for="k in keys" :key="k.id" class="oa-item" :class="{ revoked: k.revoked_at }">
+            <div class="oa-meta">
+              <b>{{ k.name }}</b>
+              <small>{{ k.prefix }}… · {{ k.scopes.join(' / ') }} ·
+                {{ k.last_used_at ? `最近使用 ${k.last_used_at}` : '尚未使用' }} · {{ k.created_at }}</small>
+            </div>
+            <span v-if="k.revoked_at" class="oa-tag">已撤销</span>
+            <button v-else class="btn btn-ghost" :disabled="revokeBusy === k.id" @click="revokeKey(k)">撤销</button>
+          </div>
+        </div>
+        <div class="set-hint">
+          调用方式：<code>Authorization: Bearer bk_…</code> 或 <code>X-API-Key: bk_…</code>；
+          每个 Key 默认限流 60 次/分钟，超限返回 429。
+        </div>
       </div>
 
       <div class="spb">
@@ -254,4 +353,22 @@ async function clearTrash() {
 .trash-meta small{font-size:11px;color:var(--ink-2)}
 .trash-acts{display:flex;gap:6px;flex-shrink:0}
 .trash-clear{display:flex;justify-content:flex-end;margin-top:2px}
+/* 开放 API：Key 创建与列表 */
+.oa-create{display:flex;gap:8px;margin-top:10px}
+.oa-create .inf-input{flex:1}
+.oa-new{margin-top:10px;padding:10px 12px;border:1px solid rgba(94,92,230,.35);border-radius:10px;
+  background:rgba(94,92,230,.06);display:flex;flex-direction:column;gap:6px}
+.oa-new-h{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--ink)}
+.oa-key{display:block;padding:8px 10px;border-radius:8px;background:var(--surface-3);border:1px dashed var(--line);
+  font-size:12px;word-break:break-all;color:var(--ink)}
+.oa-new small{font-size:10.5px;color:var(--ink-3);line-height:1.6}
+.oa-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.oa-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;
+  border:1px solid var(--line);border-radius:9px;background:var(--surface-3)}
+.oa-item.revoked{opacity:.55}
+.oa-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.oa-meta b{font-size:13px;font-weight:600;color:var(--ink)}
+.oa-meta small{font-size:10.5px;color:var(--ink-3);line-height:1.5}
+.oa-tag{font-size:10.5px;font-weight:700;color:var(--ink-3);border:1px solid var(--line);
+  border-radius:99px;padding:2px 8px;flex-shrink:0}
 </style>

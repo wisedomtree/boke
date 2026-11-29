@@ -74,6 +74,8 @@ class InfraSettings(BaseModel):
     # 评估
     eval_set_path: str = Field(default="eval/set.json", description="固定评估集路径（相对数据根）")
     eval_dashboard: bool = Field(default=True, description="健康度/检索看板开关")
+    # 开放 API（只读，ADR-98）：默认关闭，Key 在设置中心手动创建
+    open_api_enabled: bool = Field(default=False, description="开放 API 总开关（关闭时 v1 接口一律 401）")
 
 
 @router.get("/kb")
@@ -176,7 +178,7 @@ def put_infra_settings(body: InfraSettings, _author=Depends(require_author)) -> 
         name: getattr(body, name)
         for name in ("vector_backend", "rebuild_on_startup", "rebuild_batch", "embed_batch_size",
                      "git_enabled", "git_auto_commit", "git_ignore",
-                     "eval_set_path", "eval_dashboard")
+                     "eval_set_path", "eval_dashboard", "open_api_enabled")
     })
     # 启用 git 时立即物化仓库并写入 .gitignore（含用户 git_ignore 规则）
     if body.git_enabled and not was_enabled:
